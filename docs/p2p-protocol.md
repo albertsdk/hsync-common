@@ -107,6 +107,15 @@ hairpin route on most home routers — still connect over the local path. The
 relayed order is the peer's external-reachability preference; the requester's
 own-network priority is a client-side policy and never an authority.
 
+A candidate is a **dial path**, not an address: `proto` is `tcp` (the HTTPS/WSS
+data plane) or `udp` (the QUIC socket peers hole-punch to), so the same
+`host:port` over both protocols is two candidates and is never collapsed into
+one. A node advertises both tiers, most useful first — the `udp` server-reflexive
+endpoint (no inbound port, no NAT hairpin), the `tcp` server-reflexive one, the
+`tcp` endpoint of the default-route interface, then the `udp` one and the
+remaining interfaces — because only the first four declared endpoints are
+relayed and both direct tiers must survive that bound.
+
 ### Relayed data plane
 
 Candidate fallback cannot help when **no** candidate is dialable: two peers that
