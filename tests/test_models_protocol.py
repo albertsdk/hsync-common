@@ -299,6 +299,38 @@ class TestTombstoneStore:
         assert entry["vclock"] == {_CID_B: 3}
         assert entry["origin_cid"] is None
 
+    def test_record_many_by_key_matches_the_per_key_calls(self):
+        """A batch mint records the same markers as the per-key calls."""
+        batch = TombstoneStore()
+        batch.record_many_by_key(
+            [
+                ("k1", "a" * 64, _CID_A, {_CID_B: 3}, 10),
+                ("k2", "b" * 64, _CID_A, None, 20),
+            ]
+        )
+        per_key = TombstoneStore()
+        per_key.record_by_key("k1", "a" * 64, _CID_A, {_CID_B: 3}, 10)
+        per_key.record_by_key("k2", "b" * 64, _CID_A, None, 20)
+
+        batched = batch.to_payload()
+        single = per_key.to_payload()
+        assert set(batched) == set(single) == {"k1", "k2"}
+        for key in batched:
+            assert batched[key]["vclock"] == single[key]["vclock"]
+            assert batched[key]["sha256"] == single[key]["sha256"]
+            assert batched[key]["ts"] == single[key]["ts"]
+            assert batched[key]["origin_cid"] == single[key]["origin_cid"]
+
+    def test_record_many_by_key_raises_the_clock_floor_once(self, monkeypatch):
+        """The installation floor is raised once for the batch, not per marker."""
+        store = TombstoneStore()
+        raised: list[int] = []
+        monkeypatch.setattr(store, "raise_clock_counter", raised.append)
+
+        store.record_many_by_key([("k1", None, _CID_A, None, 1), ("k2", None, _CID_A, None, 1)])
+
+        assert raised == [1]  # a single raise, at the batch maximum
+
     def test_record_replaces_previous_local_marker(self):
         """A local record is an unconditional mutation (no ts comparison)."""
         store = TombstoneStore()

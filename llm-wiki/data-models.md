@@ -92,6 +92,10 @@ wire shape. Re-exported from `hsync_common/models/__init__.py`.
   (`tick_vclock`) — the deletion is an operation in the same causal history as
   edits (ADR-0003). Without an origin cid the inherited clock is recorded
   un-ticked.
+- **Batched record** (`record_many_by_key`): records many markers with a single
+  installation counter raise (to the batch maximum) instead of one per marker —
+  the same markers and floor as `record_by_key` per item, but one `raise_counter`
+  SQLite write for the whole batch (used by the client offline-deletion mint).
 - **Causal merge** (`merge`, pure decision in `tombstone_merge_decision`,
   `hsync_common/models/tombstone.py::tombstone_merge_decision`): dominance decides `adopt`/`keep`
   (`compare_vclocks`); true concurrency resolves via deterministic content

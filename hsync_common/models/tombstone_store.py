@@ -16,6 +16,7 @@ from :mod:`.tombstone`.
 
 import sqlite3
 import time
+from collections.abc import Iterable
 from pathlib import Path
 
 from . import tombstone
@@ -89,15 +90,22 @@ class TombstoneStore(CausalStoreBase[TombstoneEntry]):
             timestamp=timestamp,
         )
 
-    def record_by_key(
+    def _stage_entry(
         self,
         key: str,
-        sha256sum: str | None = None,
-        origin_cid: str | None = None,
-        prev_vclock: dict[str, int] | None = None,
-        timestamp: int | float | None = None,
-    ) -> None:
-        """Record a deletion marker for an already-hashed key (causal, see ``record``)."""
+        sha256sum: str | None,
+        origin_cid: str | None,
+        prev_vclock: dict[str, int] | None,
+        timestamp: int | float | None,
+    ) -> int:
+        """Stage one marker into the in-memory map; return its peak clock value.
+
+        Shared by :meth:`record_by_key` (one counter raise per call) and
+        :meth:`record_many_by_key` (one raise for the whole batch): the persisted
+        installation floor only needs the *maximum* clock the batch published, so
+        a bulk mint pays one ``raise_counter`` SQLite write instead of one per
+        marker (ADR-0022).
+        """
         ts = int(timestamp) if timestamp is not None else int(time.time())
         existing = self._data.get(key)
         inherited = existing["vclock"] if existing else prev_vclock
@@ -112,10 +120,42 @@ class TombstoneStore(CausalStoreBase[TombstoneEntry]):
             vclock=clock,
         )
         self._mark_dirty(key)
-        if clock:
+        return max(clock.values()) if clock else 0
+
+    def record_by_key(
+        self,
+        key: str,
+        sha256sum: str | None = None,
+        origin_cid: str | None = None,
+        prev_vclock: dict[str, int] | None = None,
+        timestamp: int | float | None = None,
+    ) -> None:
+        """Record a deletion marker for an already-hashed key (causal, see ``record``)."""
+        peak = self._stage_entry(key, sha256sum, origin_cid, prev_vclock, timestamp)
+        if peak:
             # A marker is a published clock too: keep the installation counter
             # floor above it (ADR-0022).
-            self.raise_clock_counter(max(clock.values()))
+            self.raise_clock_counter(peak)
+
+    def record_many_by_key(
+        self,
+        items: Iterable[
+            tuple[str, str | None, str | None, dict[str, int] | None, int | float | None]
+        ],
+    ) -> None:
+        """Record many markers, raising the clock floor once for the whole batch.
+
+        ``items`` yields ``(key, sha256sum, origin_cid, prev_vclock, timestamp)``
+        in the :meth:`record_by_key` argument order. Equivalent to calling
+        :meth:`record_by_key` for each item, but the installation counter floor is
+        raised a single time (to the batch maximum), so a bulk mint pays one
+        SQLite counter write instead of one per marker.
+        """
+        peak = 0
+        for key, sha256sum, origin_cid, prev_vclock, timestamp in items:
+            peak = max(peak, self._stage_entry(key, sha256sum, origin_cid, prev_vclock, timestamp))
+        if peak:
+            self.raise_clock_counter(peak)
 
     # ── maintenance ─────────────────────────────────────────────────
     def prune(self, now: int | float | None = None) -> int:
