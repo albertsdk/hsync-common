@@ -918,7 +918,7 @@
     },
     "/api/v1/buckets": {
       "post": {
-        "description": "Create a new bucket. The creator becomes the owner.\n\nReturns 409 if the bucket name is already taken (directory exists).\nReturns 403 if the caller already owns ``max_buckets_per_account`` buckets\n(per-account bucket quota).",
+        "description": "Create a new bucket. The creator becomes the owner.\n\nReturns 409 if the bucket name is already taken (directory exists).\nReturns 403 if the caller already owns ``max_buckets_per_account`` buckets\n(per-account bucket quota; the upload that would create a bucket enforces\nthe same cap).",
         "operationId": "create_bucket_api_v1_buckets_post",
         "parameters": [
           {
