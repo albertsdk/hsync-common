@@ -616,6 +616,33 @@ reconciliation, transfers, previews and server lines.
 - Consumers: `hsync-client` `upnp.py` (`UpnpMapper`, TCP), `hsync-rendezvous/python`
   `upnp.py` (`UpnpManager`, UDP; re-exports the core for its tests/fuzz).
 
+## stun.py (RFC 5389 binding codec, one wire contract for two repositories)
+
+The direct p2p data plane needs the server-reflexive address of the exact UDP
+socket a peer will hole-punch from: the node answers a binding request on its
+QUIC/UDP port, the peer publishes what it learns, and the *master* answers the
+same request on its own data socket. The encoder therefore lives here, not in
+either consumer:
+
+- `build_binding_request(transaction_id)` / `new_transaction_id()` — the bare
+  20-byte request; the id is what a response must echo.
+- `is_binding_request(data, max_request_bytes=...)` — strict (type `0x0001`,
+  magic cookie `0x2112A442`, attribute length a multiple of four and within the
+  caller's bound, no trailing bytes).
+- `binding_response(data, host, port, max_request_bytes=...)` — type `0x0101`
+  with one `XOR-MAPPED-ADDRESS` (0x0020) built from the datagram source: IPv4
+  (32-byte answer), IPv6 (44-byte, XOR also against the transaction id), and an
+  IPv4-mapped IPv6 source answered as IPv4.
+- `parse_binding_response(data, transaction_id)` → `MappedAddress` — refuses a
+  response that echoes another id, so an off-path datagram cannot set a peer's
+  public endpoint.
+- Policy stays in the consumers: the node passes `limits.STUN_MAX_REQUEST_BYTES`
+  and owns the per-source token bucket; the client passes its own bound and owns
+  the probe timeout/retry budget. No function keeps state.
+- Consumers: `hsync-rendezvous/python` (`stun.py::StunResponder`),
+  `hsync-client` (`stun.py` probe/parse, `p2p_direct.py` master answer), tests.
+
+
 ## listing.py (bucket listing SSOT)
 
 The bucket listing published to peers is the same on every surface — hidden /
