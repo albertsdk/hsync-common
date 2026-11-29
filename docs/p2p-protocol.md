@@ -126,9 +126,9 @@ data plane itself, pairing the elected master with the requester over the same
 `relay_attach`; frames and bounds in
 [`rdv-protocol.md`](rdv-protocol.md#data-relay)).
 
-- **Last resort only.** Direct candidates are always tried first, in the shared
-  host/LAN-first order; the relay is opened only after every one of them failed
-  this round. A peer with one reachable address never pays for it.
+- **Last resort only.** The `tcp` candidates are always tried first, in the shared
+  host/LAN-first order, then the direct tier, and the relay is opened only after
+  both failed this round. A peer with one reachable address never pays for it.
 - **Opaque TLS.** The relayed bytes *are* the peers' HTTPS+WSS session: the node
   forwards them without terminating or inspecting them, so the master's
   certificate pin remains the only identity proof and the node sees no content.
@@ -151,6 +151,39 @@ data plane itself, pairing the elected master with the requester over the same
   seeder endpoints: a seeder that cannot be reached directly is skipped and the
   block is served by the master, so a fully relayed group still syncs (through one
   hop) instead of stalling.
+
+### Direct data plane (punched QUIC)
+
+A pair of peers behind ordinary (port-preserving or endpoint-independent) NATs
+does not need the relay: each side opens its own mapping by sending, and the two
+mappings make a bidirectional path. The tier sits between the candidate probe and
+the relay and reuses the same tunnel abstraction as the relayed path, so the
+HTTPS/WSS session inside it is unchanged.
+
+- **Candidate.** A master that serves publishes a `udp` candidate in the same
+  `endpoints[]` list as its `tcp` ones (`proto`, `host`, `port`), derived from a
+  single per-process data socket STUN-observed against the node (spec
+  `rdv/1` §STUN). A peer that publishes only a `udp` candidate is still dialable:
+  it is a legitimate punch target, never a probe target.
+- **Punch.** The dialer sends a fixed 8-byte punch datagram to the peer's udp
+  candidate for a bounded window
+  (`hsync_client/constants.py::P2P_QUIC_PUNCH_WINDOW_S`,
+  `hsync_client/p2p_direct.py::_PUNCH_BURST` datagrams), and the accepting side
+  answers with the same burst on its own data socket. The burst is what opens the
+  *master's* mapping towards a dialer its NAT has never seen; without it, the
+  dialer's first `Initial` is dropped.
+- **QUIC.** Once the mapping is open both sides run QUIC with ALPN `hsync-p2p/1`
+  (`hsync_client/constants.py::DIRECT_ALPN`) on that same socket, with the master
+  presenting its persistent device certificate. The dialer verifies the
+  fingerprint after the handshake and before any application byte; a mismatch
+  fails the tier instead of falling through to an unpinned path.
+- **Session.** The dialer exposes the tunnel as a loopback TCP endpoint and the
+  acceptor bridges each QUIC stream to its own `listen_port`, exactly as the
+  relayed data plane does, so the data plane's framing, repair loop and idle
+  policy are shared by both tunnels.
+- **Liveness.** An open direct session is data-plane liveness, like an open relay
+  session: the peer is not reaped while it is up, and a path change drops it
+  without touching the elector's view.
 
 ## Presence counters
 
