@@ -50,13 +50,26 @@ analytics anywhere.
 | `hsync_common.runtime` | Container runtime detection (Docker, Podman, Kubernetes), TTY detection, cgroup resource limits |
 | `hsync_common.exceptions` | `HSyncError` base class |
 | `hsync_common.time_utils` | Timestamp formatting/parsing SSOT |
+| `hsync_common.listing` | Bucket listing primitives (hidden/ignored filtering, structural symlinks, deterministic path order) shared by the server and the LAN master |
+| `hsync_common.deletions` | In-flight recursive-deletion registry that closes a subtree while it is being removed |
+| `hsync_common.disk` | Free-space reserve guards shared by every receiver |
+| `hsync_common.endpoint` | `HOST[:PORT]` endpoint parsing shared by every `hsync*` CLI |
+| `hsync_common.ids` | Canonical alphanumeric identifiers (client CID, server account id) |
+| `hsync_common.state_paths` | Installation state-directory resolution (leaf module for the CLI startup path) |
+| `hsync_common.fs` | Durable owner-only filesystem writes (temp + `fsync` + atomic replace) |
+| `hsync_common.defaults` | User-facing defaults and accepted bounds shared by the CLI and the GUI |
+| `hsync_common.tls_context` | Stdlib-only client TLS contexts for the TOFU/pinning model |
+| `hsync_common.stun` | STUN (RFC 5389) binding wire codec shared by the rendezvous node and peers |
+| `hsync_common.upnp` | Minimal UPnP-IGD (SSDP + SOAP) client shared by client and rendezvous |
+| `hsync_common.ratelimit` | In-memory token-bucket rate limiters (RAM only) |
 
 ## Benchmarks
 
 Hot-path micro-benchmarks live in [`bench/`](bench/) — L1 only (pure in-process
-measurement), because the library has no process or transport of its own. Five
-scripts cover hashing, compression, delta transfer, `.hsyncignore` matching and
-model serialization; each accepts `--count N` and `--json-out FILE`.
+measurement), because the library has no process or transport of its own. Seven
+scripts cover hashing, compression, delta transfer, `.hsyncignore` matching,
+model serialization, remote-path validation and state-store persistence; each
+accepts `--count N` and `--json-out FILE`.
 
 ```bash
 cd hsync-common && .venv/bin/python bench/bench_hashing.py --count 2000
