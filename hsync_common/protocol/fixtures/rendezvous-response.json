@@ -6,6 +6,11 @@
       "cid": "A1b2C3d4E5f6G7h8I9j0K",
       "endpoints": [
         {
+          "proto": "udp",
+          "host": "198.51.100.7",
+          "port": 52000
+        },
+        {
           "proto": "tcp",
           "host": "198.51.100.7",
           "port": 443

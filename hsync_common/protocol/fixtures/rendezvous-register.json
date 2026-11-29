@@ -8,6 +8,7 @@
   "version": "1.0.0",
   "capacity": 20,
   "endpoints": [
+    {"proto": "udp", "host": "198.51.100.7", "port": 52000},
     {"proto": "tcp", "host": "198.51.100.7", "port": 443}
   ],
   "connected": 3,
