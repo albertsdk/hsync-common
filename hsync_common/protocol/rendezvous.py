@@ -43,7 +43,7 @@ shared fixtures/tests.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, Literal, NotRequired, TypedDict, TypeGuard, cast
 
 from hsync_common.endpoint import is_valid_endpoint_host
@@ -520,7 +520,7 @@ def _envelope_ok(
     ``protocol_version``/``type`` match, so each ``validate_rdv_*`` only states
     its window of required/optional keys instead of repeating the prologue.
     """
-    if not isinstance(value, Mapping) or not _is_object(value, required, optional):
+    if not _is_object(value, required, optional):
         return False
     return value["protocol_version"] == PROTOCOL_VERSION_RDV and value["type"] == frame_type
 
@@ -676,6 +676,17 @@ def _validate_endpoint(value: object) -> Endpoint | None:
     return Endpoint(proto=proto, host=host, port=port)
 
 
+def _validate_endpoints(endpoints: list[object]) -> list[Endpoint] | None:
+    """Validate every ``endpoints[]`` item; ``None`` when any is malformed."""
+    clean: list[Endpoint] = []
+    for item in endpoints:
+        endpoint = _validate_endpoint(item)
+        if endpoint is None:
+            return None
+        clean.append(endpoint)
+    return clean
+
+
 def _validate_observed(value: object) -> ObservedEndpoint | None:
     if not _is_object(value, _OBSERVED_KEYS, frozenset()):
         return None
@@ -707,12 +718,9 @@ def _validate_peer(value: object) -> RdvPeer | None:
         or not isinstance(value["reachable"], bool)
     ):
         return None
-    clean_endpoints: list[Endpoint] = []
-    for item in endpoints:
-        clean_endpoint = _validate_endpoint(item)
-        if clean_endpoint is None:
-            return None
-        clean_endpoints.append(clean_endpoint)
+    clean_endpoints = _validate_endpoints(endpoints)
+    if clean_endpoints is None:
+        return None
     # The election advertisement is required on a relayed peer and filled by the
     # reader below; a malformed one rejects the whole frame, so the draft never
     # leaves this function without it.
@@ -761,12 +769,9 @@ def validate_rdv_register(value: object) -> RdvRegister | None:
         or len(endpoints) > _MAX_ENDPOINTS
     ):
         return None
-    clean_endpoints: list[Endpoint] = []
-    for item in endpoints:
-        clean_endpoint = _validate_endpoint(item)
-        if clean_endpoint is None:
-            return None
-        clean_endpoints.append(clean_endpoint)
+    clean_endpoints = _validate_endpoints(endpoints)
+    if clean_endpoints is None:
+        return None
     clean = RdvRegister(
         protocol_version=PROTOCOL_VERSION_RDV,
         type="register",
@@ -1039,25 +1044,24 @@ def validate_rdv_response(value: object) -> RdvResponse | None:
     return clean
 
 
+_RDV_FRAME_VALIDATORS: dict[str, Callable[[object], RdvFrame | None]] = {
+    "register": validate_rdv_register,
+    "refresh": validate_rdv_refresh,
+    "leave": validate_rdv_leave,
+    "query": validate_rdv_query,
+    "relay_listen": validate_rdv_relay_listen,
+    "relay_ping": validate_rdv_relay_ping,
+    "relay_connect": validate_rdv_relay_connect,
+    "relay_attach": validate_rdv_relay_attach,
+}
+
+
 def validate_rdv_frame(value: object) -> RdvFrame | None:
     """Dispatch on ``type`` and strictly validate one client→server frame."""
     if not isinstance(value, Mapping):
         return None
     frame_type = value.get("type")
-    if frame_type == "register":
-        return validate_rdv_register(value)
-    if frame_type == "refresh":
-        return validate_rdv_refresh(value)
-    if frame_type == "leave":
-        return validate_rdv_leave(value)
-    if frame_type == "query":
-        return validate_rdv_query(value)
-    if frame_type == "relay_listen":
-        return validate_rdv_relay_listen(value)
-    if frame_type == "relay_ping":
-        return validate_rdv_relay_ping(value)
-    if frame_type == "relay_connect":
-        return validate_rdv_relay_connect(value)
-    if frame_type == "relay_attach":
-        return validate_rdv_relay_attach(value)
-    return None
+    if not isinstance(frame_type, str):
+        return None
+    validator = _RDV_FRAME_VALIDATORS.get(frame_type)
+    return validator(value) if validator is not None else None

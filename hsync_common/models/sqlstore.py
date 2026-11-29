@@ -456,18 +456,9 @@ class StateDb:
             )
 
     def iter_versions(self, folder_id: str) -> list[sqlite3.Row]:
-        """Return every version row for *folder_id* as a list.
-
-        The result set is fully consumed inside the instance lock so the
-        cursor cannot outlive the critical section.
-        """
+        """Return every version row for *folder_id* as a list."""
         with self._lock:
-            return list(
-                self._conn.execute(
-                    "SELECT * FROM versions WHERE folder_id = ?",
-                    (folder_id,),
-                )
-            )
+            return self._iter_rows("versions", folder_id)
 
     def count_versions(self, folder_id: str) -> int:
         """Return the number of version rows for *folder_id*."""
@@ -507,18 +498,9 @@ class StateDb:
             )
 
     def iter_tombstones(self, folder_id: str) -> list[sqlite3.Row]:
-        """Return every tombstone row for *folder_id* as a list.
-
-        The result set is fully consumed inside the instance lock so the
-        cursor cannot outlive the critical section.
-        """
+        """Return every tombstone row for *folder_id* as a list."""
         with self._lock:
-            return list(
-                self._conn.execute(
-                    "SELECT * FROM tombstones WHERE folder_id = ?",
-                    (folder_id,),
-                )
-            )
+            return self._iter_rows("tombstones", folder_id)
 
     def delete_tombstones(self, folder_id: str, keys: Sequence[str]) -> int:
         """Delete the given tombstone rows; return the number actually removed."""
@@ -548,6 +530,21 @@ class StateDb:
                 "DELETE FROM tombstones WHERE folder_id = ?", (folder_id,)
             ).rowcount
         return versions, tombstones
+
+    def _iter_rows(self, table: str, folder_id: str) -> list[sqlite3.Row]:
+        """Return every row for *folder_id* in one whitelisted table.
+
+        The result set is fully consumed inside the instance lock so the
+        cursor cannot outlive the critical section. Callers hold :attr:`_lock`.
+        """
+        if table not in {"versions", "tombstones"}:
+            raise ValueError(f"unknown table: {table}")
+        return list(
+            self._conn.execute(
+                f"SELECT * FROM {table} WHERE folder_id = ?",
+                (folder_id,),
+            )
+        )
 
     def _delete_keys(self, table: str, folder_id: str, keys: Sequence[str]) -> int:
         """Delete rows for *keys* in bounded chunks; return the deleted count.

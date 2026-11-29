@@ -49,6 +49,14 @@ class TokenStoreStorageFull(RuntimeError):
     """No new token can be issued: the parked-payload storage cap is reached."""
 
 
+def _unlink_payload(path: str) -> None:
+    """Best-effort removal of a parked payload file (a missing file is fine)."""
+    try:
+        Path(path).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 @dataclass(frozen=True)
 class DeltaTokenEntry:
     """A parked literal payload awaiting download."""
@@ -123,10 +131,7 @@ class DeltaTokenStore:
     def _delete_payload(self, entry: DeltaTokenEntry) -> None:
         """Best-effort removal of the parked payload file."""
         with self._lock:
-            try:
-                Path(entry.payload_file).unlink(missing_ok=True)
-            except OSError:
-                pass
+            _unlink_payload(entry.payload_file)
             self._storage_size = None
             self._notify_locked()
 
@@ -137,10 +142,7 @@ class DeltaTokenStore:
             expired = [t for t, e in self._tokens.items() if e.created < cutoff]
             for token in expired:
                 entry = self._tokens.pop(token)
-                try:
-                    Path(entry.payload_file).unlink(missing_ok=True)
-                except OSError:
-                    pass
+                _unlink_payload(entry.payload_file)
             if expired:
                 self._storage_size = None
                 self._notify_locked()
@@ -297,8 +299,5 @@ class DeltaTokenStore:
             self._tokens.clear()
             self._storage_size = 0
             for entry in entries:
-                try:
-                    Path(entry.payload_file).unlink(missing_ok=True)
-                except OSError:
-                    pass
+                _unlink_payload(entry.payload_file)
             self._notify_locked()
