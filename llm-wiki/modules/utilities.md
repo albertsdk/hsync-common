@@ -639,7 +639,7 @@ either consumer:
 - Policy stays in the consumers: the node passes `limits.STUN_MAX_REQUEST_BYTES`
   and owns the per-source token bucket; the client passes its own bound and owns
   the probe timeout/retry budget. No function keeps state.
-- Consumers: `hsync-rendezvous/python` (`stun.py::StunResponder`),
+- Consumers: `hsync-rendezvous/python` (`hsync-rendezvous/python/src/hsync_rendezvous/stun.py::StunResponder`),
   `hsync-client` (`stun.py` probe/parse, `p2p_direct.py` master answer), tests.
 
 
