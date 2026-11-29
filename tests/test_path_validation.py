@@ -18,6 +18,7 @@ from hsync_common.path_validation import (
     is_safe_symlink_target,
     is_valid_bucket_name,
     is_valid_filename,
+    open_within,
     resolve_within,
     safe_resolve_path,
     validate_remote_relpath,
@@ -439,6 +440,76 @@ class TestResolveWithinNoFinalResolve:
         (tmp_path / "evil").symlink_to(outside)
         # Default (resolve_final=True) resolves the escaping target -> None.
         assert resolve_within(str(tmp_path), "evil") is None
+
+
+class TestOpenWithIn:
+    """``open_within``: TOCTOU-safe opening of remote-supplied paths.
+
+    Walks every intermediate component with O_NOFOLLOW so no symlink can be
+    swapped in between validation and open. Falls back to resolve_within +
+    open() on platforms without O_NOFOLLOW/dir_fd support.
+    """
+
+    def test_opens_existing_file(self, tmp_path):
+        (tmp_path / "sub").mkdir()
+        (tmp_path / "sub" / "file.txt").write_text("hello")
+        fd = open_within(str(tmp_path), "sub/file.txt", os.O_RDONLY)
+        try:
+            assert os.read(fd, 1024) == b"hello"
+        finally:
+            os.close(fd)
+
+    def test_rejects_traversal(self, tmp_path):
+        (tmp_path / "file.txt").write_text("x")
+        try:
+            open_within(str(tmp_path), "../outside.txt", os.O_RDONLY)
+            raise AssertionError("should have raised PermissionError")
+        except PermissionError:
+            pass
+
+    def test_rejects_escaping_intermediate_symlink(self, tmp_path):
+        outside = tmp_path.parent / "outside_dir"
+        outside.mkdir(exist_ok=True)
+        (outside / "secret.txt").write_text("leaked")
+        (tmp_path / "hop").symlink_to(outside, target_is_directory=True)
+        try:
+            open_within(str(tmp_path), "hop/secret.txt", os.O_RDONLY)
+            raise AssertionError("should have raised PermissionError")
+        except PermissionError:
+            pass
+
+    def test_rejects_escaping_final_symlink_with_resolve_final_false(self, tmp_path):
+        outside = tmp_path.parent / "outside_file.txt"
+        outside.write_text("secret")
+        (tmp_path / "evil").symlink_to(outside)
+        try:
+            open_within(str(tmp_path), "evil", os.O_RDONLY, resolve_final=False)
+            raise AssertionError("should have raised PermissionError")
+        except PermissionError:
+            pass
+
+    def test_follows_final_symlink_with_default_resolve_final(self, tmp_path):
+        (tmp_path / "real.txt").write_text("target-content")
+        (tmp_path / "link.txt").symlink_to("real.txt")
+        fd = open_within(str(tmp_path), "link.txt", os.O_RDONLY)
+        try:
+            assert os.read(fd, 1024) == b"target-content"
+        finally:
+            os.close(fd)
+
+    def test_file_not_found_raises_oserror(self, tmp_path):
+        try:
+            open_within(str(tmp_path), "nonexistent.txt", os.O_RDONLY)
+            raise AssertionError("should have raised FileNotFoundError")
+        except FileNotFoundError:
+            pass
+
+    def test_nonexistent_base_dir_raises_permission_error(self, tmp_path):
+        try:
+            open_within(str(tmp_path / "does-not-exist"), "file.txt", os.O_RDONLY)
+            raise AssertionError("should have raised PermissionError")
+        except PermissionError:
+            pass
 
 
 class TestWireRelpaths:

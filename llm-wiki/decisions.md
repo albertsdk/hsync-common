@@ -60,20 +60,9 @@ live in [`../docs/p2p-protocol.md`](../docs/p2p-protocol.md) and map to
 - New ADRs: copy [`../docs/internal/adr/template.md`](../docs/internal/adr/template.md), add to the
   ADR index and reference the governed code here.
 
-## Accepted residual risks
+## Path confinement
 
-- **TOCTOU window in `resolve_within` → `open`** (path confinement): symlink
-  resolution happens at validation time, the file is opened afterwards, so a
-  symlink swapped in between could redirect the write. Mitigations in place:
-  `.part` downloads open with `O_NOFOLLOW` where supported
-  (`hsync-client` `transfer.py`), which covers the final path component but not
-  intermediate directories. Exploiting the window requires an attacker who can
-  already mutate the victim's local filesystem inside the bucket (a local
-  process or a second sync engine racing the first) — at which point the
-  integrity checks (mandatory SHA-256 before the atomic rename) still bound the
-  damage to wasted work, not corrupted sync content. Accepted as residual risk;
-  a full fix would require `openat2(RESOLVE_BENEATH)`-style resolution at open
-  time, which is Linux-only and out of scope for the portable validator.
+Path confinement for remote-supplied paths uses `hsync_common.path_validation.open_within` (`hsync_common/path_validation.py::open_within`), which walks every intermediate path component with `O_NOFOLLOW | O_DIRECTORY` via `dir_fd`-based `os.open`, eliminating the TOCTOU window between validation and open. A fallback to `resolve_within` + `open()` exists for platforms without `O_NOFOLLOW`/`dir_fd` support.
 
 ## Nomenclature and capabilities
 

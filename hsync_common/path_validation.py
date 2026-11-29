@@ -11,6 +11,7 @@ Based on Microsoft documentation:
 https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file
 """
 
+import errno
 import os
 import re
 import unicodedata
@@ -585,6 +586,109 @@ def resolve_within(base_dir: str, rel: str, *, resolve_final: bool = True) -> st
         return None
 
     return str(target)
+
+
+def open_within(
+    base_dir: str,
+    rel: str,
+    flags: int,
+    mode: int = 0o666,
+    *,
+    resolve_final: bool = True,
+) -> int:
+    """
+    Open a file beneath *base_dir* without a TOCTOU symlink window.
+
+    Validates *rel* with :func:`validate_remote_relpath`, then walks each
+    path component using ``os.open(dir_fd=...)`` (openat-style) with
+    ``O_NOFOLLOW | O_DIRECTORY`` on every intermediate directory component.
+    This guarantees that no symlink can be swapped in between validation and
+    open: every component is a real directory at the moment it is opened.
+
+    The final component is opened with the caller's *flags*. When
+    *resolve_final* is False, ``O_NOFOLLOW`` is added to the final component
+    so a symlink at the endpoint is rejected with ``ELOOP`` — the caller can
+    then use ``os.lstat`` / ``os.unlinkat`` to operate on the link itself.
+
+    Consumers: any code that must open a remote-supplied path inside a bucket
+    (client transfer, server upload/download/delete/rename) instead of
+    :func:`resolve_within` followed by a plain ``open()``, which is subject to
+    a TOCTOU symlink-swap window.
+
+    Args:
+        base_dir: The directory the path must stay within (e.g. bucket root).
+        rel: The bucket-relative path to open.
+        flags: ``os.O_*`` flags for the final open (e.g. ``O_RDONLY``).
+        mode: Permission bits for newly created files.
+        resolve_final: When True (default) the final component is opened
+            normally (symlinks followed). When False, ``O_NOFOLLOW`` is added
+            so a symlink endpoint is rejected.
+
+    Returns:
+        An open file descriptor. The caller owns it and must close it.
+
+    Raises:
+        PermissionError: When the path is invalid, escapes *base_dir*, or a
+            symlink component is encountered where a real directory is
+            required.
+        OSError: For other open failures (e.g. file not found).
+    """
+    clean = validate_remote_relpath(rel)
+    if clean is None:
+        raise PermissionError("unsafe file path")
+
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    directory = getattr(os, "O_DIRECTORY", 0)
+    cloexec = getattr(os, "O_CLOEXEC", 0)
+
+    try:
+        base = Path(base_dir).resolve(strict=True)
+    except (OSError, ValueError):
+        raise PermissionError("unsafe base directory") from None
+
+    parts = Path(clean).parts
+    if not parts:
+        raise PermissionError("unsafe file path")
+
+    if nofollow and directory and os.open in os.supports_dir_fd:
+        dir_fd = os.open(str(base), os.O_RDONLY | cloexec | directory)
+        try:
+            # Walk every intermediate component as a real directory (no symlinks).
+            for component in parts[:-1]:
+                try:
+                    next_fd = os.open(
+                        component,
+                        os.O_RDONLY | cloexec | directory | nofollow,
+                        dir_fd=dir_fd,
+                    )
+                except OSError as exc:
+                    if exc.errno in (errno.ELOOP, errno.ENOTDIR, errno.EACCES):
+                        raise PermissionError(
+                            "symlink or non-directory intermediate component"
+                        ) from exc
+                    raise
+                os.close(dir_fd)
+                dir_fd = next_fd
+
+            # Final component.
+            final_flags = flags
+            if not resolve_final:
+                final_flags |= nofollow
+            try:
+                fd = os.open(parts[-1], final_flags | cloexec, mode, dir_fd=dir_fd)
+            except OSError as exc:
+                if exc.errno == errno.ELOOP and not resolve_final:
+                    raise PermissionError("final component is a symlink") from exc
+                raise
+            return fd
+        finally:
+            os.close(dir_fd)
+    else:
+        # Fallback for platforms without openat/O_NOFOLLOW: subject to TOCTOU.
+        confined = resolve_within(str(base), clean, resolve_final=resolve_final)
+        if confined is None:
+            raise PermissionError("unsafe file path")
+        return os.open(confined, flags, mode)
 
 
 def _resolve_target_in_bucket(symlink_path: str, target: str, bucket_dir: str) -> Path | None:
