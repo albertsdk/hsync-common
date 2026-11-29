@@ -120,6 +120,7 @@ class ActionLabel(StrEnum):
     # ── Infrastructure (transport-level) ───────────────────────────────
     WS = "[WS]"
     RELAY = "[RELAY]"
+    P2P_QUIC = "[P2P QUIC]"
 
     # ── Lifecycle phase markers ────────────────────────────────────────
     INITIAL_SYNC = "[INITIAL SYNC]"
@@ -203,6 +204,7 @@ _LABEL_CATEGORY_MAP: dict[str, str] = {
     ActionLabel.REMOTE_SECURITY: "security",
     ActionLabel.WS: "infrastructure",
     ActionLabel.RELAY: "infrastructure",
+    ActionLabel.P2P_QUIC: "infrastructure",
     ActionLabel.REMOTE_ECHO: "infrastructure",
     ActionLabel.INITIAL_SYNC: "phase",
     ActionLabel.READY: "create",
