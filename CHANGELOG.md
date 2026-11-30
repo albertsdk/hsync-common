@@ -101,6 +101,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `is_valid_filename` (`hsync_common/path_validation.py`) enforces the 255-byte
   component cap its portable-name policy already documented, so an overlong name
   is refused instead of reaching the filesystem write (`ENAMETOOLONG`).
+- `open_within(..., resolve_final=False)` refuses a link at the endpoint on
+  Windows too: the fallback without `O_NOFOLLOW`/`dir_fd` checks the final entry
+  with `lstat` (symlink or junction) instead of following it into its target.
 - A `.hsynckeep` marker left behind in a directory that later received content is
   dropped again (`hsync_common/models/sentinel.py::prune_sentinel`), and the
   marker's emptiness rule is exposed read-only

@@ -588,6 +588,22 @@ def resolve_within(base_dir: str, rel: str, *, resolve_final: bool = True) -> st
     return str(target)
 
 
+def _is_link_entry(path: str) -> bool:
+    """True when *path* is a symlink or a Windows junction (an entry, not its target).
+
+    Used by :func:`open_within` on platforms where ``os.open`` cannot refuse a
+    link (no ``O_NOFOLLOW``): a junction is a reparse point that
+    :func:`os.path.islink` does not report, so it is checked separately.
+    """
+    try:
+        if os.path.islink(path):
+            return True
+        is_junction = getattr(os.path, "isjunction", None)
+        return bool(is_junction and is_junction(path))
+    except OSError:
+        return False
+
+
 def open_within(
     base_dir: str,
     rel: str,
@@ -606,9 +622,12 @@ def open_within(
     open: every component is a real directory at the moment it is opened.
 
     The final component is opened with the caller's *flags*. When
-    *resolve_final* is False, ``O_NOFOLLOW`` is added to the final component
-    so a symlink at the endpoint is rejected with ``ELOOP`` — the caller can
-    then use ``os.lstat`` / ``os.unlinkat`` to operate on the link itself.
+    *resolve_final* is False a link at the endpoint is refused with
+    :class:`PermissionError`: atomically through ``O_NOFOLLOW`` (``ELOOP``) on
+    platforms that support ``dir_fd`` opens, and through an ``lstat`` check
+    (symlink or junction) on the fallback, where ``os.open`` cannot express
+    "do not follow" and the check-then-open window remains. The caller can then
+    operate on the link itself with ``os.lstat`` / ``os.unlinkat``.
 
     Consumers: any code that must open a remote-supplied path inside a bucket
     (client transfer, server upload/download/delete/rename) instead of
@@ -621,16 +640,17 @@ def open_within(
         flags: ``os.O_*`` flags for the final open (e.g. ``O_RDONLY``).
         mode: Permission bits for newly created files.
         resolve_final: When True (default) the final component is opened
-            normally (symlinks followed). When False, ``O_NOFOLLOW`` is added
-            so a symlink endpoint is rejected.
+            normally (symlinks followed). When False a link endpoint is
+            refused.
 
     Returns:
         An open file descriptor. The caller owns it and must close it.
 
     Raises:
-        PermissionError: When the path is invalid, escapes *base_dir*, or a
+        PermissionError: When the path is invalid, escapes *base_dir*, a
             symlink component is encountered where a real directory is
-            required.
+            required, or the final component is a link and *resolve_final* is
+            False.
         OSError: For other open failures (e.g. file not found).
     """
     clean = validate_remote_relpath(rel)
@@ -684,10 +704,17 @@ def open_within(
         finally:
             os.close(dir_fd)
     else:
-        # Fallback for platforms without openat/O_NOFOLLOW: subject to TOCTOU.
+        # Fallback for platforms without openat/O_NOFOLLOW (Windows): the path is
+        # confined lexically, so with ``resolve_final=False`` the endpoint is
+        # checked for a link before the open. ``os.open`` cannot express "do not
+        # follow" there (no O_NOFOLLOW, no FILE_FLAG_OPEN_REPARSE_POINT through
+        # os.open), so this is a check-then-open with the small window that
+        # implies.
         confined = resolve_within(str(base), clean, resolve_final=resolve_final)
         if confined is None:
             raise PermissionError("unsafe file path")
+        if not resolve_final and _is_link_entry(confined):
+            raise PermissionError("final component is a symlink")
         return os.open(confined, flags, mode)
 
 

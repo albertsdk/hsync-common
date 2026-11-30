@@ -511,6 +511,28 @@ class TestOpenWithIn:
         except PermissionError:
             pass
 
+    def test_fallback_without_dir_fd_refuses_a_final_symlink(self, tmp_path, monkeypatch):
+        """The Windows fallback (no O_NOFOLLOW/dir_fd) refuses the endpoint link."""
+        outside = tmp_path.parent / "outside_fallback.txt"
+        outside.write_text("secret")
+        (tmp_path / "evil").symlink_to(outside)
+        # Force the branch every platform without openat takes (Windows).
+        monkeypatch.setattr(os, "supports_dir_fd", set())
+        try:
+            open_within(str(tmp_path), "evil", os.O_RDONLY, resolve_final=False)
+            raise AssertionError("should have raised PermissionError")
+        except PermissionError:
+            pass
+
+    def test_fallback_without_dir_fd_opens_a_regular_file(self, tmp_path, monkeypatch):
+        (tmp_path / "plain.txt").write_text("hello")
+        monkeypatch.setattr(os, "supports_dir_fd", set())
+        fd = open_within(str(tmp_path), "plain.txt", os.O_RDONLY, resolve_final=False)
+        try:
+            assert os.read(fd, 1024) == b"hello"
+        finally:
+            os.close(fd)
+
 
 class TestWireRelpaths:
     """SSOT extraction of every path key carried by an event payload."""

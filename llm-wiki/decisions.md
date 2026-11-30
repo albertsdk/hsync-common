@@ -62,7 +62,7 @@ live in [`../docs/p2p-protocol.md`](../docs/p2p-protocol.md) and map to
 
 ## Path confinement
 
-Path confinement for remote-supplied paths uses `hsync_common.path_validation.open_within` (`hsync_common/path_validation.py::open_within`), which walks every intermediate path component with `O_NOFOLLOW | O_DIRECTORY` via `dir_fd`-based `os.open`, eliminating the TOCTOU window between validation and open. A fallback to `resolve_within` + `open()` exists for platforms without `O_NOFOLLOW`/`dir_fd` support.
+Path confinement for remote-supplied paths uses `hsync_common.path_validation.open_within` (`hsync_common/path_validation.py::open_within`), which walks every intermediate path component with `O_NOFOLLOW | O_DIRECTORY` via `dir_fd`-based `os.open`, eliminating the TOCTOU window between validation and open. A fallback to `resolve_within` + `open()` exists for platforms without `O_NOFOLLOW`/`dir_fd` support; there `resolve_final=False` refuses a link at the endpoint with an `lstat` check (symlink or junction), so the "never serve what a link points at" rule holds on Windows too — as a check-then-open, since `os.open` cannot express it there.
 
 ## Nomenclature and capabilities
 
