@@ -11,10 +11,10 @@ server's ``<final>.backup`` overwrite snapshot. A filename already at the
 itself would fail with ``ENAMETOOLONG`` — the transfer could never start, resume
 or finalize even though the final path is legal.
 
-This module owns the naming once: the legacy sibling name is kept while it fits
-(and while an in-flight artifact from an older version still exists), otherwise
-the artifact is named after the destination's filename digest with a reserved
-double ``.part`` suffix. Both properties matter:
+This module owns the naming once: the artifact keeps the readable
+``<destination><suffix>`` shape while it fits, and otherwise is named after the
+destination's filename digest with a reserved double ``.part`` suffix. Both
+properties matter:
 
 - the compact name is bounded by the digest length, not by the user's filename;
 - it always ends in ``.part``, so :func:`hsync_common.path_validation.is_internal_name`
@@ -33,7 +33,6 @@ Consumers:
 
 from __future__ import annotations
 
-import errno
 import hashlib
 from pathlib import Path
 
@@ -57,25 +56,13 @@ def needs_compact_name(name: str, suffix: str = "") -> bool:
 def transfer_sidecar(destination: str | Path, suffix: str) -> str:
     """Return the artifact path for *destination* with *suffix*, bounded in length.
 
-    Keeps the legacy ``<destination><suffix>`` shape whenever it fits, so names,
-    tooling and crash leftovers from earlier releases keep working. When it does
-    not fit, derives ``.<digest><suffix>.part.part`` in the same directory.
+    The readable ``<destination><suffix>`` name is used while it fits; a filename
+    that already reaches the component limit gets a bounded
+    ``.<digest><suffix>.part.part`` sibling in the same directory instead.
     """
     path = Path(destination)
-    legacy = str(path) + suffix
     if not needs_compact_name(path.name, suffix):
-        return legacy
-
-    # Some filesystems can store a multibyte legacy name beyond the UTF-8 cap.
-    # Reuse any such in-flight artifact after an upgrade.
-    try:
-        Path(legacy).lstat()
-    except OSError as exc:
-        if exc.errno not in (errno.ENOENT, errno.ENOTDIR, errno.ENAMETOOLONG):
-            raise
-    else:
-        return legacy
-
+        return str(path) + suffix
     digest = hashlib.sha256(path.name.encode("utf-8", "surrogateescape")).hexdigest()
     # Two .part suffixes cannot be produced by a normal resumable upload:
     # its user-visible name would itself end in the reserved .part suffix.

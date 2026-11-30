@@ -3,12 +3,10 @@
 
 """Tests for the shared transfer-artifact naming (full-length filenames)."""
 
-import errno
 from pathlib import Path
 
 import pytest
 
-from hsync_common import transfer_paths
 from hsync_common.constants import PARTIAL_DELTA_SUFFIX, PARTIAL_DOWNLOAD_SUFFIX
 from hsync_common.path_validation import (
     MAX_PATH_COMPONENT_BYTES,
@@ -70,21 +68,3 @@ class TestTransferSidecar:
     def test_a_multibyte_name_is_bounded_too(self, tmp_path):
         compact = Path(transfer_sidecar(tmp_path / ("界" * 85), PARTIAL_DOWNLOAD_SUFFIX))
         assert len(compact.name.encode()) <= MAX_PATH_COMPONENT_BYTES
-
-    def test_an_existing_multibyte_legacy_partial_is_reused(self, tmp_path, monkeypatch):
-        # Model a volume accepting more bytes than the portable component limit.
-        monkeypatch.setattr(transfer_paths, "MAX_PATH_COMPONENT_BYTES", 240)
-        destination = tmp_path / ("界" * 80)
-        legacy = destination.with_name(destination.name + PARTIAL_DOWNLOAD_SUFFIX)
-        legacy.write_bytes(b"partial")
-        assert transfer_sidecar(destination, PARTIAL_DOWNLOAD_SUFFIX) == str(legacy)
-
-    def test_an_unexpected_lstat_error_propagates(self, tmp_path, monkeypatch):
-        target = tmp_path / ("a" * MAX_PATH_COMPONENT_BYTES)
-
-        def denied(*_args, **_kwargs):
-            raise PermissionError(errno.EACCES, "denied")
-
-        monkeypatch.setattr(Path, "lstat", denied)
-        with pytest.raises(PermissionError):
-            transfer_sidecar(target, PARTIAL_DOWNLOAD_SUFFIX)

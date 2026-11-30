@@ -12,11 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `transfer_paths.py`: `transfer_sidecar`/`needs_compact_name`, the single naming
   rule for the sibling artifacts a transfer writes before its atomic commit
   (`.part`, `.delta.part` + parked `.lit`, `.backup`). A filename at the 255-byte
-  component limit now gets a bounded, internal `<digest><suffix>.part.part`
-  sibling instead of failing with `ENAMETOOLONG`, and the legacy name is kept
-  while it fits or while an in-flight artifact still exists. Shared by the server
-  and the client/P2P master (the server keeps `hsync_server/arbitration.py` for
-  the bounded conflict-copy name).
+  component limit gets a bounded, internal `<digest><suffix>.part.part` sibling
+  instead of failing with `ENAMETOOLONG`, while a name that leaves room keeps the
+  readable `<final><suffix>` artifact name. Shared by the server and the
+  client/P2P master (the server keeps `hsync_server/arbitration.py` for the
+  bounded conflict-copy name).
 - The sync trash contract (ADR-0056): `TrashEntry` and the store layout
   (`trash_root`, `entry_dir`, `entry_payload_path`, `parse_trash_entry`,
   `is_safe_relpath`, `trash_root_inside_folder`) in
