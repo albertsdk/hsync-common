@@ -274,6 +274,34 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   SSOT for the set of path-carrying keys (`filepath`, `path`) used by both
   the server relay gate and the client dispatcher.
 
+## transfer_paths.py (same-directory transfer artifacts)
+
+- `transfer_sidecar` (`hsync_common/transfer_paths.py::transfer_sidecar`): the
+  single naming rule for the sibling artifacts a transfer writes before its
+  atomic commit — `<final>.part`, `<final>.delta.part` (+ parked `.lit`),
+  `<final>.backup`. It keeps the legacy `<final><suffix>` shape while it fits, and
+  otherwise returns `.<sha256(name)><suffix>.part.part` in the same directory, so
+  a filename already at the 255-byte component limit can still be uploaded,
+  resumed, rebuilt from a delta, snapshotted or swept.
+- `needs_compact_name` (`hsync_common/transfer_paths.py::needs_compact_name`):
+  the UTF-8 byte test behind it (`MAX_PATH_COMPONENT_BYTES`), reused by callers
+  that must recognise an artifact from its own name.
+- The compact name always ends in `.part`, so `is_internal_name`
+  (`hsync_common/path_validation.py::is_internal_name`) keeps every variant out of
+  listings, scans and the wire. A multibyte legacy artifact that some volume
+  accepted beyond the portable limit is reused after an upgrade instead of
+  orphaned.
+- Consumers: `hsync-server` (`hsync-server/hsync_server/api/files/upload.py::upload_file`,
+  `hsync-server/hsync_server/api/files/download.py::download_file`,
+  `hsync-server/hsync_server/api/files/list.py::get_upload_status`,
+  `hsync-server/hsync_server/api/files/delta/apply.py::delta_apply`,
+  `hsync-server/hsync_server/history.py::capture_file`,
+  `hsync-server/hsync_server/maintenance.py::_copy_payload`) and `hsync-client`
+  (`hsync-client/hsync_client/transfer.py::_prepare_download_target`,
+  `hsync-client/hsync_client/delta_transfer.py`,
+  `hsync-client/hsync_client/p2p_delta.py::handle_delta_apply`,
+  `hsync-client/hsync_client/p2p_server.py::P2PEndpointMixin._open_upload_destination`).
+
 ## ignore.py (.hsyncignore matcher)
 
 - `IgnoreMatcher` (`hsync_common/ignore.py::IgnoreMatcher`, pathspec-backed). Process-global active
