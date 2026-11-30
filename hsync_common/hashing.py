@@ -55,6 +55,20 @@ def is_lower_sha256_hex(value: object) -> TypeGuard[str]:
     return is_sha256_hex(value) and value == value.lower()
 
 
+def sha256_hex(text: str) -> str:
+    """Return the lowercase SHA-256 hex digest of *text* (UTF-8).
+
+    The privacy-preserving key derivation shared by the tombstones and the
+    caches (a path, token or bucket name becomes an opaque fixed-length key);
+    the producer twin of :func:`is_lower_sha256_hex`.
+
+    Consumers: ``hsync-common`` (``models._util.tombstone_key``),
+    ``hsync-server`` (``hashes``, ``arbitration``, ``auth``),
+    ``hsync-client`` (``p2p_inventory``).
+    """
+    return sha256(text.encode("utf-8")).hexdigest()
+
+
 def adaptive_chunk_size(file_size: int | None) -> int:
     """Pick an optimal read chunk size based on file size.
 

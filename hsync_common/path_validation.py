@@ -302,6 +302,26 @@ MAX_BUCKET_NAME_LENGTH = 63
 _BUCKET_NAME_RE = re.compile(BUCKET_NAME_PATTERN)
 
 
+def is_within_dir(path: str, base_dir: str, *, allow_root: bool = True) -> bool:
+    """Return whether *path*, after symlink resolution, is *base_dir* or inside it.
+
+    The filesystem-confinement rule for callers that already hold a joined
+    absolute path (the server's WebSocket event handlers). ``allow_root=False``
+    also rejects the base directory itself, for destructive operations.
+
+    Consumers: ``hsync-server`` (``api/events_handlers/validation``).
+    """
+    if not path:
+        return False
+    base = Path(base_dir).resolve()
+    target = Path(path).resolve()
+    try:
+        target.relative_to(base)
+    except ValueError:
+        return False
+    return allow_root or target != base
+
+
 def is_valid_bucket_name(value: str) -> bool:
     """Validate a bucket name against the canonical HSYNC pattern.
 

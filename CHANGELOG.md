@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `fs_profile.py` (`FsKind`, `profile_for`) detects the filesystem behind a path
+  (Linux mountinfo, Windows volume info, macOS `statfs`) and `fs_identity.py`
+  (`content_identity`, `open_file_identity`) derives the change identity from it.
+
+### Changed
+
+- The SHA-256 cache identity now follows the filesystem: `(size, mtime_ns,
+  ctime_ns)` on POSIX and network mounts, the file ID instead of `ctime_ns` on
+  Windows NTFS/ReFS, and `(size, mtime_ns)` on FAT. The cache provider takes one
+  opaque identity (`get(path, identity)` / `set(path, sha, identity)`).
+
 ## [1.2.0]
 
 ### Added

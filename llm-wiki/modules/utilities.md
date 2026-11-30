@@ -120,6 +120,10 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
 - `is_lower_sha256_hex` (`hsync_common/hashing.py::is_lower_sha256_hex`): lowercase-only variant, single
   definition for the tombstone keys and the peer-download keys
   (`tombstone._is_valid_key`, `peer_download._is_lower_sha256`).
+- `sha256_hex` (`hsync_common/hashing.py::sha256_hex`): the producer twin — the
+  privacy-preserving key derivation shared by the tombstones
+  (`_util.tombstone_key`) and the server/client caches (hashed path/token/bucket
+  keys).
 - `adaptive_chunk_size` (`hsync_common/hashing.py::adaptive_chunk_size`) picks a tier from file size.
 - `compute_sha256` (`hsync_common/hashing.py::compute_sha256`) + async `compute_sha256_async`
   (`hsync_common/hashing.py::compute_sha256_async`) — the async variant imports `asyncio` **inside** the
@@ -235,6 +239,11 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   `safe_resolve_path` (`hsync_common/path_validation.py::safe_resolve_path`).
 - Bucket names: `BUCKET_NAME_PATTERN` (`hsync_common/path_validation.py::BUCKET_NAME_PATTERN`),
   `is_valid_bucket_name` (`hsync_common/path_validation.py::is_valid_bucket_name`).
+- `is_within_dir` (`hsync_common/path_validation.py::is_within_dir`): symlink-resolved
+  confinement of an already-joined absolute path to a base directory
+  (`allow_root=False` also rejects the base itself); the server's WebSocket
+  event handlers use it through
+  `hsync_server/api/events_handlers/validation.py::is_path_within_bucket`.
 - `is_valid_filename` is the **portable-name policy** every device shares: no
   `< > : " / \ | ? *` or control characters, no trailing dot or space, no reserved
   name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, with or without an
@@ -299,6 +308,21 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   `hsync-client/hsync_client/delta_transfer.py`,
   `hsync-client/hsync_client/p2p_delta.py::handle_delta_apply`,
   `hsync-client/hsync_client/p2p_server.py::P2PEndpointMixin._open_upload_destination`).
+
+## fs.py (durable writes + Windows replace/remove retry)
+
+- `atomic_write_bytes` / `atomic_write_text` (`hsync_common/fs.py::atomic_write_bytes`,
+  `hsync_common/fs.py::atomic_write_text`): write-through-temp + `fsync` + atomic
+  `replace`, owner-only by default — the one durability recipe shared by every
+  small state file (client ready/trust/identity stores, rendezvous identity/stats,
+  server history and trash entry records).
+- `replace_with_retry` / `remove_with_retry` / `clear_read_only`
+  (`hsync_common/fs.py::replace_with_retry`, `hsync_common/fs.py::remove_with_retry`,
+  `hsync_common/fs.py::clear_read_only`): `os.replace`/`os.remove` with the bounded
+  Windows read-only/sharing retry (clears the attribute on both ends, backs off a
+  few times); POSIX stays a single syscall. Consumers: the `hsync-client` sync
+  engine and `trash.py`, through `hsync_client/utils/fs_ops.py`, which re-exports
+  them.
 
 ## ignore.py (.hsyncignore matcher)
 

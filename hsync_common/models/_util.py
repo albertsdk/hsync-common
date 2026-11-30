@@ -13,7 +13,8 @@ without circular imports.
 import json
 import os
 import unicodedata
-from hashlib import sha256
+
+from hsync_common.hashing import sha256_hex
 
 __all__ = [
     "_parse_stored_vclock",
@@ -184,7 +185,7 @@ def _parse_wire_timestamp(raw: object) -> int | None:
 
 def tombstone_key(relpath: str) -> str:
     """Return the stable, privacy-preserving key for a bucket-relative path."""
-    return sha256(relpath.encode("utf-8")).hexdigest()
+    return sha256_hex(relpath)
 
 
 def relpath_in_bucket(abs_path: str, bucket_dir: str) -> str | None:

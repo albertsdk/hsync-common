@@ -14,19 +14,26 @@ The temp file lives in the destination directory (so ``os.replace`` is atomic on
 the same filesystem) and is removed on every failure path.
 
 Consumers: ``hsync-client`` (ready file, persistent device identity, trust
-stores), ``hsync-rendezvous`` (node identity, stats file).
+stores; ``replace_with_retry``/``remove_with_retry``/``clear_read_only`` for the
+sync engine and trash), ``hsync-rendezvous`` (node identity, stats file).
 """
 
 from __future__ import annotations
 
+import errno
 import os
+import stat
 import tempfile
+import time
 from pathlib import Path
 
 __all__ = [
     "DEFAULT_FILE_MODE",
     "atomic_write_bytes",
     "atomic_write_text",
+    "clear_read_only",
+    "remove_with_retry",
+    "replace_with_retry",
 ]
 
 DEFAULT_FILE_MODE = 0o600
@@ -120,3 +127,71 @@ def atomic_write_text(
         unique_temp=unique_temp,
         nofollow=nofollow,
     )
+
+
+_IS_WINDOWS = os.name == "nt"  # test seam
+_RETRY_ATTEMPTS = 5
+_RETRY_DELAY_S = 0.05  # 5 attempts ≈ 0.2 s of backoff, well inside a cycle
+_RETRYABLE_ERRNOS = (errno.EACCES, errno.EPERM, errno.EBUSY)
+
+
+def clear_read_only(path: str) -> None:
+    """Clear the Windows read-only attribute so *path* can be replaced/removed.
+
+    No-op on POSIX (the mode never blocks replace/remove there) and on a missing
+    path (the replace/remove reports the real error).
+    """
+    if not _IS_WINDOWS:
+        return
+    try:
+        os.chmod(path, stat.S_IWRITE)
+    except OSError:
+        pass
+
+
+def _retryable_replace(exc: OSError) -> bool:
+    """Whether *exc* is a transient Windows sharing/permission violation."""
+    if getattr(exc, "winerror", None) == 32:  # ERROR_SHARING_VIOLATION
+        return True
+    return _IS_WINDOWS and exc.errno in _RETRYABLE_ERRNOS
+
+
+def replace_with_retry(src: str, dst: str) -> None:
+    """``os.replace`` that survives the transient Windows sharing/read-only cases.
+
+    Retries a bounded number of times with a short backoff when the destination
+    is read-only or momentarily held open elsewhere (antivirus, indexer, an
+    editor's temp handle); any other error, and the last attempt's error,
+    propagates unchanged. POSIX succeeds on the first attempt.
+
+    Consumers: ``hsync-client`` (sync engine, trash).
+    """
+    for attempt in range(_RETRY_ATTEMPTS):
+        try:
+            os.replace(src, dst)
+            return
+        except OSError as exc:
+            if attempt + 1 >= _RETRY_ATTEMPTS or not _retryable_replace(exc):
+                raise
+            # The read-only bit may block either end (a source copied from
+            # read-only media, or a read-only destination); clearing both is a
+            # no-op on an already-writable file.
+            clear_read_only(src)
+            clear_read_only(dst)
+            time.sleep(_RETRY_DELAY_S)
+
+
+def remove_with_retry(path: str) -> None:
+    """``os.remove`` with the same Windows read-only/sharing handling.
+
+    Consumer: ``hsync-client`` (sync engine, trash).
+    """
+    for attempt in range(_RETRY_ATTEMPTS):
+        try:
+            os.remove(path)
+            return
+        except OSError as exc:
+            if attempt + 1 >= _RETRY_ATTEMPTS or not _retryable_replace(exc):
+                raise
+            clear_read_only(path)
+            time.sleep(_RETRY_DELAY_S)

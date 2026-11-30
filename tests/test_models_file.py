@@ -177,11 +177,11 @@ class TestFileSha256Cache:
         clear_sha256_cache()
         # Fill the cache to the limit using fake paths
         for i in range(SHA256_CACHE_MAX_SIZE):
-            _set_cached_sha256(f"/fake/path/{i}.txt", "a" * 32, i, 0, 0)
+            _set_cached_sha256(f"/fake/path/{i}.txt", "a" * 32, (i, 0, 0))
         assert len(_sha256_cache) == SHA256_CACHE_MAX_SIZE
 
         # Adding one more entry should evict the oldest (/fake/path/0.txt)
-        _set_cached_sha256("/fake/path/overflow.txt", "b" * 32, 9999, 0, 0)
+        _set_cached_sha256("/fake/path/overflow.txt", "b" * 32, (9999, 0, 0))
         assert len(_sha256_cache) == SHA256_CACHE_MAX_SIZE
         assert "/fake/path/0.txt" not in _sha256_cache
         assert "/fake/path/overflow.txt" in _sha256_cache
@@ -191,46 +191,44 @@ class TestFileSha256Cache:
     def test_cache_hit_returns_value_and_moves_to_end(self):
         """A hit with matching identity returns the cached sum and refreshes LRU order."""
         clear_sha256_cache()
-        _set_cached_sha256("/a.txt", "a" * 64, mtime_ns=10, ctime_ns=100, size=5)
-        _set_cached_sha256("/b.txt", "b" * 64, mtime_ns=20, ctime_ns=200, size=5)
+        _set_cached_sha256("/a.txt", "a" * 64, (10, 100, 5))
+        _set_cached_sha256("/b.txt", "b" * 64, (20, 200, 5))
         # Hitting the oldest entry should move it to the end (most-recent).
-        assert _get_cached_sha256("/a.txt", 10, 100, 5) == "a" * 64
+        assert _get_cached_sha256("/a.txt", (10, 100, 5)) == "a" * 64
         assert next(reversed(_sha256_cache)) == "/a.txt"
         clear_sha256_cache()
 
     def test_cache_miss_on_mtime_change_evicts_entry(self):
         """A stale mtime drops the entry and returns None."""
         clear_sha256_cache()
-        _set_cached_sha256("/c.txt", "c" * 64, mtime_ns=10, ctime_ns=100, size=5)
-        assert _get_cached_sha256("/c.txt", 11, 100, 5) is None
+        _set_cached_sha256("/c.txt", "c" * 64, (10, 100, 5))
+        assert _get_cached_sha256("/c.txt", (11, 100, 5)) is None
         assert "/c.txt" not in _sha256_cache
         clear_sha256_cache()
 
     def test_cache_miss_on_size_change_evicts_entry(self):
         """A changed size must drop the stale digest instead of serving it."""
         clear_sha256_cache()
-        _set_cached_sha256("/d.txt", "d" * 64, mtime_ns=10, ctime_ns=100, size=5)
-        assert _get_cached_sha256("/d.txt", 10, 100, 6) is None
+        _set_cached_sha256("/d.txt", "d" * 64, (10, 100, 5))
+        assert _get_cached_sha256("/d.txt", (10, 100, 6)) is None
         assert "/d.txt" not in _sha256_cache
         clear_sha256_cache()
 
     def test_cache_miss_on_ctime_change_evicts_entry(self):
         """A same-mtime same-size rewrite must still miss via ctime.
 
-        Regression for the cross-cycle reuse: the old identity (seconds-granularity
-        mtime + size) could serve a stale digest after a same-second rewrite with
-        identical size. ctime changes on every write with kernel resolution, so it
-        is part of the identity and a stale hit is impossible.
+        ctime changes on every write with kernel resolution, so it is part of
+        the identity and a stale hit is impossible.
         """
         clear_sha256_cache()
-        _set_cached_sha256("/e.txt", "e" * 64, mtime_ns=10, ctime_ns=100, size=5)
-        assert _get_cached_sha256("/e.txt", 10, 101, 5) is None
+        _set_cached_sha256("/e.txt", "e" * 64, (10, 100, 5))
+        assert _get_cached_sha256("/e.txt", (10, 101, 5)) is None
         assert "/e.txt" not in _sha256_cache
         clear_sha256_cache()
 
     def test_cache_miss_on_unknown_path(self):
         clear_sha256_cache()
-        assert _get_cached_sha256("/never-seen.txt", 1, 1, 0) is None
+        assert _get_cached_sha256("/never-seen.txt", (1, 1, 0)) is None
 
 
 class TestFileGetSha256Cache:
@@ -402,10 +400,10 @@ class TestSha256CacheProvider:
     def _install(self, store: dict) -> None:
         from hsync_common.models.file import set_sha256_cache_provider
 
-        def get(path, mtime_ns, ctime_ns, size):
+        def get(path, identity):
             return store.get(path)
 
-        def set_(path, sha256sum, mtime_ns, ctime_ns, size):
+        def set_(path, sha256sum, identity):
             store[path] = sha256sum
 
         def invalidate(path):

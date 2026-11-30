@@ -23,16 +23,19 @@ wire shape. Re-exported from `hsync_common/models/__init__.py`.
   (constructor `models/file.py`). `permissions` is an **octal string**
   (e.g. `"644"`), produced via `permissions.canonical_permissions`
   (`File.get`/`Dir.get`, see utilities).
-- SHA-256 cache keyed by `(file_path, mtime_ns, ctime_ns, size)`:
-  `_get_cached_sha256` (`models/file.py`), `_set_cached_sha256`, invalidation
-  `invalidate_sha256_cache`, full clear `clear_sha256_cache`. The identity is
-  validated at **nanosecond granularity** on every hit: `ctime_ns` changes on
-  ANY write with kernel resolution, so a rewrite that preserves mtime and size
-  (same-second rewrite on a coarse-mtime filesystem, `touch -r`-style mtime
-  restoration) still evicts the stale digest. This makes the cache safe to
-  reuse **across sync cycles**: hsync-client keeps it for the process lifetime,
-  so a continuous-mode resync re-hashes nothing for unchanged files, and a
-  one-shot run (one cycle per process) never clears it at all.
+- SHA-256 cache keyed by `(file_path, content_identity)`: `_get_cached_sha256`
+  (`models/file.py`), `_set_cached_sha256`, invalidation
+  `invalidate_sha256_cache`, full clear `clear_sha256_cache`. A stored entry is
+  flat — `(sha256sum, *content_identity)` — so its arity is stable regardless of
+  the filesystem. `content_identity` (`hsync_common/fs_identity.py::content_identity`)
+  derives the fields from `profile_for` (`hsync_common/fs_profile.py::profile_for`):
+  `(size, mtime_ns, ctime_ns)` on POSIX filesystems and network mounts, the file
+  ID (`st_ino`) instead of `ctime_ns` on Windows NTFS/ReFS, and `(size, mtime_ns)`
+  on FAT (see [modules/fs-profile.md](modules/fs-profile.md)). A hit requires the
+  identity to match exactly, so any rewrite or replace the filesystem reports
+  evicts the stale digest, and the cache stays safe to reuse **across sync
+  cycles** (hsync-client keeps it for the process lifetime, so a continuous-mode
+  resync re-hashes nothing unchanged; a one-shot run never clears it).
   **Thread-safe**: every access
   is serialized by `_sha256_cache_lock` (`models/file.py`), so multi-thread
   callers are legal by design — hsync-client scan/transfer pool threads and
@@ -40,10 +43,12 @@ wire shape. Re-exported from `hsync_common/models/__init__.py`.
   cache concurrently.
   **Host-provided cache**: `set_sha256_cache_provider` /
   `reset_sha256_cache_provider` (`models/file.py`) route the same four
-  operations (get/set/invalidate/clear) to a cache the host already owns.
+  operations (get/set/invalidate/clear) to a cache the host already owns, taking
+  the same `(path, identity)` / `(path, sha, identity)` arguments.
   Consumer: `hsync-server` (`hsync_server/hashes.py::register_sha256_cache_provider`),
-  so `File.get` reads the preloaded 100k `FILE_HASHES` instead of this 10k LRU
-  and the listing shares the startup preload. The client never installs one.
+  so `File.get` reads the preloaded server cache (`FILE_HASHES`, capped by
+  `FILE_HASHES_MAX_SIZE`) instead of this LRU (`SHA256_CACHE_MAX_SIZE`) and the
+  listing shares the startup preload. The client never installs one.
 - `File.get` / `Dir.get` are **race-safe**: any `OSError` from
   stat/hash/permission reads (file vanished mid-scan) degrades to `None`
   instead of aborting the sync cycle.

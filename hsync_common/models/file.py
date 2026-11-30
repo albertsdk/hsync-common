@@ -16,6 +16,7 @@ from hsync_common.constants import (
     PARTIAL_DELTA_LIT_SUFFIX,
     PARTIAL_DOWNLOAD_SUFFIX,
 )
+from hsync_common.fs_identity import content_identity
 from hsync_common.hashing import compute_sha256
 from hsync_common.path_validation import basename
 from hsync_common.permissions import canonical_permissions
@@ -33,22 +34,22 @@ if TYPE_CHECKING:
 # =============================================================================
 
 # Maximum number of entries kept in the SHA-256 LRU cache.
-# At ~200 bytes/entry (path + sha256 hex + mtime int) this caps RAM usage at
+# At ~200 bytes/entry (path + sha256 hex + identity ints) this caps RAM usage at
 # roughly 2 MB even on a client with hundreds of thousands of files.
 SHA256_CACHE_MAX_SIZE: int = 10_000
 
 # In-memory LRU cache for SHA-256 checksums to avoid redundant computation
-# across sync cycles. Key: filepath, Value: tuple[sha256sum, mtime_ns,
-# ctime_ns, size]. The identity is validated at nanosecond granularity on
-# every hit: ctime changes on ANY write (content or metadata) with the
-# kernel's finest resolution, so a rewrite that preserves mtime and size —
-# e.g. a same-second same-size rewrite on a coarse-mtime filesystem, or a
-# ``touch -r``-style mtime restoration — still evicts the stale digest.
-# Callers additionally invalidate single entries on observed mutations
+# across sync cycles. Key: filepath, Value: ``(sha256sum, *content_identity)``
+# (flat, so the entry keeps the same arity regardless of the filesystem). The
+# identity is the filesystem-aware tuple from
+# ``hsync_common.fs_identity.content_identity`` (see ``hsync_common.fs_profile``
+# for the fields each filesystem uses). A hit requires the identity to match
+# exactly, so any rewrite or replace the filesystem can observe evicts the stale
+# digest. Callers additionally invalidate single entries on observed mutations
 # (watcher events, post-download/post-upload writes).
 # OrderedDict is used so we can evict the least-recently-used entry when the
 # cache is full (move-to-end on hit, pop-first on overflow).
-_sha256_cache: OrderedDict[str, tuple[str, int, int, int]] = OrderedDict()
+_sha256_cache: OrderedDict[str, tuple[str | int, ...]] = OrderedDict()
 
 # Guards every access to ``_sha256_cache``. Readers are multi-threaded by
 # design: hsync-client reads metadata from scan/transfer pool threads and
@@ -64,8 +65,8 @@ _sha256_cache_lock = Lock()
 # every eviction past 10k) re-hashed whole files. The tuple is swapped
 # atomically: readers observe either the old or the new provider, never a mix.
 Sha256CacheProvider = tuple[
-    Callable[[str, int, int, int], "str | None"],  # get(path, mtime_ns, ctime_ns, size)
-    Callable[[str, str, int, int, int], None],  # set(path, sha, mtime_ns, ctime_ns, size)
+    Callable[[str, tuple[int, ...]], "str | None"],  # get(path, identity)
+    Callable[[str, str, tuple[int, ...]], None],  # set(path, sha, identity)
     Callable[[str], None],  # invalidate(path)
     Callable[[], None],  # clear()
 ]
@@ -73,8 +74,8 @@ _sha256_provider: Sha256CacheProvider | None = None
 
 
 def set_sha256_cache_provider(
-    get: Callable[[str, int, int, int], "str | None"],
-    set_: Callable[[str, str, int, int, int], None],
+    get: Callable[[str, tuple[int, ...]], "str | None"],
+    set_: Callable[[str, str, tuple[int, ...]], None],
     invalidate: Callable[[str], None],
     clear: Callable[[], None],
 ) -> None:
@@ -95,13 +96,7 @@ def reset_sha256_cache_provider() -> None:
 
 
 def clear_sha256_cache() -> None:
-    """Clear the entire SHA-256 cache.
-
-    Called at the start of each sync cycle in one-shot mode (no live
-    watcher invalidating entries) to guarantee fresh checksums. Continuous
-    mode relies on per-entry invalidation plus the nanosecond identity
-    check instead, so unchanged files are never re-hashed.
-    """
+    """Clear the entire SHA-256 cache (the local LRU and any installed provider)."""
     provider = _sha256_provider
     if provider is not None:
         provider[3]()
@@ -126,39 +121,32 @@ def invalidate_sha256_cache(file_path: str) -> None:
         _sha256_cache.pop(file_path, None)
 
 
-def _get_cached_sha256(
-    file_path: str, current_mtime_ns: int, current_ctime_ns: int, current_size: int
-) -> str | None:
-    """Get cached SHA-256 if file metadata still matches (LRU: move to end on hit)."""
+def _get_cached_sha256(file_path: str, identity: tuple[int, ...]) -> str | None:
+    """Get cached SHA-256 if the stored identity still matches (LRU: move to end)."""
     provider = _sha256_provider
     if provider is not None:
-        return provider[0](file_path, current_mtime_ns, current_ctime_ns, current_size)
+        return provider[0](file_path, identity)
     with _sha256_cache_lock:
         try:
-            cached_sha256, cached_mtime_ns, cached_ctime_ns, cached_size = _sha256_cache[file_path]
+            entry = _sha256_cache[file_path]
         except KeyError:
             return None
-        if (
-            cached_mtime_ns == current_mtime_ns
-            and cached_ctime_ns == current_ctime_ns
-            and cached_size == current_size
-        ):
+        if entry[1:] == identity:
             _sha256_cache.move_to_end(file_path)
-            return cached_sha256
+            cached = entry[0]
+            return cached if isinstance(cached, str) else None
         _sha256_cache.pop(file_path, None)
         return None
 
 
-def _set_cached_sha256(
-    file_path: str, sha256sum: str, mtime_ns: int, ctime_ns: int, size: int
-) -> None:
-    """Store SHA-256 in cache with its stat identity; evict LRU entry at capacity."""
+def _set_cached_sha256(file_path: str, sha256sum: str, identity: tuple[int, ...]) -> None:
+    """Store SHA-256 with its identity; evict the LRU entry at capacity."""
     provider = _sha256_provider
     if provider is not None:
-        provider[1](file_path, sha256sum, mtime_ns, ctime_ns, size)
+        provider[1](file_path, sha256sum, identity)
         return
     with _sha256_cache_lock:
-        _sha256_cache[file_path] = (sha256sum, mtime_ns, ctime_ns, size)
+        _sha256_cache[file_path] = (sha256sum, *identity)
         _sha256_cache.move_to_end(file_path)
         if len(_sha256_cache) > SHA256_CACHE_MAX_SIZE:
             _sha256_cache.popitem(last=False)  # evict oldest (least recently used)
@@ -331,16 +319,15 @@ class File:
             return None
         file_size = file_stat.st_size
         file_mtime = int(file_stat.st_mtime)
-        file_mtime_ns = int(file_stat.st_mtime_ns)
-        file_ctime_ns = int(file_stat.st_ctime_ns)
+        identity = content_identity(file_stat, file_path)
 
-        sha256sum = _get_cached_sha256(file_path, file_mtime_ns, file_ctime_ns, file_size)
+        sha256sum = _get_cached_sha256(file_path, identity)
         if sha256sum is None:
             try:
                 sha256sum = compute_sha256(file_path)
             except OSError:
                 return None
-            _set_cached_sha256(file_path, sha256sum, file_mtime_ns, file_ctime_ns, file_size)
+            _set_cached_sha256(file_path, sha256sum, identity)
 
         # Reuse the st_mode already read by file.stat() above instead of a
         # second stat syscall (get_permissions would stat the path again).
