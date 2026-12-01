@@ -44,7 +44,15 @@ naming the rule that decided — `"hsyncignore"` with the 1-based line, `"extra"
 `git check-ignore -v`: a path alone does not say which of a dozen patterns
 fired.
 
-Both read the same compiled rules, so they cannot disagree. Two members exist
+Both read the same compiled rules, so they cannot disagree. The bucket-relative
+form they compare against is derived from the share path **as resolved or as
+given** — a share reached through a symlink (macOS `/var` → `/private/var`, a home
+alias, a mount) is the same directory under two strings — and a path handed over
+with native separators (`C:\dir\name` from `os.scandir`) is normalised to `/`
+first. Comparing only one form, or the raw separators, makes every rule silently
+stop matching.
+
+Two members exist
 for callers that change the inputs while holding a matcher: `set_extra_patterns`
 replaces the programmatic layer, and the `ignore_text` constructor argument
 replaces the ignore *file* with in-memory text (used to preview rules a user has

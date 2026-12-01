@@ -417,6 +417,87 @@ class TestIgnoreTextOverride:
         assert m.explain("a.draft").line == 2
 
 
+class TestSymlinkedBucketRoot:
+    """A share reached through a symlink still honours its rules.
+
+    macOS puts temporary folders (and ``/var`` itself) behind a link, so a path
+    the caller built from the share it chose and the resolved root the matcher
+    keeps are two different strings for the same directory: comparing only one
+    of them yields a ``..``-laden relative path that no rule can match, and every
+    ignore rule silently stops applying.
+    """
+
+    @staticmethod
+    def _linked(tmp_path):
+        bucket = tmp_path / "bucket"
+        bucket.mkdir()
+        (bucket / ".hsyncignore").write_text("/secret.txt\n*.log\n", encoding="utf-8")
+        link = tmp_path / "link"
+        link.symlink_to(bucket)
+        return bucket, link
+
+    def test_paths_built_from_the_link_match(self, tmp_path):
+        _bucket, link = self._linked(tmp_path)
+        matcher = IgnoreMatcher(str(link))
+
+        assert matcher.matches(str(link / "secret.txt")) is True
+        assert matcher.matches(str(link / "debug.log")) is True
+        assert matcher.matches(str(link / "keep.txt")) is False
+
+    def test_paths_built_from_the_resolved_root_match_too(self, tmp_path):
+        bucket, link = self._linked(tmp_path)
+        matcher = IgnoreMatcher(str(link))
+
+        assert matcher.matches(str(bucket / "secret.txt")) is True
+
+    def test_the_reason_names_the_rule_through_the_link(self, tmp_path):
+        _bucket, link = self._linked(tmp_path)
+
+        reason = IgnoreMatcher(str(link)).explain(str(link / "secret.txt"))
+
+        assert (reason.kind, reason.pattern) == ("hsyncignore", "/secret.txt")
+
+    def test_entries_outside_the_share_stay_synced(self, tmp_path):
+        _bucket, link = self._linked(tmp_path)
+        matcher = IgnoreMatcher(str(link))
+
+        assert matcher.matches(str(tmp_path / "secret.txt")) is False
+
+
+class TestNativeSeparators:
+    """A path handed over with native separators describes the same entry.
+
+    ``os.scandir`` yields ``C:\\dir\\name`` on Windows while every rule and key is
+    POSIX, so comparing the raw string against a ``/``-joined prefix matched
+    nothing there: the built-in defaults, the ignore file and the extra patterns
+    all silently stopped applying to a scanned share.
+    """
+
+    def test_a_windows_style_path_matches_the_same_rule(self, tmp_path):
+        (tmp_path / ".hsyncignore").write_text("/secret.txt\n*.log\n", encoding="utf-8")
+        matcher = IgnoreMatcher(str(tmp_path))
+        native_root = str(tmp_path).replace("/", "\\")
+
+        assert matcher.matches(native_root + "\\secret.txt") is True
+        assert matcher.matches(native_root + "\\debug.log") is True
+        assert matcher.matches(native_root + "\\keep.txt") is False
+
+    def test_a_windows_style_directory_rule_matches_too(self, tmp_path):
+        (tmp_path / ".hsyncignore").write_text("/cache/\n", encoding="utf-8")
+        matcher = IgnoreMatcher(str(tmp_path))
+        native_root = str(tmp_path).replace("/", "\\")
+
+        assert matcher.matches(native_root + "\\cache", is_dir=True) is True
+
+    def test_the_reason_is_reported_for_a_windows_style_path(self, tmp_path):
+        (tmp_path / ".hsyncignore").write_text("/secret.txt\n", encoding="utf-8")
+        native_root = str(tmp_path).replace("/", "\\")
+
+        reason = IgnoreMatcher(str(tmp_path)).explain(native_root + "\\secret.txt")
+
+        assert (reason.kind, reason.pattern) == ("hsyncignore", "/secret.txt")
+
+
 class TestSetExtraPatterns:
     def test_replaces_the_previous_extras(self, bucket):
         m = IgnoreMatcher(str(bucket), extra_patterns=["*.one"])
