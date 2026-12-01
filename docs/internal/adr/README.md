@@ -82,6 +82,7 @@ consequences accepted. Code answers "how"; these records answer "why".
 | [0056](0056-sync-trash-causal-restore.md) | A deletion moves the bytes into a device-local trash; a restore is a causal re-create | Accepted |
 | [0057](0057-server-history-store.md) | The server keeps the bytes a write replaces or a delete removes, per bucket, for a window | Accepted |
 | [0058](0058-exclusion-reporting.md) | Exclusion reporting: the matcher names the rule, the GUI shows it | Accepted |
+| [0059](0059-periodic-full-check.md) | Periodic full check: on by default, `0` to switch it off, watchdog at two intervals | Accepted |
 
 ## Related documents
 

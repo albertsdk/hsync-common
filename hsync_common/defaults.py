@@ -61,6 +61,7 @@ __all__ = [
     "RECONNECT_DELAY_DEFAULT",
     "RECONNECT_DELAY_MAX",
     "RECONNECT_DELAY_MIN",
+    "RESYNC_DEFAULT",
     "RESYNC_MAX",
     "RESYNC_MIN",
     "STABILITY_DELAY_DEFAULT",
@@ -100,9 +101,14 @@ RECONNECT_DELAY_DEFAULT = 5
 RECONNECT_DELAY_MIN = 1
 RECONNECT_DELAY_MAX = 60
 
-# Periodic safety-net resync: disabled (0) or a bounded interval.
+# Periodic safety-net resync: ``0`` disables it, otherwise the seconds between
+# two full checks. Enabled by default, because a file watcher can silently miss
+# events (inotify queue overflow, a suspended machine, a network mount) and a
+# full check is the only recovery. A full check never runs concurrently with an
+# active cycle: the loop skips the tick instead.
 RESYNC_MIN = 20
 RESYNC_MAX = 3600
+RESYNC_DEFAULT = 300
 
 # Canonical default direction of a sync pair.
 SYNC_DIRECTION_DEFAULT = "bidirectional"
