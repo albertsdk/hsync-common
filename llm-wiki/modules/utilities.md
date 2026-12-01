@@ -329,7 +329,9 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
 - `IgnoreMatcher` (`hsync_common/ignore.py::IgnoreMatcher`, pathspec-backed). Process-global active
   matcher: `set_active_matcher` (`hsync_common/ignore.py::set_active_matcher`), `get_active_matcher` (`hsync_common/ignore.py::get_active_matcher`),
   `should_skip` (`hsync_common/ignore.py::should_skip`). `.part` files and `INTERNAL_FILENAMES` are always
-  excluded. `_to_relative` strips only a
+  excluded. `_to_relative` strips the bucket root as **resolved or as given**
+  (a share reached through a symlink — macOS `/var` → `/private/var` — must match
+  either way, or every rule silently stops applying) and only a
   leading `./`, so user patterns can match dotfiles. Without any custom pattern
   (no `.hsyncignore`, no extras) the literal defaults are a frozenset lookup
   and only the glob defaults stay in the spec; a custom pattern may negate a

@@ -417,6 +417,53 @@ class TestIgnoreTextOverride:
         assert m.explain("a.draft").line == 2
 
 
+class TestSymlinkedBucketRoot:
+    """A share reached through a symlink still honours its rules.
+
+    macOS puts temporary folders (and ``/var`` itself) behind a link, so a path
+    the caller built from the share it chose and the resolved root the matcher
+    keeps are two different strings for the same directory: comparing only one
+    of them yields a ``..``-laden relative path that no rule can match, and every
+    ignore rule silently stops applying.
+    """
+
+    @staticmethod
+    def _linked(tmp_path):
+        bucket = tmp_path / "bucket"
+        bucket.mkdir()
+        (bucket / ".hsyncignore").write_text("/secret.txt\n*.log\n", encoding="utf-8")
+        link = tmp_path / "link"
+        link.symlink_to(bucket)
+        return bucket, link
+
+    def test_paths_built_from_the_link_match(self, tmp_path):
+        _bucket, link = self._linked(tmp_path)
+        matcher = IgnoreMatcher(str(link))
+
+        assert matcher.matches(str(link / "secret.txt")) is True
+        assert matcher.matches(str(link / "debug.log")) is True
+        assert matcher.matches(str(link / "keep.txt")) is False
+
+    def test_paths_built_from_the_resolved_root_match_too(self, tmp_path):
+        bucket, link = self._linked(tmp_path)
+        matcher = IgnoreMatcher(str(link))
+
+        assert matcher.matches(str(bucket / "secret.txt")) is True
+
+    def test_the_reason_names_the_rule_through_the_link(self, tmp_path):
+        _bucket, link = self._linked(tmp_path)
+
+        reason = IgnoreMatcher(str(link)).explain(str(link / "secret.txt"))
+
+        assert (reason.kind, reason.pattern) == ("hsyncignore", "/secret.txt")
+
+    def test_entries_outside_the_share_stay_synced(self, tmp_path):
+        _bucket, link = self._linked(tmp_path)
+        matcher = IgnoreMatcher(str(link))
+
+        assert matcher.matches(str(tmp_path / "secret.txt")) is False
+
+
 class TestSetExtraPatterns:
     def test_replaces_the_previous_extras(self, bucket):
         m = IgnoreMatcher(str(bucket), extra_patterns=["*.one"])

@@ -24,6 +24,7 @@ of any pattern so empty-directory synchronisation keeps working.
 
 from __future__ import annotations
 
+import os
 import threading
 import warnings
 from collections.abc import Iterable
@@ -173,6 +174,12 @@ class IgnoreMatcher:
         *,
         ignore_text: str | None = None,
     ) -> None:
+        # The root as given, and the same root with its symlinks resolved. A
+        # share is often reached through a link (on macOS ``/var`` points at
+        # ``/private/var``, and a home or a mount can be an alias too): paths
+        # built from the given form and paths built from the resolved one both
+        # have to end up bucket-relative, or every rule silently stops matching.
+        given_root = os.path.abspath(bucket_root) if bucket_root else ""
         self.bucket_root = str(Path(bucket_root).resolve()) if bucket_root else ""
         self._extra_patterns = list(extra_patterns or [])
         # In-memory ignore-file content replacing the one on disk when set, so a
@@ -184,13 +191,16 @@ class IgnoreMatcher:
             PathSpec.from_lines(GitIgnoreSpecPattern, []), (), (), frozenset()
         )
         self._lock = threading.RLock()
-        # Cached prefix slice for the hot path: the bucket root never changes
-        # between reloads (only the spec does), so _to_relative reuses it
-        # instead of rebuilding ``root + "/"`` per scanned entry.
-        self._prefix = (
-            self.bucket_root + "/"
-            if self.bucket_root and not self.bucket_root.endswith("/")
-            else self.bucket_root
+        # Cached prefix slices for the hot path: the bucket root never changes
+        # between reloads (only the spec does), so _to_relative reuses them
+        # instead of rebuilding ``root + "/"`` per scanned entry. Both forms are
+        # kept (see ``__init__``); they coincide unless the path has a symlink.
+        self._prefixes = tuple(
+            dict.fromkeys(
+                root + "/" if root and not root.endswith("/") else root
+                for root in (self.bucket_root, given_root)
+                if root
+            )
         )
         self.reload()
 
@@ -299,9 +309,10 @@ class IgnoreMatcher:
     def _to_relative(self, path: str) -> str:
         """Normalise *path* to a POSIX bucket-root-relative form.
 
-        When *path* is rooted under :attr:`bucket_root` the prefix is
-        stripped with a plain string operation; ``os.path.relpath`` is
-        kept as the fallback for ``..``-style or cross-drive paths.
+        When *path* is rooted under :attr:`bucket_root` — resolved, or with the
+        symlinks left as the caller gave them — the prefix is stripped with a
+        plain string operation; ``os.path.relpath`` is kept as the fallback for
+        ``..``-style or cross-drive paths.
         """
         if not path:
             return ""
@@ -311,10 +322,13 @@ class IgnoreMatcher:
         if (path.startswith(("/", "\\")) or (len(path) > 2 and path[1] == ":")) and root:
             # Fast path: absolute path directly under the bucket root -
             # avoids the ~1.3us os.path.relpath() call on the hot path.
-            # The ``root + "/"`` prefix is cached at construction time.
-            prefix = self._prefix
-            if path.startswith(prefix):
-                rel = path[len(prefix) :]
+            # The ``root + "/"`` prefixes are cached at construction time: the
+            # resolved root first, then the root as the caller gave it.
+            rel = ""
+            for prefix in self._prefixes:
+                if path.startswith(prefix):
+                    rel = path[len(prefix) :]
+                    break
             else:
                 try:
                     rel = relpath(path, root)
