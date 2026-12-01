@@ -39,6 +39,12 @@ An empty directory is synchronised as its internal ``.hsynckeep`` sentinel, whic
 never reaches this stream (it is not user content): ``dir_status`` carries the
 directory's own verdict under its bucket-relative path instead, so a front-end
 renders the folder row's own verdict.
+
+Every ``file_status`` verdict carries ``synced_at``: the moment this device last
+agreed on the path's shared version (epoch seconds, from the client's causal
+state store), or ``0`` when it holds no such agreement yet. The engine owns that
+fact; a front-end renders it and never dates a row with its own clock, so "last
+synced" survives a restart and cannot claim a sync the store does not remember.
 """
 
 from __future__ import annotations
@@ -60,7 +66,7 @@ __all__ = [
 
 # The only accepted event schema version. A mismatching value is rejected
 # outright instead of being interpreted.
-EVENTS_SCHEMA_VERSION = 1
+EVENTS_SCHEMA_VERSION = 2
 
 
 class UiEventName(StrEnum):
@@ -226,6 +232,11 @@ class UiEventDict(TypedDict):
     held: NotRequired[int]  # identities the device published
     # file_status: how many live devices hold this identity out of ``devices``.
     holders: NotRequired[int]
+    # file_status: when this device last agreed on the path's shared version
+    # (epoch seconds, from the state store; ``0`` = no agreement recorded yet).
+    # Required on that event: a front-end dates the row with it, never with its
+    # own clock.
+    synced_at: NotRequired[int]
     # device_status / file_status / sync_pending: live devices compared.
     devices: NotRequired[int]
     # sync_pending: connected devices whose inventory has not been published yet.
@@ -250,6 +261,14 @@ class UiEventDict(TypedDict):
     conflicts: NotRequired[int]
 
 
+# Payload keys an event cannot be emitted without. ``build_event`` drops ``None``
+# values, so without this a producer that forgot one would publish a partial
+# event and every consumer would have to guess what the silence means.
+_REQUIRED_PAYLOAD: dict[UiEventName, tuple[str, ...]] = {
+    UiEventName.file_status: ("state", "file", "synced_at"),
+}
+
+
 def build_event(
     event: UiEventName | str,
     *,
@@ -262,6 +281,10 @@ def build_event(
         event: The event discriminator (enum member or its string value).
         ts: ISO-8601 timestamp; the current UTC time is used when omitted.
         **payload: Event-specific fields (see :class:`UiEventDict`).
+
+    Raises:
+        ValueError: an event missing a field it cannot be emitted without (see
+            :data:`_REQUIRED_PAYLOAD`).
     """
     out: dict[str, Any] = {
         "schema_version": EVENTS_SCHEMA_VERSION,
@@ -269,6 +292,13 @@ def build_event(
         "event": str(event),
     }
     out.update({k: v for k, v in payload.items() if v is not None})
+    try:
+        name: UiEventName | None = UiEventName(event)
+    except ValueError:
+        name = None
+    missing = [key for key in _REQUIRED_PAYLOAD.get(name, ()) if key not in out] if name else []
+    if missing:
+        raise ValueError(f"{event} event requires {', '.join(missing)}")
     return out  # type: ignore[return-value]
 
 

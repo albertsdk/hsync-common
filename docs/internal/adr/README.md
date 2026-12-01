@@ -83,6 +83,7 @@ consequences accepted. Code answers "how"; these records answer "why".
 | [0057](0057-server-history-store.md) | The server keeps the bytes a write replaces or a delete removes, per bucket, for a window | Accepted |
 | [0058](0058-exclusion-reporting.md) | Exclusion reporting: the matcher names the rule, the GUI shows it | Accepted |
 | [0059](0059-periodic-full-check.md) | Periodic full check: on by default, `0` to switch it off, watchdog at two intervals | Accepted |
+| [0060](0060-last-sync-is-engine-state.md) | "Last synced" is the engine's state, and an attempt is not a success | Accepted |
 
 ## Related documents
 

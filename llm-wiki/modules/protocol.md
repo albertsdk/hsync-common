@@ -84,7 +84,9 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
 
 ## events.py — UI/telemetry event stream
 
-- `EVENTS_SCHEMA_VERSION = 1` (`hsync_common/protocol/events.py::EVENTS_SCHEMA_VERSION`).
+- `EVENTS_SCHEMA_VERSION` (`hsync_common/protocol/events.py::EVENTS_SCHEMA_VERSION`): the only
+  accepted envelope version; `hsync_common/protocol/events.py::parse_event_line`
+  rejects any other outright.
 - `UiEventName` StrEnum (`hsync_common/protocol/events.py::UiEventName`) — the structured events emitted by the
   client and consumed by desktop/android (incl. `sync_paused`,
   `transfer_failed`, `fingerprint_changed`, `auth_required`, `pairing_needed`,
@@ -129,9 +131,15 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   identities it does not hold). It lets a consumer report the **worst device**
   instead of a union that hides which device lags (ADR 0042).
 - `file_status` carries `holders` / `devices` (live devices holding the identity
-  out of the devices compared); `sync_pending` carries `devices` / `expected`
-  while a connected device has not committed its inventory snapshot — a pass
-  never classifies a partial group.
+  out of the devices compared) and `synced_at`: the moment this device last
+  agreed on the path's shared version (epoch seconds, `0` when the causal state
+  holds no agreement yet), read through
+  `hsync-client/hsync_client/sync_state.py::synced_at_for_relpath`. It is a
+  required field of that event
+  (`hsync_common/protocol/events.py::_REQUIRED_PAYLOAD`), so a front-end dates a
+  row from the engine instead of its own clock. `sync_pending` carries
+  `devices` / `expected` while a connected device has not committed its inventory
+  snapshot — a pass never classifies a partial group.
 - `dir_status` (`hsync_common/protocol/events.py::UiEventName.dir_status`) reports a
   **directory’s own verdict**: `path` is the bucket-relative directory (no
   sentinel, no trailing slash) and `state` is `synced` / `to_upload` /

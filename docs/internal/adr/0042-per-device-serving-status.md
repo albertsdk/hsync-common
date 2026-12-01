@@ -33,7 +33,10 @@ with its coverage.
   ``status_pass_start``/``status_pass_end`` bracket, before the per-file rows.
 * ``file_status`` carries ``holders`` and ``devices``: how many of the compared
   devices hold the identity. A row is plain *in sync* only when
-  ``holders == devices``.
+  ``holders == devices``. It also carries ``synced_at``: the moment this device
+  last agreed on the path's shared version, read from the causal state store
+  (``0`` when it holds no agreement). The engine owns that timestamp, so every
+  front-end dates the row the same way and a restart does not erase it.
 * ``sync_pending`` carries ``devices``/``expected``: a pass refuses to classify
   while a live session has no committed snapshot, so the front-end shows the
   waiting state with the count instead of a verdict on a partial group.
