@@ -37,6 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mount can be an alias): the bucket-relative form is computed from the resolved
   root **or** the root as given, so `.hsyncignore`, the built-in defaults and the
   extra patterns no longer silently stop matching every entry.
+- A path handed over with native separators (`C:\dir\name`, what `os.scandir`
+  yields on Windows) is normalised before it is matched against the POSIX rules,
+  so those rules apply to a scanned share there instead of matching nothing.
 
 ## [1.2.0]
 

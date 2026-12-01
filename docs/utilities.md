@@ -46,9 +46,11 @@ fired.
 
 Both read the same compiled rules, so they cannot disagree. The bucket-relative
 form they compare against is derived from the share path **as resolved or as
-given**, because a share reached through a symlink (macOS `/var` →
-`/private/var`, a home alias, a mount) is the same directory under two strings;
-comparing only one of them makes every rule silently stop matching.
+given** — a share reached through a symlink (macOS `/var` → `/private/var`, a home
+alias, a mount) is the same directory under two strings — and a path handed over
+with native separators (`C:\dir\name` from `os.scandir`) is normalised to `/`
+first. Comparing only one form, or the raw separators, makes every rule silently
+stop matching.
 
 Two members exist
 for callers that change the inputs while holding a matcher: `set_extra_patterns`

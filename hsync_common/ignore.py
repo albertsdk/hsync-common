@@ -193,11 +193,15 @@ class IgnoreMatcher:
         self._lock = threading.RLock()
         # Cached prefix slices for the hot path: the bucket root never changes
         # between reloads (only the spec does), so _to_relative reuses them
-        # instead of rebuilding ``root + "/"`` per scanned entry. Both forms are
-        # kept (see ``__init__``); they coincide unless the path has a symlink.
+        # instead of rebuilding ``root + "/"`` per scanned entry. Both root forms
+        # are kept (see ``__init__``) and both are stored POSIX-style, because a
+        # caller may hand over native separators (``os.scandir`` on Windows
+        # yields ``C:\dir\name``) while the engine keys use ``/``.
         self._prefixes = tuple(
             dict.fromkeys(
-                root + "/" if root and not root.endswith("/") else root
+                (root.replace("\\", "/") + "/")
+                if root and not root.endswith(("/", "\\"))
+                else root.replace("\\", "/")
                 for root in (self.bucket_root, given_root)
                 if root
             )
@@ -317,17 +321,22 @@ class IgnoreMatcher:
         if not path:
             return ""
         root = self.bucket_root
+        # Separators: the caller may use the native ones (``os.scandir`` yields
+        # ``C:\dir\name`` on Windows) while the cached prefixes and the rules are
+        # POSIX. Normalise once, and only when there is something to normalise,
+        # so the scan does not allocate on the common POSIX path.
+        posix_path = path.replace("\\", "/") if "\\" in path else path
         # Str-level absolute-path test: cheaper than constructing a Path
         # object per scanned entry (called once per file during every scan).
-        if (path.startswith(("/", "\\")) or (len(path) > 2 and path[1] == ":")) and root:
+        if (posix_path.startswith("/") or (len(posix_path) > 2 and posix_path[1] == ":")) and root:
             # Fast path: absolute path directly under the bucket root -
             # avoids the ~1.3us os.path.relpath() call on the hot path.
             # The ``root + "/"`` prefixes are cached at construction time: the
             # resolved root first, then the root as the caller gave it.
             rel = ""
             for prefix in self._prefixes:
-                if path.startswith(prefix):
-                    rel = path[len(prefix) :]
+                if posix_path.startswith(prefix):
+                    rel = posix_path[len(prefix) :]
                     break
             else:
                 try:
