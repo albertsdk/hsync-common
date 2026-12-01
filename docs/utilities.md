@@ -36,6 +36,28 @@ Gitignore-style pattern matching for excluding files from synchronisation.
 2. **Per-bucket `.hsyncignore`** — user-defined rules in the bucket root.
 3. **Extra patterns** — programmatic patterns (e.g. from CLI `--ignore-pattern`).
 
+`matches(path, is_dir)` is the hot path used by every scan. For diagnostics,
+`explain(path, is_dir)` returns an `ExclusionReason(kind, pattern, line)`
+naming the rule that decided — `"hsyncignore"` with the 1-based line, `"extra"`,
+`"default"`, or `"internal"` for an engine-owned name (`.hsyncfolder`, `*.part`)
+— or `None` when the path is synchronised. It is the library counterpart of
+`git check-ignore -v`: a path alone does not say which of a dozen patterns
+fired.
+
+Both read the same compiled rules, so they cannot disagree. Two members exist
+for callers that change the inputs while holding a matcher: `set_extra_patterns`
+replaces the programmatic layer, and the `ignore_text` constructor argument
+replaces the ignore *file* with in-memory text (used to preview rules a user has
+not saved yet).
+
+Writing a rule is the mirror image, and it also lives here because only this
+module knows the exact syntax it will later parse: `literal_pattern(rel_path, is_dir)`
+builds an anchored, escaped rule that matches exactly that one path (and raises
+for a name that cannot be written on one line), while `negated_pattern(rule)`
+builds the `!` re-include, which the caller appends *after* the rule it cancels.
+
+
+
 ## Path validation (`hsync_common.path_validation`)
 
 Safety checks to prevent path manipulation attacks:

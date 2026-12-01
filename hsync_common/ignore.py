@@ -27,6 +27,7 @@ from __future__ import annotations
 import threading
 import warnings
 from collections.abc import Iterable
+from dataclasses import dataclass
 from os.path import relpath
 from pathlib import Path
 
@@ -46,6 +47,58 @@ from hsync_common.path_validation import basename, is_internal_name
 # ReDoS from a crafted file with thousands of complex regex-compiled globs.
 _MAX_IGNORE_PATTERNS = 1000
 
+# Characters a gitignore parser reads as syntax. A literal pattern escapes each
+# of them so a real file name containing one keeps its meaning.
+_GITIGNORE_SPECIAL = "*?[\\"
+
+
+def literal_pattern(rel_path: str, *, is_dir: bool = False) -> str:
+    """Build an anchored gitignore rule matching exactly *rel_path*.
+
+    ``rel_path`` is bucket-relative and POSIX (the form every event, scan key and
+    ``FileTransfer.filepath`` already uses). The result is anchored at the bucket
+    root (a leading ``/``), so an identically named file deeper in the tree is
+    untouched — and that leading slash is also what stops a name beginning with
+    ``!`` or ``#`` from being read as a negation or a comment. Glob characters in
+    the name are escaped, and a folder's rule keeps the trailing ``/`` that makes
+    it match the directory (gitignore directory pattern) rather than a file of
+    the same name.
+
+    Raises:
+        ValueError: the path cannot be written on one line (a name containing a
+            newline, or a backslash, which the matcher normalises as a
+            separator and so can never match by pattern) or is empty. Refusing
+            beats writing a rule that would match something else.
+
+    Consumers: hsync-desktop (the row action that excludes an entry), through
+    :func:`negated_pattern` for the reverse direction.
+    """
+    rel = rel_path.strip("/")
+    if not rel:
+        raise ValueError("empty path")
+    if "\n" in rel or "\r" in rel:
+        raise ValueError("a file name containing a line break cannot be written as one rule")
+    if "\\" in rel:
+        raise ValueError("a file name containing a backslash cannot be written as one rule")
+    escaped = "".join(("\\" + ch) if ch in _GITIGNORE_SPECIAL else ch for ch in rel)
+    # gitignore trims trailing spaces, so one has to be escaped to survive.
+    if escaped.endswith(" "):
+        escaped = escaped[:-1] + "\\ "
+    return f"/{escaped}" + ("/" if is_dir else "")
+
+
+def negated_pattern(pattern: str) -> str:
+    """The gitignore negation of *pattern* (a leading ``!``).
+
+    The caller appends it **after** the rule it cancels: gitignore resolves to
+    the last matching pattern, which is also why the negation outranks a
+    built-in default but cannot outrank a later extra pattern (the client's
+    ``--ignore-pattern`` layer sits after the ignore file).
+
+    Consumers: hsync-desktop (the row action that includes an entry again).
+    """
+    return "!" + pattern
+
 
 # Built-in defaults split by shape: literal basenames (``.DS_Store``,
 # ``Thumbs.db``, …) become an O(1) frozenset lookup when no user pattern can
@@ -57,6 +110,47 @@ _DEFAULT_LITERAL_NAMES = frozenset(
 _DEFAULT_GLOB_PATTERNS = tuple(
     p for p in DEFAULT_IGNORE_PATTERNS if p not in _DEFAULT_LITERAL_NAMES
 )
+
+# Where an exclusion rule came from. A consumer shows the kind next to the
+# pattern, so the values are stable and language-neutral.
+_EXCLUSION_DEFAULT = "default"
+_EXCLUSION_HSYNCIGNORE = "hsyncignore"
+_EXCLUSION_EXTRA = "extra"
+_EXCLUSION_INTERNAL = "internal"
+
+
+@dataclass(frozen=True, slots=True)
+class ExclusionReason:
+    """Why a path is left out of the sync, and which rule decided it.
+
+    ``kind`` is ``"internal"`` for an engine-owned name (``.hsyncfolder``, a
+    ``.part`` transfer artifact, …), ``"default"`` for a built-in pattern,
+    ``"hsyncignore"`` for a rule read from the ignore file (``line`` is its
+    1-based line number) or ``"extra"`` for a programmatic pattern. ``pattern``
+    is the matching rule text, empty for the name-based kind.
+
+    Consumers: hsync-desktop (exclusion report and row tooltip, through
+    :meth:`IgnoreMatcher.explain`). The sync engines only need
+    :meth:`IgnoreMatcher.matches`.
+    """
+
+    kind: str
+    pattern: str = ""
+    line: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class _CompiledSpec:
+    """One ``reload`` output, published as a single immutable value.
+
+    Keeping the spec and the provenance it indexes together means a concurrent
+    reader can never pair a new spec with an old rule table (or the reverse).
+    """
+
+    spec: PathSpec
+    patterns: tuple[str, ...]
+    sources: tuple[tuple[str, int], ...]
+    literal_names: frozenset[str]
 
 
 class IgnoreMatcher:
@@ -76,13 +170,19 @@ class IgnoreMatcher:
         self,
         bucket_root: str,
         extra_patterns: Iterable[str] | None = None,
+        *,
+        ignore_text: str | None = None,
     ) -> None:
         self.bucket_root = str(Path(bucket_root).resolve()) if bucket_root else ""
         self._extra_patterns = list(extra_patterns or [])
-        self._spec: PathSpec = PathSpec.from_lines(GitIgnoreSpecPattern, [])
-        # Literal default basenames for the no-custom-patterns fast path (see
-        # ``reload``); swapped together with ``_spec`` like the spec itself.
-        self._literal_names: frozenset[str] = frozenset()
+        # In-memory ignore-file content replacing the one on disk when set, so a
+        # consumer can preview rules that are not saved yet (hsync-desktop keeps
+        # its editor open on them).
+        self._ignore_text = ignore_text
+        # The compiled rules; reload() replaces it wholesale (see _CompiledSpec).
+        self._compiled = _CompiledSpec(
+            PathSpec.from_lines(GitIgnoreSpecPattern, []), (), (), frozenset()
+        )
         self._lock = threading.RLock()
         # Cached prefix slice for the hot path: the bucket root never changes
         # between reloads (only the spec does), so _to_relative reuses it
@@ -110,53 +210,87 @@ class IgnoreMatcher:
         reference without holding the lock) always see either the old or
         the new immutable spec, never a half-built one.
         """
-        patterns: list[str] = []
+        # (pattern text, kind, 1-based line) for every rule, in match order.
+        entries: list[tuple[str, str, int]] = [
+            (pattern, _EXCLUSION_DEFAULT, 0) for pattern in DEFAULT_IGNORE_PATTERNS
+        ]
         has_custom = bool(self._extra_patterns)
 
-        # Layer 1 — built-in default patterns (always active)
-        patterns.extend(DEFAULT_IGNORE_PATTERNS)
-
-        # Layer 2 — bucket-local .hsyncignore
-        if self.bucket_root:
+        # Layer 2 — bucket-local .hsyncignore (or the in-memory text, see
+        # ``__init__``). Line numbers are 1-based for ``explain``.
+        if self._ignore_text is not None:
+            has_custom = True
+            entries.extend(
+                (line, _EXCLUSION_HSYNCIGNORE, number)
+                for number, line in enumerate(self._ignore_text.splitlines(), 1)
+            )
+        elif self.bucket_root:
             ignore_path = Path(self.bucket_root) / HSYNCIGNORE_FILENAME
             if ignore_path.is_file():
                 has_custom = True
                 try:
-                    patterns.extend(
-                        ignore_path.read_text(encoding="utf-8", errors="replace").splitlines()
-                    )
+                    text = ignore_path.read_text(encoding="utf-8", errors="replace")
                 except OSError:
-                    pass
+                    text = ""
+                entries.extend(
+                    (line, _EXCLUSION_HSYNCIGNORE, number)
+                    for number, line in enumerate(text.splitlines(), 1)
+                )
 
         # Layer 3 — extra programmatic patterns
-        patterns.extend(self._extra_patterns)
+        entries.extend((pattern, _EXCLUSION_EXTRA, 0) for pattern in self._extra_patterns)
 
         # Enforce a maximum number of patterns to prevent ReDoS from a
         # crafted .hsyncignore with thousands of complex glob expressions.
         # Each pattern is compiled to a regex internally; 1000 is well
         # beyond any reasonable hand-crafted file.
-        if len(patterns) > _MAX_IGNORE_PATTERNS:
+        if len(entries) > _MAX_IGNORE_PATTERNS:
             warnings.warn(
                 f"Ignore patterns exceed {_MAX_IGNORE_PATTERNS}; "
                 f"truncating to first {_MAX_IGNORE_PATTERNS}",
                 stacklevel=2,
             )
-            patterns = patterns[:_MAX_IGNORE_PATTERNS]
+            entries = entries[:_MAX_IGNORE_PATTERNS]
 
         # With no user patterns, the literal defaults are served by a set lookup
         # and only the glob defaults stay in the spec: ~9 regexes per scanned
         # entry disappear. A custom .hsyncignore may negate any default
         # (``!.DS_Store``), so the split is only safe when none exists.
-        spec_patterns = list(_DEFAULT_GLOB_PATTERNS) if not has_custom else patterns
-        literal_names = frozenset() if has_custom else _DEFAULT_LITERAL_NAMES
+        if has_custom:
+            spec_entries = entries
+            literal_names: frozenset[str] = frozenset()
+        else:
+            spec_entries = [(pattern, _EXCLUSION_DEFAULT, 0) for pattern in _DEFAULT_GLOB_PATTERNS]
+            literal_names = _DEFAULT_LITERAL_NAMES
+
+        # Compile one rule per line instead of ``PathSpec.from_lines``: it drops
+        # empty lines the same way (``if line``), but keeping the pair
+        # (compiled pattern, provenance) together is what lets ``explain`` map
+        # ``CheckResult.index`` back to the rule that matched.
+        compiled_rules: list[GitIgnoreSpecPattern] = []
+        texts: list[str] = []
+        sources: list[tuple[str, int]] = []
+        for text, kind, line in spec_entries:
+            if not text:
+                continue
+            compiled_rules.append(GitIgnoreSpecPattern(text))
+            texts.append(text)
+            sources.append((kind, line))
         with self._lock:
-            new_spec = PathSpec.from_lines(GitIgnoreSpecPattern, spec_patterns)
-        # Swap executed outside the lock: assignment is atomic under the GIL
-        # and PathSpec objects are treated as immutable once published, so
-        # concurrent matches() readers never observe a half-built spec. The
-        # literal set is published together with the spec it belongs to.
-        self._spec = new_spec
-        self._literal_names = literal_names
+            new_spec = PathSpec(compiled_rules)
+        # Swap executed outside the lock: assignment is atomic under the GIL and
+        # a _CompiledSpec is immutable once published, so concurrent readers see
+        # either the old rules or the new ones — never a half-built mix.
+        self._compiled = _CompiledSpec(new_spec, tuple(texts), tuple(sources), literal_names)
+
+    def set_extra_patterns(self, patterns: Iterable[str]) -> None:
+        """Replace the programmatic patterns and rebuild the spec.
+
+        Consumers: hsync-desktop, whose Settings dialog can change the extra
+        patterns while the file panel holds a matcher.
+        """
+        self._extra_patterns = list(patterns)
+        self.reload()
 
     # ------------------------------------------------------------------
     # Matching
@@ -219,7 +353,11 @@ class IgnoreMatcher:
             return True
         if not is_dir and is_partial_file(name):
             return True
-        if name in self._literal_names:
+
+        # Lock-free read of the published rules: reload() swaps the whole
+        # _CompiledSpec atomically, so this is a consistent snapshot.
+        compiled = self._compiled
+        if name in compiled.literal_names:
             return True
 
         rel = self._to_relative(path)
@@ -228,11 +366,44 @@ class IgnoreMatcher:
 
         # gitignore directory patterns need a trailing slash to fire
         candidate = rel + ("/" if is_dir and not rel.endswith("/") else "")
+        return compiled.spec.match_file(candidate)
 
-        # Local (lock-free) reference load: reload() swaps the whole spec
-        # atomically, so readers always observe a consistent immutable spec.
-        spec = self._spec
-        return spec.match_file(candidate)
+    def explain(self, path: str, is_dir: bool = False) -> ExclusionReason | None:
+        """Return why *path* is excluded, or ``None`` when it is synchronised.
+
+        The verdict is the one :meth:`matches` reaches — same layers, same
+        precedence — with the matching rule named. Use it for diagnostics, not
+        on a scan hot path: ``matches`` avoids the extra allocations.
+
+        Consumers: hsync-desktop (exclusion report, row tooltip).
+        """
+        name = basename(path)
+
+        # Sentinel file is always preserved
+        if name == HSYNCKEEP_FILENAME:
+            return None
+
+        if is_internal_name(name):
+            return ExclusionReason(_EXCLUSION_INTERNAL, name)
+
+        # One consistent snapshot: the spec and the rule table it indexes are
+        # published together, so the reported index always names a real rule.
+        compiled = self._compiled
+        if name in compiled.literal_names:
+            return ExclusionReason(_EXCLUSION_DEFAULT, name)
+
+        rel = self._to_relative(path)
+        if not rel:
+            return None
+
+        candidate = rel + ("/" if is_dir and not rel.endswith("/") else "")
+        result = compiled.spec.check_file(candidate)
+        # ``include`` is True when the path matched a non-negated (exclude)
+        # rule; None means no rule matched at all.
+        if not result.include or result.index is None:
+            return None
+        kind, line = compiled.sources[result.index]
+        return ExclusionReason(kind, compiled.patterns[result.index], line)
 
 
 # ----------------------------------------------------------------------

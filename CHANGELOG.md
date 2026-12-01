@@ -9,12 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `IgnoreMatcher.explain` (`ignore.py::IgnoreMatcher.explain`) returns the
+  `ExclusionReason` behind a verdict — the layer that decided (`default`,
+  `hsyncignore`, `extra`, `internal`), the pattern and, for an ignore-file rule,
+  its line, so a caller can say *which* rule excludes a path.
+- `literal_pattern` / `negated_pattern` (`ignore.py::literal_pattern`,
+  `ignore.py::negated_pattern`) build an anchored, escaped rule for one path and
+  its `!` re-include, refusing a name that cannot be written on one line.
 - `fs_profile.py` (`FsKind`, `profile_for`) detects the filesystem behind a path
   (Linux mountinfo, Windows volume info, macOS `statfs`) and `fs_identity.py`
   (`content_identity`, `open_file_identity`) derives the change identity from it.
 
 ### Changed
 
+- The ignore matcher publishes its compiled rules with their provenance as one
+  immutable value, so a concurrent reload can never pair a spec with another
+  rule table.
 - The SHA-256 cache identity now follows the filesystem: `(size, mtime_ns,
   ctime_ns)` on POSIX and network mounts, the file ID instead of `ctime_ns` on
   Windows NTFS/ReFS, and `(size, mtime_ns)` on FAT. The cache provider takes one

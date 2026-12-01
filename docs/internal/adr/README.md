@@ -81,6 +81,7 @@ consequences accepted. Code answers "how"; these records answer "why".
 | [0055](0055-leadership-terms-and-clock-uncertainty.md) | Leadership is a term on the wire; a tie-break knows its own error | Accepted |
 | [0056](0056-sync-trash-causal-restore.md) | A deletion moves the bytes into a device-local trash; a restore is a causal re-create | Accepted |
 | [0057](0057-server-history-store.md) | The server keeps the bytes a write replaces or a delete removes, per bucket, for a window | Accepted |
+| [0058](0058-exclusion-reporting.md) | Exclusion reporting: the matcher names the rule, the GUI shows it | Accepted |
 
 ## Related documents
 

@@ -57,6 +57,21 @@ wire shape. Re-exported from `hsync_common/models/__init__.py`.
   the ignore matcher (`hsync_common.ignore.IgnoreMatcher`).
 - Hidden detection: `is_hidden_file` (`hsync_common/models/file.py::is_hidden_file`).
 
+## Exclusion verdicts (`hsync_common/ignore.py::ExclusionReason`)
+
+- `ExclusionReason(kind, pattern, line)` — frozen dataclass returned by
+  `IgnoreMatcher.explain` (`hsync_common/ignore.py::IgnoreMatcher.explain`): which
+  layer excluded a path and, for a `.hsyncignore` rule, its 1-based line.
+  `kind` is `internal` (engine-owned name, incl. the `.part` suffix that
+  `is_internal_name` folds in), `default` (a built-in pattern), `hsyncignore` or
+  `extra` (a programmatic pattern). A synchronised path has **no** reason.
+- The `line` is only meaningful for `hsyncignore`: `reload` records provenance
+  per rule line (`_CompiledSpec`, `hsync_common/ignore.py::_CompiledSpec`) and
+  `explain` maps pathspec's `CheckResult.index` back through it; a comment or a
+  blank line consumes an index but never matches (blank lines are dropped the
+  same way `PathSpec.from_lines` drops them).
+- Consumers: hsync-desktop only. The sync engines still call `matches`.
+
 ## Event / SyncAction
 
 - `EventName` (`hsync_common/models/event.py::EventName`): `added, modified, renamed, deleted, symlink`.
