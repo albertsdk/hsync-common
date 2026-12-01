@@ -1,6 +1,7 @@
 """Tests for hsync_common.fs_profile (filesystem detection + identity profile)."""
 
 import os
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -48,6 +49,15 @@ def _stat(dev=0, ino=0, size=0, mtime_ns=0, ctime_ns=0):
     return SimpleNamespace(
         st_dev=dev, st_ino=ino, st_size=size, st_mtime_ns=mtime_ns, st_ctime_ns=ctime_ns
     )
+
+
+# The probe is dispatched on ``sys.platform`` (as in ``fs_profile._probe_fstype``):
+# only Linux reads the mount table, so a mountinfo fixture says nothing about
+# macOS/Windows, where ``statfs``/``GetVolumeInformationW`` answer instead.
+_LINUX_ONLY = pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="the mountinfo probe is Linux-only",
+)
 
 
 class TestClassifyFstype:
@@ -153,6 +163,7 @@ class TestMountinfoParsing:
         assert parse_mountinfo(line) == []
 
 
+@_LINUX_ONLY
 class TestProfileForLinux:
     def test_device_match(self, mountinfo_file):
         st = _stat(dev=os.makedev(98, 0))
@@ -187,3 +198,19 @@ class TestProfileForLinux:
         monkeypatch.setattr(fs_profile, "_MOUNTINFO", tmp_path / "does-not-exist")
         st = _stat(dev=os.makedev(8, 1))
         assert profile_for(st, "/data/a").kind is FsKind.UNKNOWN
+
+
+class TestProfileForHostFilesystem:
+    """Real probe, no fixture mount table.
+
+    The only place where the ``statfs`` (macOS) and ``GetVolumeInformationW``
+    (Windows) probes run for real; a plain temp file always lives on a local
+    filesystem, so the profile must never fall back to ``UNKNOWN``.
+    """
+
+    def test_temporary_file_is_probed(self, tmp_path):
+        file = tmp_path / "probe.bin"
+        file.write_bytes(b"x")
+        profile = profile_for(os.stat(file), str(file))
+        assert profile.kind is not FsKind.UNKNOWN
+        assert profile.fstype

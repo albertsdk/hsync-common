@@ -390,8 +390,14 @@ def _macos_fstype(path: str) -> str | None:  # pragma: no cover - macOS-only
     libc = ctypes.CDLL(
         ctypes.util.find_library("c") or "/usr/lib/libSystem.B.dylib", use_errno=True
     )
+    # x86_64 keeps the pre-10.5 ABI under the plain name, which writes the legacy
+    # (shorter) struct; arm64 never had that ABI, so only the plain name exists.
+    try:
+        statfs = libc["statfs$INODE64"]
+    except AttributeError:
+        statfs = libc.statfs
     buffer = _Statfs()
-    if libc.statfs(path.encode(), ctypes.byref(buffer)) != 0:
+    if statfs(os.fsencode(path), ctypes.byref(buffer)) != 0:
         return None
     name = bytes(buffer.f_fstypename).split(b"\x00", 1)[0].decode("utf-8", "replace")
     return name or None

@@ -41,7 +41,9 @@ Cached by `st_dev` (the volume anchor when `st_dev` is 0). Probe per platform:
   `mountinfo_source_from_text`).
 - **Windows** — `GetVolumePathNameW` + `GetDriveTypeW`/`GetVolumeInformationW`;
   a UNC root or `DRIVE_REMOTE` is `cifs` (`NETWORK`).
-- **macOS** — `statfs` `f_fstypename`.
+- **macOS** — `statfs` returning `f_fstypename`; the modern 64-bit-inode
+  symbol is `statfs$INODE64` where it exists (x86_64 keeps the legacy struct
+  under the plain name), and plain `statfs` on arm64.
 
 A probe error yields `UNKNOWN` (logged at DEBUG); each newly seen device is
 logged once at INFO. Identity tuples are always built from an
