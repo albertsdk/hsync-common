@@ -12,6 +12,8 @@ from hsync_common.constants import HSYNCIGNORE_FILENAME, HSYNCKEEP_FILENAME
 from hsync_common.ignore import (
     IgnoreMatcher,
     get_active_matcher,
+    literal_pattern,
+    negated_pattern,
     set_active_matcher,
     should_skip,
 )
@@ -314,3 +316,194 @@ class TestLiteralDefaultFastPath:
         # negation wins — the set-based fast path must not shortcut this.
         assert not matcher.matches(".DS_Store")
         assert matcher.matches("Thumbs.db")
+
+
+class TestExplain:
+    """``explain`` names the rule behind a ``matches`` verdict."""
+
+    def test_synced_path_has_no_reason(self, bucket):
+        assert IgnoreMatcher(str(bucket)).explain("notes.txt") is None
+
+    def test_names_the_hsyncignore_rule_and_its_line(self, bucket):
+        _write_ignore(bucket, "# caches\n\nbuild/\n*.log\n")
+        m = IgnoreMatcher(str(bucket))
+
+        folder = m.explain("build", is_dir=True)
+        assert (folder.kind, folder.pattern, folder.line) == ("hsyncignore", "build/", 3)
+
+        nested = m.explain("app/server.log")
+        assert (nested.kind, nested.pattern, nested.line) == ("hsyncignore", "*.log", 4)
+
+    def test_names_a_built_in_default(self, bucket):
+        m = IgnoreMatcher(str(bucket))
+
+        literal = m.explain(".DS_Store")
+        assert (literal.kind, literal.pattern) == ("default", ".DS_Store")
+
+        glob = m.explain("scratch.tmp")
+        assert (glob.kind, glob.pattern) == ("default", "*.tmp")
+
+    def test_names_an_extra_pattern(self, bucket):
+        m = IgnoreMatcher(str(bucket), extra_patterns=["*.private"])
+        reason = m.explain("notes.private")
+        assert (reason.kind, reason.pattern, reason.line) == ("extra", "*.private", 0)
+
+    def test_names_engine_owned_names(self, bucket):
+        m = IgnoreMatcher(str(bucket))
+        assert m.explain(HSYNCIGNORE_FILENAME).kind == "internal"
+        # ``is_internal_name`` owns the ``.part`` suffix, the same fold
+        # ``matches`` applies, so a transfer artifact explains as internal.
+        assert m.explain("download.txt.part").kind == "internal"
+
+    def test_sentinel_is_never_explained(self, bucket):
+        _write_ignore(bucket, "*\n")
+        assert IgnoreMatcher(str(bucket)).explain(HSYNCKEEP_FILENAME) is None
+
+    def test_reincluded_path_has_no_reason(self, bucket):
+        _write_ignore(bucket, "*.log\n!keep.log\n")
+        m = IgnoreMatcher(str(bucket))
+        assert m.explain("keep.log") is None
+        assert m.explain("other.log").pattern == "*.log"
+
+    def test_last_matching_rule_wins(self, bucket):
+        # gitignore precedence: the last matching pattern decides, so the
+        # explanation must name that one and not the first hit.
+        _write_ignore(bucket, "*.log\nlogs/\n")
+        assert IgnoreMatcher(str(bucket)).explain("logs", is_dir=True).pattern == "logs/"
+
+    def test_directory_only_pattern_skips_a_file_of_the_same_name(self, bucket):
+        _write_ignore(bucket, "build/\n")
+        m = IgnoreMatcher(str(bucket))
+        assert m.explain("build", is_dir=True) is not None
+        assert m.explain("build", is_dir=False) is None
+
+    def test_absolute_path_is_explained(self, bucket):
+        _write_ignore(bucket, "/secret.txt\n")
+        reason = IgnoreMatcher(str(bucket)).explain(str(bucket / "secret.txt"))
+        assert (reason.kind, reason.pattern) == ("hsyncignore", "/secret.txt")
+
+    def test_agrees_with_matches(self, bucket):
+        """The two entry points must never disagree (drift guard)."""
+        _write_ignore(bucket, "*.log\n!keep.log\nbuild/\n")
+        m = IgnoreMatcher(str(bucket), extra_patterns=["*.private"])
+        cases = [
+            ("keep.log", False),
+            ("a.log", False),
+            ("build", True),
+            ("build", False),
+            (".DS_Store", False),
+            ("notes.private", False),
+            (HSYNCIGNORE_FILENAME, False),
+            ("x.part", False),
+            (HSYNCKEEP_FILENAME, False),
+            ("src/main.py", False),
+        ]
+        for path, is_dir in cases:
+            explained = m.explain(path, is_dir=is_dir) is not None
+            assert explained is m.matches(path, is_dir=is_dir), path
+
+
+class TestIgnoreTextOverride:
+    """In-memory rules, so an editor can preview text that is not saved yet."""
+
+    def test_replaces_the_file_on_disk(self, bucket):
+        _write_ignore(bucket, "*.saved\n")
+        m = IgnoreMatcher(str(bucket), ignore_text="*.draft\n")
+        assert m.matches("a.draft") is True
+        assert m.matches("a.saved") is False
+
+    def test_line_numbers_follow_the_given_text(self, bucket):
+        m = IgnoreMatcher(str(bucket), ignore_text="\n*.draft\n")
+        assert m.explain("a.draft").line == 2
+
+
+class TestSetExtraPatterns:
+    def test_replaces_the_previous_extras(self, bucket):
+        m = IgnoreMatcher(str(bucket), extra_patterns=["*.one"])
+        m.set_extra_patterns(["*.two"])
+        assert m.matches("x.one") is False
+        assert m.matches("x.two") is True
+
+    def test_keeps_the_hsyncignore_layer(self, bucket):
+        _write_ignore(bucket, "*.log\n")
+        m = IgnoreMatcher(str(bucket))
+        m.set_extra_patterns(["*.private"])
+        assert m.matches("a.log") is True
+        assert m.matches("a.private") is True
+
+
+class TestLiteralPattern:
+    """A generated rule must match exactly the path it was built from.
+
+    The desktop writes these rules into a user's ``.hsyncignore``, so a pattern
+    that matches one character more (or one file less) is a data-loss-grade bug
+    in both directions: it hides files the user meant to sync, or promises an
+    exclusion that never happens.
+    """
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "plain.txt",
+            "a[1].txt",
+            "bang*.txt",
+            "q?.md",
+            "!weird.txt",
+            "#hash.txt",
+            "trailing .txt ",
+            " leading.txt",
+            "sp ace.txt",
+            "uni-à.txt",
+            "sub/nested[1].log",
+        ],
+    )
+    def test_round_trip_on_awkward_names(self, bucket, name):
+        pattern = literal_pattern(name)
+        _write_ignore(bucket, pattern + "\n")
+        m = IgnoreMatcher(str(bucket))
+
+        assert m.matches(str(bucket / name)) is True
+        # Anchored: a name repeated deeper in the tree is a different entry.
+        assert m.matches(str(bucket / "deeper" / name)) is False
+        assert m.matches(str(bucket / "unrelated.txt")) is False
+
+    def test_a_folder_rule_matches_the_directory_only(self, bucket):
+        _write_ignore(bucket, literal_pattern("cache", is_dir=True) + "\n")
+        m = IgnoreMatcher(str(bucket))
+
+        assert m.matches(str(bucket / "cache"), is_dir=True) is True
+        # The trailing slash is what keeps a *file* of the same name synced.
+        assert m.matches(str(bucket / "cache"), is_dir=False) is False
+
+    def test_the_rule_is_anchored_at_the_bucket_root(self, bucket):
+        assert literal_pattern("a/b.txt") == "/a/b.txt"
+        assert literal_pattern("/a/b.txt") == "/a/b.txt"
+
+    def test_a_newline_is_refused(self):
+        with pytest.raises(ValueError):
+            literal_pattern("two\nlines.txt")
+
+    def test_a_backslash_is_refused(self):
+        # The matcher normalises ``\`` as a separator, so a rule could never
+        # match it: refusing beats writing a rule that silently does nothing.
+        with pytest.raises(ValueError):
+            literal_pattern("back" + chr(92) + "slash.txt")
+
+    def test_an_empty_path_is_refused(self):
+        with pytest.raises(ValueError):
+            literal_pattern("/")
+
+    def test_the_negation_cancels_its_own_rule(self, bucket):
+        pattern = literal_pattern("debug.log")
+        _write_ignore(bucket, f"*.log\n{negated_pattern(pattern)}\n")
+        m = IgnoreMatcher(str(bucket))
+
+        assert m.matches(str(bucket / "debug.log")) is False
+        assert m.matches(str(bucket / "other.log")) is True
+
+    def test_the_negation_cancels_a_built_in_default(self, bucket):
+        _write_ignore(bucket, negated_pattern(literal_pattern("draft.tmp")) + "\n")
+        m = IgnoreMatcher(str(bucket))
+
+        assert m.matches(str(bucket / "draft.tmp")) is False
+        assert m.matches(str(bucket / "other.tmp")) is True

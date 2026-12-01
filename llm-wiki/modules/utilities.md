@@ -334,6 +334,27 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   (no `.hsyncignore`, no extras) the literal defaults are a frozenset lookup
   and only the glob defaults stay in the spec; a custom pattern may negate a
   default, so the split is disabled as soon as one exists.
+- `matches` (`hsync_common/ignore.py::IgnoreMatcher.matches`) is the scan hot
+  path; `explain` (`hsync_common/ignore.py::IgnoreMatcher.explain`) is the
+  diagnostic entry point and returns an
+  `ExclusionReason` (`hsync_common/ignore.py::ExclusionReason`) naming the layer
+  and, for `.hsyncignore`, the 1-based line — it reads pathspec's
+  `CheckResult.index` against the provenance table (`_CompiledSpec`,
+  `hsync_common/ignore.py::_CompiledSpec`) published atomically with the spec,
+  so a concurrent `reload` can never pair a spec with another rule table.
+  Consumers: hsync-desktop (exclusion report, row tooltip, editor preview).
+- `set_extra_patterns` (`hsync_common/ignore.py::IgnoreMatcher.set_extra_patterns`)
+  and the `ignore_text` constructor argument change the inputs of a live matcher
+  (Settings edits, unsaved editor text); consumers: hsync-desktop.
+- `literal_pattern` (`hsync_common/ignore.py::literal_pattern`) /
+  `negated_pattern` (`hsync_common/ignore.py::negated_pattern`) build a rule from
+  a path: anchored at the bucket root (which also neutralises a leading `!`/`#`),
+  glob characters escaped, trailing space escaped, folder rules ending with `/`,
+  and `ValueError` for an empty path or a name with a line break or a backslash
+  (the matcher normalises `\` as a separator, so no rule could match it). The
+  negation must be appended after the rule it cancels; it also outranks a
+  built-in default, but **not** a later extra pattern. Consumers: hsync-desktop
+  (the file list's exclude/include row action).
 
 ## ssl_utils.py (TLS identity)
 
