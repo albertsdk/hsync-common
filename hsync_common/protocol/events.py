@@ -198,6 +198,10 @@ class UiEventDict(TypedDict):
     peer_cid: NotRequired[str]
     peer_address: NotRequired[str]
     # file_status / dir_status verdict: synced|to_upload|to_download|to_delete.
+    # A one-way device adds its direction-excluded verdicts, which are diagnostic
+    # only (never planned, never counted as pending):
+    #   to_download_blocked — peer-only item an upload-only device will not pull;
+    #   to_upload_blocked   — local-only item a download-only device will not send.
     state: NotRequired[str]
     elapsed: NotRequired[int]
     fingerprint: NotRequired[str]

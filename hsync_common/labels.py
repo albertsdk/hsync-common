@@ -78,6 +78,9 @@ class ActionLabel(StrEnum):
     TO_UPLOAD = "[TO UPLOAD]"
     TO_DELETE = "[TO DELETE]"
     TO_RENAME = "[TO RENAME]"
+    # A transfer the sync direction refuses (diagnostic, never planned):
+    # peer-only under upload-only, or local-only under download-only.
+    NOT_APPLIED = "[NOT APPLIED]"
 
     # ── Local-origin watcher events (continuous watching) ──────────────
     LOCAL_CREATE = "[LOCAL CREATE]"
@@ -178,6 +181,7 @@ _LABEL_CATEGORY_MAP: dict[str, str] = {
     ActionLabel.REMOTE_DELETE: "delete",
     ActionLabel.PERMISSION: "permission",
     ActionLabel.IN_SYNC: "in_sync",
+    ActionLabel.NOT_APPLIED: "in_sync",
     ActionLabel.SKIP: "in_sync",
     ActionLabel.SYNCED: "in_sync",
     ActionLabel.LOCAL_KEEP: "in_sync",
