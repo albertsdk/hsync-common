@@ -178,7 +178,7 @@ notification in desktop/Android.
 | `[MASTER CONFLICT]` | warning | Two `prefer_master` peers conflict; the deterministic election picks one (readiness, term, preference, reachability, direction, then CID) | ✓ | | ✓ | ✓ |
 | `[MASTER TAKEOVER]` | warning | A remote `prefer_master` peer takes over a non-prefer_master master | ✓ | | ✓ | ✓ |
 | `[MASTER YIELD]` | warning | The local master lost the election (or the role moved to a higher leadership term): it stops serving and revokes its incumbency | ✓ | | ✓ | ✓ |
-| `[MASTER UNREACHABLE]` | warning | The elected master answered no transport (direct, punched, relay) in consecutive selection rounds: the stale record is removed so the election can pick a live device | ✓ | | | |
+| `[MASTER UNREACHABLE]` | warning | The elected master answered no transport (direct, punched, relay) in consecutive selection rounds: the stale record is removed so the election can pick a live device. Also logged when a sync cycle finds the master's port refusing connections (the device was closed or stopped): the cycle ends, the rendezvous loop looks for a live primary, and no error is published | ✓ | | | |
 | `[INSECURE MASTER]` | warning | Master does not advertise HTTPS + a cert fingerprint; connection refused | ✓ | | ✓ | ✓ |
 | `[PAIRING NEEDED]` | warning | Strict pairing: master cert is unpinned; out-of-band confirmation required | ✓ | | ✓ | ✓ |
 | `[FINGERPRINT CHANGED]` | warning | Master cert no longer matches the pinned fingerprint (possible MITM); refused | ✓ | | ✓ | ✓ |
