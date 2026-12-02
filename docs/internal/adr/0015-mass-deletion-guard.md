@@ -27,6 +27,15 @@ nearly-empty bucket**. Examples of how this can happen:
 Without a safety mechanism, a single reconciliation cycle would **irreversibly
 wipe every local file** on every connected peer — a mass data-loss event.
 
+The mirror image is just as destructive: the **share's own side** can lose its
+content while it still looks authoritative. An external drive whose mount point
+stays as an empty directory, a revoked permission or a failed network mount makes
+every tracked file read as "deleted offline". The client mints a deletion marker
+for each one, and, on a serving node, every peer applies those markers as
+tombstone-proven deletions — which bypass the peers' own guard. The deletions
+travel in the opposite direction (outbound), so a guard that inspects only the
+incoming plan does not see them.
+
 ### Alternatives considered
 
 | Alternative | Rejected because |
@@ -41,8 +50,10 @@ wipe every local file** on every connected peer — a mass data-loss event.
 
 We will implement a **mass-deletion safety guard** on every client that pauses
 the sync cycle when the number of files that would be deleted exceeds
-configurable thresholds. The guard evaluates three conditions before any
-deletion is executed:
+configurable thresholds. The guard has two sides.
+
+**Incoming side.** It evaluates three conditions before any deletion is
+executed:
 
 1. **Empty master** — If the master exposes 0 files while the local peer has > 0
    files, the cycle is **always blocked**. An empty master is a suspect state,
@@ -56,8 +67,30 @@ deletion is executed:
    `MASS_DELETE_PERCENT` (default 50) percent of the local file count, the cycle
    is blocked.
 
-The guard only blocks **deletions** — uploads and downloads in the same cycle
-proceed unaffected.
+The incoming guard only blocks **deletions** — uploads and downloads in the same
+cycle proceed unaffected.
+
+**Outgoing side.** The offline-detected deletions (a tracked path the disk no
+longer has, before the cycle mints its marker) pass through the same three
+conditions:
+
+1. **Empty folder** — A folder that holds no synchronisable file while it still
+   tracks files is **always blocked**, the counterpart of an empty master. The
+   `.hsyncfolder` marker is not enough: deleting every visible entry keeps it,
+   and an unmounted drive leaves the mount point behind.
+
+2. **Absolute threshold** — the delete count is compared with
+   `MASS_DELETE_THRESHOLD`.
+
+3. **Percentage threshold** — the delete count is compared with
+   `MASS_DELETE_PERCENT` percent of the files the folder tracks.
+
+The outgoing guard cannot skip the deletions and carry on: without the markers a
+bidirectional run downloads every remote copy back into the (possibly unmounted)
+folder. A trip therefore **aborts the whole cycle before any transfer**, and the
+merge bases survive, so the next cycle re-evaluates the same condition. A
+serving node applies it in its local reconcile pass too.
+
 
 ### Non-goals
 
@@ -78,7 +111,9 @@ is a **safe partial sync** — changes in both directions propagate, but the
 suspicious bulk deletion waits for the next cycle. If the master's listing
 recovers in the meantime, the next cycle will see a normal (small) number of
 deletions and proceed. If the master remains empty, the guard blocks again —
-effectively an automatic circuit breaker.
+effectively an automatic circuit breaker. The outgoing side cannot use that
+shape (see above), so it aborts instead; it follows the same circuit-breaker
+behaviour over successive cycles.
 
 ## Consequences
 
@@ -87,11 +122,13 @@ effectively an automatic circuit breaker.
 - **Automatic protection** against the most dangerous failure mode in HSYNC —
   a wrong master listing — no operator awareness or special configuration
   required to benefit.
-- **Graceful degradation** — when the guard trips, other sync operations
-  continue. The peer is not cut off from the master.
+- **Graceful degradation** — when the incoming guard trips, other sync
+  operations continue. The peer is not cut off from the master.
+- **Both directions** — a share that loses its content (an unmounted drive, a
+  revoked permission) cannot push that loss to the other devices either.
 - **Observable** — a `[GUARD]` log line and a structured `sync_paused` event
-  are emitted each time the guard trips, making it detectable by monitoring
-  and the desktop GUI.
+  (`side` names the direction) are emitted each time the guard trips, making it
+  detectable by monitoring and the desktop GUI.
 - **Configurable** — thresholds can be raised, lowered, or disabled per
   deployment profile. A backup-oriented NAS can tighten thresholds while a
   developer's multi-machine workspace can relax them.
@@ -101,7 +138,9 @@ effectively an automatic circuit breaker.
 - **False positives are possible.** A legitimate bulk reorganisation (e.g.
   moving thousands of files to a new directory structure) will trip the guard.
   The operator must either temporarily disable the guard with
-  `--no-mass-delete-guard` or raise the thresholds for that session.
+  `--no-mass-delete-guard` or raise the thresholds for that session. The
+  outgoing side shares the thresholds, so a legitimate bulk deletion made while
+  the engine was stopped trips it too.
 - **Does not protect against slow, incremental data loss.** If an attacker or
   a buggy client deletes files at a rate of 10 per cycle, the guard will never
   trip. The tombstones ([ADR-0003](0003-tombstone-gossip.md)) and `--deletion-policy keep` mode are the defenses
@@ -123,4 +162,7 @@ effectively an automatic circuit breaker.
 - [ADR-0022](0022-causal-vector-clock-conflict-model.md) — Causal vector-clock conflict model
 - [ADR-0003](0003-tombstone-gossip.md) — Causal tombstone gossip for deletions
 - [ADR-0012](0012-rate-limiting.md) — Rate Limiting (similar threshold/bucket pattern)
-- Implementation: `hsync_client.sync._mass_deletion_blocked()` in `hsync-client/hsync_client/sync.py`
+- Implementation: `hsync_client.sync._mass_deletion_blocked()` and
+  `hsync_client.sync.mint_missing_base_deletions()` in
+  `hsync-client/hsync_client/sync.py`; the serving pass calls the latter from
+  `hsync_client.master_maintenance.local_reconcile()`.

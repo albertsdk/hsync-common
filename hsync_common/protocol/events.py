@@ -204,6 +204,9 @@ class UiEventDict(TypedDict):
     peer_cid: NotRequired[str]
     peer_address: NotRequired[str]
     # file_status / dir_status verdict: synced|to_upload|to_download|to_delete.
+    # ``to_delete`` is a removal on this device (this device's trash covers it);
+    # ``to_delete_remote`` is the copy this run deletes on the other side (a
+    # proven local deletion, never restorable from this device).
     # A one-way device adds its direction-excluded verdicts, which are diagnostic
     # only (never planned, never counted as pending):
     #   to_download_blocked — peer-only item an upload-only device will not pull;
@@ -226,7 +229,10 @@ class UiEventDict(TypedDict):
     # a front-end can localize "needs N, limit M" and name the right remedy.
     needed: NotRequired[int]
     limit: NotRequired[int]
-    reason: NotRequired[str]  # sync_paused: human-readable guard reason
+    # sync_paused: human-readable guard reason. warning with source="path":
+    # "missing" (the folder root is absent) or "marker_missing" (a tracked folder
+    # lost its .hsyncfolder marker, so nothing runs until it returns).
+    reason: NotRequired[str]
     # error (reason="connection"): stable transport-failure code, see
     # ConnectionErrorCode. Additive; absent from older clients.
     code: NotRequired[str]
@@ -248,7 +254,16 @@ class UiEventDict(TypedDict):
     # preview_skipped: actions the plan dropped before emitting them.
     count: NotRequired[int]
     deletes: NotRequired[int]  # sync_paused: deletions blocked this cycle
-    local: NotRequired[int]  # sync_paused: local files considered by the guard
+    # sync_paused / preview_warning: the guard's population. With ``side="local"``
+    # the local files of this device; with ``side="remote"`` the files this folder
+    # tracks (merge bases) whose deletion would be sent to the other devices.
+    local: NotRequired[int]
+    # sync_paused / preview_warning: which deletions the mass-deletion guard
+    # held, so a front-end says where they would otherwise have happened.
+    #   local  — deletions on this device (the incoming phase);
+    #   remote — deletions this device would send to the other devices
+    #            (offline-detected removals, or an emptied local folder).
+    side: NotRequired[str]
     local_bytes: NotRequired[int]  # folder_size: files present on this device
     total_bytes: NotRequired[int]  # folder_size: remote listing + local-only files
     plan: NotRequired[str]  # rendezvous event: "mdns" | "mdns+rendezvous"
@@ -270,6 +285,10 @@ class UiEventDict(TypedDict):
 # event and every consumer would have to guess what the silence means.
 _REQUIRED_PAYLOAD: dict[UiEventName, tuple[str, ...]] = {
     UiEventName.file_status: ("state", "file", "synced_at"),
+    # The guard's side decides the wording a front-end shows: a local pause and a
+    # remote pause say different things, so the publisher must state it.
+    UiEventName.sync_paused: ("reason", "deletes", "local", "side"),
+    UiEventName.preview_warning: ("reason", "deletes", "local", "side"),
 }
 
 

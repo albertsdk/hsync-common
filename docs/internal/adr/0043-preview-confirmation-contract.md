@@ -17,13 +17,35 @@ carries both paths), but two facts are not:
 * **a plan the mass-deletion guard pauses.** The guard decides per cycle over the
   *unconfirmed* deletions only (a tombstone proves the removal is intentional).
   A confirmation that promised the wipe would be wrong about the run it describes.
+* **where a deletion happens.** A plan removes files on this device (`to_delete`)
+  and, for a proven local removal, copies on the other side (`to_delete_remote`).
+  Both were reported as `to_delete`, so the confirmation called every removal
+  recoverable from this device's trash.
+* **the deletions the run itself will detect.** The run mints deletion markers for
+  tracked files missing from disk (deleted while the engine was stopped, or the
+  share is empty), and those markers turn the peer-only copies into remote
+  deletions. A preview that planned with the remote markers alone showed those
+  paths as *downloads*, so the confirmation described a different run.
 
 ## Decision
 
 `preview_skipped` (`reason="deletion_policy"`, `count`, `size`) and
-`preview_warning` (`reason="mass_delete_guard"`, `deletes`, `local`) are emitted
-inside the preview cycle, before the per-file rows. A front-end states both, and
-never infers them from the absence of a row.
+`preview_warning` / `sync_paused` (`reason`, `deletes`, `local`, `side`) are
+emitted inside the preview cycle, before the per-file rows. A front-end states
+both, and never infers them from the absence of a row. `side` names the guard's
+direction: `local` for deletions held on this device, `remote` for deletions this
+device would send to the others.
+
+`file_status` reports a removal on this device as `to_delete` and the copy the run
+removes on the other side as `to_delete_remote`. Only `to_delete` is restorable
+from this device's trash, and a front-end words the two accordingly.
+
+The preview plans with the same deletion-marker view the cycle would build:
+the local markers, the remote ones, and the markers the run would mint for
+offline-detected deletions, all combined in memory and never persisted. The plan
+a confirmation shows is therefore the plan the run executes. When the outgoing
+guard would stop that run, the preview reports the pause (`side="remote"`) instead
+of promising the deletions.
 
 The estimate is the front-end's job and uses the configured bandwidth limit per
 direction (`MAX_BANDWIDTH_UPLOAD` / `MAX_BANDWIDTH_DOWNLOAD`). With no limit, no
@@ -42,6 +64,9 @@ always exact.
 
 - The dialog never claims a deletion that will be kept, nor a wipe that the guard
   will pause.
+- Every removal says where it lands: this device's trash, or the other side.
+- The plan a confirmation shows is the plan the run executes, offline-detected
+  deletions included.
 - The estimate has a stated basis, or is absent.
 - A destructive plan is named file by file before the user confirms it.
 
@@ -49,6 +74,8 @@ always exact.
 
 - The event vocabulary grew by two preview-only names; a consumer that ignores
   them shows a plan without the policy/guard context (still correct, less informative).
+- The preview repeats the run's offline-deletion scan, so it walks the share and
+  reads the state store it would only write during the run.
 - The detail lists bound what a single confirmation can name; the full plan stays
   visible in the file table.
 

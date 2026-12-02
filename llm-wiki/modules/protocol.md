@@ -152,9 +152,12 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   side it can inspect — and never the bucket root. A consumer must not count it
   as a file (ADR 0049).
 - `preview_skipped` (`reason="deletion_policy"`, `count`, `size`) and
-  `preview_warning` (`reason="mass_delete_guard"`, `deletes`, `local`) carry the
-  two facts a confirmation cannot derive: deletions the policy dropped before
-  they reached the stream, and a plan the guard will pause (ADR 0043).
+  `preview_warning` / `sync_paused` (`reason`, `deletes`, `local`, `side`) carry
+  the facts a confirmation cannot derive: deletions the policy dropped before
+  they reached the stream, and a deletion plan the guard will pause (ADR 0043).
+  `side` is `local` (deletions held on this device) or `remote` (deletions this
+  device would send to the others); with `local` it is the guard's population of
+  local files, with `remote` the tracked files whose removal was held.
 - `warning` is the non-fatal counterpart of `error`: the run continues (a file
   watcher degraded to polling, a rendezvous unreachable), so a consumer must never
   treat it as a failure. It carries `message` (a user-facing sentence) and

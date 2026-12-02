@@ -81,9 +81,17 @@ Android).
 3. Copied directory (duplicated marker, both paths still exist): treat the
    copy as a new folder (new UUID, new DB, full rescan). Content identity is
    preserved by hashes and ``_conflicted_copy_``.
-4. Marker missing, index has the path: adopt the recorded UUID (re-anchor). If
-   the path is unknown, treat as new. A corrupt index fails closed (a new UUID
-   is minted); do not guess by similarity.
+4. Marker missing, index has the path: re-anchor only when the folder tracks no
+   state (no ``versions`` row). A dummy mount point left behind by an unmounted
+   drive looks exactly like this, so writing the marker back there would reopen
+   the old DB against an empty directory and turn every tracked path into an
+   offline deletion (ADR-0015). The folder therefore stays **unavailable**: no
+   cycle, preview or serving pass runs until the marker returns (the drive is
+   remounted) or ``hsync state reset`` clears the merge bases, after which the
+   re-anchor is safe. The check reads the marker on disk every cycle because the
+   resolved folder is memoized per process and cannot see an unmount. If the path
+   is unknown, treat as new. A corrupt index fails closed (a new UUID is
+   minted); do not guess by similarity.
 5. Server: one DB per bucket named by the bucket; the UUID is minted at first
    bucket access and stored in that file's ``buckets`` table; never written
    into served bucket dirs.
