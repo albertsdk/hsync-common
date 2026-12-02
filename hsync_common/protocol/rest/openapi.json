@@ -398,7 +398,7 @@
   },
   "info": {
     "title": "HSYNC - HTTP Sync file server",
-    "version": "1.2.0-rc.3"
+    "version": "1.2.0-rc.4"
   },
   "openapi": "3.1.0",
   "paths": {
