@@ -2267,16 +2267,73 @@
     },
     "/api/v1/time": {
       "get": {
-        "description": "Return the server's current timestamp for clock synchronization.\n\nClients use this endpoint to calculate clock offset via round-trip\nmeasurement (NTP-like): the client records T1 before the request,\nthe server returns T2, and the client records T3 after the response.\nOffset = T2 - (T1 + RTT/2), where RTT = T3 - T1.\n\nReturns:\n    JSON with ``{\"timestamp\": <float>}`` (Unix epoch seconds).",
+        "description": "Serve the server's clock anchor to every client.\n\nThe sync server *is* the group's time reference, so it reports\n``reference: server`` and no measurement of its own: ``uncertainty_s`` and\n``age_s`` are null. Clients still compute the offset from their own\nround-trip (T1 before the request, T3 after it) and never from this value\nalone; the shared body is\n``hsync_common.models.time.TimeSyncReply``, the same one the p2p master\nanswers, so a client reads trust from one field in both modes.\n\nThe endpoint is public: a client needs a reference before it holds a\nbucket-scoped credential.\n\nConsumers: ``hsync-client`` (``timesync.probe_authority_clock_offset``),\n``hsync-android`` (``TimeSync`` / ``HsyncApi.getServerTime``).",
         "operationId": "Clock_synchronization_endpoint_api_v1_time_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": false,
+                  "description": "The answering node's clock anchor: its own wall clock, what anchors that clock, and the root distance and age of that measurement. `reference: null` means the node cannot vouch for its clock.",
+                  "properties": {
+                    "age_s": {
+                      "anyOf": [
+                        {
+                          "minimum": 0.0,
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Age of that measurement, in seconds: present exactly for a measured reference ('ntp', 'rendezvous')."
+                    },
+                    "reference": {
+                      "description": "What anchors the answering node's clock. 'master' is never a wire value: a master reports the source behind its own clock.",
+                      "oneOf": [
+                        {
+                          "enum": [
+                            "server",
+                            "ntp",
+                            "rendezvous"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "timestamp": {
+                      "description": "The answering node's own wall clock, Unix epoch seconds.",
+                      "type": "number"
+                    },
+                    "uncertainty_s": {
+                      "anyOf": [
+                        {
+                          "minimum": 0.0,
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Root distance of that measurement, in seconds: present exactly for a measured reference ('ntp', 'rendezvous')."
+                    }
+                  },
+                  "required": [
+                    "timestamp",
+                    "reference",
+                    "uncertainty_s",
+                    "age_s"
+                  ],
+                  "title": "TimeSyncReply",
+                  "type": "object"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "The server's clock anchor (shared time-authority body)"
           }
         },
         "summary": "Clock Synchronization Endpoint",

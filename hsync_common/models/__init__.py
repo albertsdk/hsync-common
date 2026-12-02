@@ -34,6 +34,12 @@ from hsync_common.models.history import (
 )
 from hsync_common.models.symlink import Symlink
 from hsync_common.models.sync_action import SyncAction, SyncActionName
+from hsync_common.models.time import (
+    TimeSyncReply,
+    WireReference,
+    parse_time_sync_reply,
+    time_sync_reply_schema,
+)
 from hsync_common.models.tombstone import (
     TombstoneEntry,
     TombstoneStore,
@@ -78,9 +84,11 @@ __all__ = [
     "Symlink",
     "SyncAction",
     "SyncActionName",
+    "TimeSyncReply",
     "TombstoneEntry",
     "TombstoneStore",
     "TrashEntry",
+    "WireReference",
     "clear_sha256_cache",
     "entry_dir",
     "entry_payload_path",
@@ -91,8 +99,10 @@ __all__ = [
     "is_safe_folder_id",
     "is_safe_relpath",
     "parse_history_entry",
+    "parse_time_sync_reply",
     "parse_trash_entry",
     "relpath_in_bucket",
+    "time_sync_reply_schema",
     "tombstone_key",
     "trash_folder_dir",
     "trash_root",

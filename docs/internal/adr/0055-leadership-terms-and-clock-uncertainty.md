@@ -5,8 +5,8 @@
 
 ## Context
 
-[ADR-0054](0054-clock-free-election.md) took the clock out of the election and
-[ADR-0027](0027-p2p-leadership-lease.md) decided that a partition may briefly
+[ADR-0054](0054-clock-free-election.md) keeps the clock out of the election and
+[ADR-0027](0027-p2p-leadership-lease.md) accepts that a partition may briefly
 produce two serving masters (availability over at-most-one-master, no quorum).
 That leaves three questions the two decisions do not answer:
 
@@ -22,9 +22,8 @@ That leaves three questions the two decisions do not answer:
    no longer exists, while the host still reports itself synchronised.
 3. **How exact is "newer"?** A probe round-trip bounds how well the offset is
    known: with a 400 ms round-trip the offset is only good to ±200 ms, and the
-   peer measured its own clock with a similar error. The tie-break therefore uses
-   a fixed one-second guard: two corrected mtimes one second apart are not an
-   order, yet they decided which file kept its name.
+   peer measured its own clock with a similar error. The tie-break therefore
+   needs a guard that does not depend on the evaluator.
 
 ## Decision
 
@@ -46,48 +45,70 @@ other election fields: TXT `epoch`, `rdv/1` `register`/`peers[].epoch`
 node re-acquires from the terms its peers advertise, and a lone node with no
 peers has nothing to fence.
 
-### 2. Sources are ranked, and the weakest one still helps
+### 2. One anchor per group, ranked and declared on the wire
 
-A reference is chosen by what it can prove about itself:
+A host computes `corrected_mtime` from exactly one anchor, and the anchors are
+ranked (`hsync_common.clock.CLOCK_SOURCE_PRECEDENCE`):
 
-1. **The sync authority** — the `/api/v1/time` round-trip: the sync server in
-   client-server mode, or the **elected master** in p2p (a slave adopts it only
-   when the reply says `trusted: true`, i.e. the master is itself anchored).
-   Explicit SNTP (`HSYNC_NTP_HOSTS`) is an **opt-in** deployment anchor for a
-   serving node with no rendezvous, never a silent public-pool default. Every
-   source bounds its estimate by the round-trip.
-2. **The rendezvous echo** — a node answering `ack.server_time` is TLS-pinned and
-   its reply already traverses the NAT, so it is reachable exactly where UDP/123
-   is filtered. Its timestamp has one-second resolution, so the derived offset
-   carries that quantization in its uncertainty, and a *better* source is never
-   replaced by it: the echo only establishes trust where none exists. A node
-   whose clock is off by more than an hour (`_ACK_MAX_OFFSET_S` in
-   `hsync-client/hsync_client/timesync.py`) is refused rather than allowed to
-   shift the mesh.
-3. **Nothing** — the host stays degraded and content identity decides.
+1. **`server`** — the sync server, the reference by definition.
+2. **`master`** — the elected p2p peer. A slave adopts the master's clock rather
+   than an anchor of its own, so the whole group orders timestamps on one basis.
+   The label is consumer-side only and never travels on the wire.
+3. **`ntp`** — explicit SNTP (`HSYNC_NTP_HOSTS`): an opt-in deployment anchor for
+   a serving node with no rendezvous, never a silent public-pool default.
+4. **`rendezvous`** — the echo in the rendezvous `ack`: a TLS-pinned
+   control-plane node whose reply already traverses the NAT, reachable exactly
+   where UDP/123 is filtered. Its timestamp has one-second resolution, so the
+   derived offset carries that quantization.
+
+Every authority that may anchor another node — the sync server and the elected
+master — answers `GET /api/v1/time` with one shared body
+(`hsync_common.models.time.TimeSyncReply`) that names what anchors *its own*
+clock (`reference`) together with that measurement's root distance
+(`uncertainty_s`) and age (`age_s`). The wire vocabulary is its own type
+(`WireReference`: `server`/`ntp`/`rendezvous`), strictly smaller than the store's
+`ClockSource`: `master` names a *consumer* that adopted a peer's clock, so it is
+not representable in a reply — a chained reference cannot even be constructed,
+and the published schema cannot advertise it. An authority that cannot vouch
+names `null`, and the consumer stays degraded instead of adopting a clock the
+group cannot order by.
+
+The store enforces the ranking in one place (`ClockOffsetStore`):
+
+* `record_measured` adopts a measurement only when its source outranks the anchor
+  in force (equal rank refreshes), and composes the root distance as
+  `rtt/2 + reference_uncertainty` so a chain never looks tighter than its
+  weakest link. A late SNTP result therefore cannot demote the master that
+  anchors the group.
+* `revoke(source)` drops only the trust that source established, so a peer that
+  stops vouching never leaves the host worse off than the anchor it already had.
+* `record_untrusted` states that no reference answered.
 
 ### 3. Trust has a shelf life, and a step revokes it
 
-`ClockOffsetStore` (`hsync_common/clock.py`) now records *when* a measurement was
+`ClockOffsetStore` (`hsync_common/clock.py`) records *when* a measurement was
 taken and degrades on its own:
 
 * `is_trusted()` also requires `age() <= CLOCK_OFFSET_MAX_AGE_SECONDS`; an
-  expired measurement is no longer a reference, which is why every role
-  re-probes: the sync server and a p2p slave at the start of each `sync()`
-  cycle, the serving master from its maintenance tick;
+  expired measurement is not a reference, which is why every role re-probes: the
+  sync server and a p2p slave at the start of each `sync()` cycle, the serving
+  master from its maintenance tick;
 * `observe()` compares the wall clock against the monotonic clock on every
   sample `now_corrected()` takes. A divergence larger than
   `CLOCK_STEP_THRESHOLD_SECONDS` is a **step** (time daemon, manual change,
   suspend/resume), not drift: trust is revoked immediately and the next probe
   re-establishes it.
 
-An untrusted host also stops **publishing** a timestamp: the corrected mtime it
-would record and advertise becomes `0` ("unknown"). A value derived from a clock
-the host cannot vouch for is stored by every peer and would compete again in the
-tie-break once the clock recovered, so withholding it is what keeps a stale or
-stepped clock out of the mesh's recorded history
+An untrusted host publishes **no** timestamp: the corrected mtime it would record
+and advertise becomes `0` ("unknown"). A value derived from a clock the host
+cannot vouch for is stored by every peer and competes again in the tie-break once
+the clock recovers, so withholding it is what keeps a stale or stepped clock out
+of the mesh's recorded history
 (`hsync-client/hsync_client/sync_state.py::_corrected_mtime_of`,
 `hsync-android/app/src/main/java/com/hsync/android/util/TimeSync.kt::TimeSync.advertisedCorrectedMtime`).
+The state is visible where it matters: the client logs `[CLOCK DEGRADED]` and
+publishes a standing `clock` warning that the front-end retracts as soon as a
+reference answers again.
 
 ### 4. A difference inside the measurement error is not an order
 
@@ -102,17 +123,19 @@ SHA-256 fallback decides, exactly as for an absent timestamp.
 
 ## Consequences
 
-- A partition heal no longer hands the role to a node because of its identifier:
-  the most recent mandate continues, which is what every Raft-derived system
-  gets from the term of a log entry.
-- The election stays clock-free: an epoch is a counter, and the ordering still
-  consumes only per-candidate values (pinned by
+- A partition heal never hands the role to a node because of its identifier: the
+  most recent mandate continues, which is what every Raft-derived system gets
+  from the term of a log entry.
+- The election is clock-free: an epoch is a counter, and the ordering consumes
+  only per-candidate values (pinned by
   `hsync_common/tests/test_p2p_election_properties.py`).
-- A host that cannot keep time honest stops being a time authority *by itself*
-  (expiry, step) instead of only when it fails to reach a reference at startup.
+- A host that cannot keep time honest is not a time authority *by itself*
+  (expiry, step, a revocation from the source that granted it).
 - An expired offset is re-established on the next cycle/tick for every role, so
   a long-lived process never silently degrades to the hash fallback after the
   measurement expires.
+- The group shares one clock basis instead of one per node, so two `corrected_mtime`
+  values are comparable across the whole group by construction.
 - Two edits closer together than the probe's error resolve by content. That is
   the intended trade: a deterministic, comparable outcome beats a
   chronologically plausible coin flip. Users who want finer resolution need a

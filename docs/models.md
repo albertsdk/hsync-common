@@ -175,6 +175,26 @@ Wire models for rsync-style block-level sync:
 | `DeltaInstructions` | Ordered operations to rebuild the new file from base + literals |
 | `DeltaApplyMetadata` | Metadata for delta upload (cid, base/new SHA-256, block size, ops, …) |
 
+## TimeSyncReply
+
+The body of `GET /api/v1/time`, answered identically by the sync server and the
+elected p2p master (`hsync_common.models.time`):
+
+| Field | Meaning |
+|-------|---------|
+| `timestamp` | The answering node's own wall clock (Unix epoch seconds). Always present; the consumer derives the offset from its own round trip |
+| `reference` | What anchors the answering node's clock: a `WireReference` (`server`, `ntp`, `rendezvous`) or `null` ("I cannot vouch for my clock"). The wire vocabulary is its own type and has no `master`: that one names a consumer which adopted a peer's clock |
+| `uncertainty_s` | The answering node's own root distance — present exactly for `ntp`/`rendezvous` |
+| `age_s` | Age of that measurement in seconds — present exactly for `ntp`/`rendezvous` |
+
+`parse_time_sync_reply` validates a received body whole (a malformed or
+incoherent reply is discarded, never partially interpreted); `TimeSyncReply`
+itself raises on an incoherent instance, so the serving side cannot emit one.
+`time_sync_reply_schema()` publishes the same body as a JSON Schema derived from
+the model (field list, required keys and the accepted `reference` values), so the
+server documents the contract in its committed OpenAPI snapshot instead of
+restating it. See the [clock section](utilities.md#clock-synchronisation-hsync_commonclock).
+
 ## See also
 
 - [Utilities guide](utilities.md) — compression, hashing, ignore, path validation.

@@ -492,10 +492,17 @@ reconciliation, transfers, previews and server lines.
   `offset_store` + `correct_mtime()` (`hsync_common/clock.py::correct_mtime`) — `corrected_mtime =
   local_mtime + measured_offset` (int), consumed when a version is
   self-recorded/advertised. `begin_epoch` / `end_epoch` freeze that basis for
-  one sync cycle so a late NTP `record()` cannot mix clocks mid-cycle
-  (consumer: `hsync-client` `sync()`). Never persisted, never writes the
-  system clock. `record(offset, trusted=..., rtt=...)` records whether a
-  reference answered, when, and how well: `is_trusted()` (`hsync_common/clock.py::ClockOffsetStore.is_trusted`)
+  one sync cycle so a late probe cannot mix clocks mid-cycle (consumer:
+  `hsync-client` `sync()`). Never persisted, never writes the system clock.
+  Anchors are ranked (`hsync_common/clock.py::ClockSource` +
+  `CLOCK_SOURCE_PRECEDENCE`): `rendezvous` < `ntp` < `master` < `server`, and
+  `MASTER` is a consumer-side label only (never a wire value). Three writers,
+  one rule each: `record_measured` (`hsync_common/clock.py::ClockOffsetStore.record_measured`)
+  adopts a measurement only when its source outranks the anchor in force and
+  composes the root distance as `rtt/2 + reference_uncertainty`;
+  `revoke` (`hsync_common/clock.py::ClockOffsetStore.revoke`) drops only the
+  trust that source established; `record_untrusted` (`hsync_common/clock.py::ClockOffsetStore.record_untrusted`)
+  states that no reference answered. `is_trusted()` (`hsync_common/clock.py::ClockOffsetStore.is_trusted`)
   also requires `age() <= CLOCK_OFFSET_MAX_AGE_SECONDS`, and `observe()`
   revokes trust on a wall/monotonic divergence above
   `CLOCK_STEP_THRESHOLD_SECONDS` (a time-daemon step, a suspended VM). A host

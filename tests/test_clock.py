@@ -9,7 +9,9 @@ from unittest.mock import patch
 import pytest
 
 from hsync_common.clock import (
+    CLOCK_SOURCE_PRECEDENCE,
     ClockOffsetStore,
+    ClockSource,
     _ntp64_to_unix,
     _parse_sntp_response,
     _sntp_probe_once,
@@ -361,18 +363,18 @@ class TestClockOffsetStore:
 
     def test_positive_offset_shifts_forward(self):
         store = ClockOffsetStore()
-        store.record(10.0)
+        store.record_measured(10.0, source=ClockSource.NTP)
         assert store.get() == 10.0
         assert store.correct_mtime(100) == 110
 
     def test_negative_offset_shifts_backward(self):
         store = ClockOffsetStore()
-        store.record(-6.0)
+        store.record_measured(-6.0, source=ClockSource.NTP)
         assert store.correct_mtime(100) == 94
 
     def test_clear_forgets_measurement(self):
         store = ClockOffsetStore()
-        store.record(4.0)
+        store.record_measured(4.0, source=ClockSource.NTP)
         store.clear()
         assert store.get() is None
         assert store.correct_mtime(100) == 100
@@ -382,7 +384,7 @@ class TestClockOffsetStore:
         import hsync_common.clock as clock_module
 
         store = ClockOffsetStore()
-        store.record(0.0)
+        store.record_measured(0.0, source=ClockSource.NTP)
         assert store.is_trusted() is True
         assert store.age() < 1.0
         monkeypatch.setattr(clock_module, "CLOCK_OFFSET_MAX_AGE_SECONDS", 0.0)
@@ -390,19 +392,19 @@ class TestClockOffsetStore:
 
     def test_uncertainty_is_half_the_round_trip(self):
         store = ClockOffsetStore()
-        store.record(0.0, rtt=0.4)
+        store.record_measured(0.0, rtt=0.4, source=ClockSource.NTP)
         assert store.uncertainty() == pytest.approx(0.2)
 
     def test_untrusted_measurement_has_no_uncertainty(self):
         store = ClockOffsetStore()
-        store.record(0.0, trusted=False, rtt=9.0)
+        store.record_untrusted()
         assert store.uncertainty() == 0.0
 
     def test_epoch_freezes_confidence(self):
         store = ClockOffsetStore()
-        store.record(0.0, rtt=2.0)
+        store.record_measured(0.0, rtt=2.0, source=ClockSource.NTP)
         store.begin_epoch()
-        store.record(5.0, rtt=10.0)
+        store.record_measured(5.0, rtt=10.0, source=ClockSource.NTP)
         assert store.is_trusted() is True
         assert store.uncertainty() == pytest.approx(1.0)
         store.end_epoch()
@@ -413,7 +415,7 @@ class TestClockOffsetStore:
         import hsync_common.clock as clock_module
 
         store = ClockOffsetStore()
-        store.record(0.0, rtt=0.1)
+        store.record_measured(0.0, rtt=0.1, source=ClockSource.NTP)
         wall = [1000.0]
         monotonic = [10.0]
         monkeypatch.setattr(clock_module.time, "time", lambda: wall[0])
@@ -430,7 +432,7 @@ class TestClockOffsetStore:
 
     def test_module_singleton_correct_mtime(self):
         offset_store.clear()
-        offset_store.record(7)
+        offset_store.record_measured(7, source=ClockSource.NTP)
         try:
             assert correct_mtime(100) == 107
         finally:
@@ -440,16 +442,16 @@ class TestClockOffsetStore:
         # Offline: offset 0 is still a recorded measurement so
         # mtimes flow through unmodified and sync proceeds.
         store = ClockOffsetStore()
-        store.record(0.0)
+        store.record_measured(0.0, source=ClockSource.NTP)
         assert store.get() is not None
         assert store.correct_mtime(500) == 500
 
     def test_epoch_freezes_correct_mtime_across_later_record(self):
         """A mid-cycle record must not change corrected_mtime until end_epoch."""
         store = ClockOffsetStore()
-        store.record(10.0)
+        store.record_measured(10.0, source=ClockSource.NTP)
         store.begin_epoch()
-        store.record(50.0)
+        store.record_measured(50.0, source=ClockSource.NTP)
         assert store.get() == 50.0
         assert store.correct_mtime(100) == 110
         store.end_epoch()
@@ -458,17 +460,17 @@ class TestClockOffsetStore:
     def test_epoch_unresolved_stays_identity_when_record_arrives_late(self):
         store = ClockOffsetStore()
         store.begin_epoch()
-        store.record(12.0)
+        store.record_measured(12.0, source=ClockSource.NTP)
         assert store.correct_mtime(100) == 100
         store.end_epoch()
         assert store.correct_mtime(100) == 112
 
     def test_clear_ends_epoch(self):
         store = ClockOffsetStore()
-        store.record(8.0)
+        store.record_measured(8.0, source=ClockSource.NTP)
         store.begin_epoch()
         store.clear()
-        store.record(3.0)
+        store.record_measured(3.0, source=ClockSource.NTP)
         assert store.correct_mtime(100) == 103
 
 
@@ -498,7 +500,7 @@ class TestClampIncomingCorrectedMtime:
 
     def test_within_skew_kept(self):
         offset_store.clear()
-        offset_store.record(0.0)
+        offset_store.record_measured(0.0, source=ClockSource.NTP)
         try:
             now = int(now_corrected())
             assert clamp_incoming_corrected_mtime(float(now)) == now
@@ -507,7 +509,7 @@ class TestClampIncomingCorrectedMtime:
 
     def test_far_future_clamped_against_corrected_reference(self):
         offset_store.clear()
-        offset_store.record(120.0)
+        offset_store.record_measured(120.0, source=ClockSource.NTP)
         try:
             now = now_corrected()
             clamped = clamp_incoming_corrected_mtime(now + 10_000)
@@ -519,7 +521,7 @@ class TestClampIncomingCorrectedMtime:
         # The guard measures the peer value against the *corrected* clock: an
         # offset of +500 s still clamps a +10 000 s value to now_corrected+300.
         offset_store.clear()
-        offset_store.record(500.0)
+        offset_store.record_measured(500.0, source=ClockSource.NTP)
         try:
             now = now_corrected()
             clamped = clamp_incoming_corrected_mtime(now + 10_000)
@@ -538,7 +540,7 @@ class TestNowCorrected:
 
     def test_offset_applied(self):
         offset_store.clear()
-        offset_store.record(42.0)
+        offset_store.record_measured(42.0, source=ClockSource.NTP)
         try:
             assert abs(now_corrected() - (int(time.time()) + 42)) <= 1
         finally:
@@ -550,7 +552,7 @@ class TestUncorrectMtime:
 
     def test_round_trip_with_offset(self):
         offset_store.clear()
-        offset_store.record(3600.0)
+        offset_store.record_measured(3600.0, source=ClockSource.NTP)
         try:
             raw = 1_700_000_000
             assert correct_mtime(raw) == raw + 3600
@@ -583,23 +585,81 @@ class TestParseNtpTargetsOptIn:
 class TestClockOffsetSource:
     def test_source_is_frozen_by_the_epoch(self):
         store = ClockOffsetStore()
-        store.record(0.5, rtt=0.02, source="ntp")
-        assert store.source() == "ntp"
+        store.record_measured(0.5, rtt=0.02, source=ClockSource.NTP)
+        assert store.source() is ClockSource.NTP
         store.begin_epoch()
         try:
-            store.record(0.9, rtt=0.02, source="master")
-            assert store.source() == "ntp"
+            store.record_measured(0.9, rtt=0.02, source=ClockSource.MASTER)
+            assert store.source() is ClockSource.NTP
         finally:
             store.end_epoch()
-        assert store.source() == "master"
+        assert store.source() is ClockSource.MASTER
 
     def test_an_untrusted_record_has_no_source(self):
         store = ClockOffsetStore()
-        store.record(0.0, trusted=False)
+        store.record_untrusted()
         assert store.source() is None
 
     def test_clear_forgets_the_source(self):
         store = ClockOffsetStore()
-        store.record(0.5, rtt=0.02, source="ntp")
+        store.record_measured(0.5, rtt=0.02, source=ClockSource.NTP)
         store.clear()
         assert store.source() is None
+
+
+class TestClockSourcePrecedence:
+    """One clock basis per group: the strongest anchor reachable wins."""
+
+    def test_the_chain_is_ranked(self):
+        assert [source.value for source in CLOCK_SOURCE_PRECEDENCE] == [
+            "rendezvous",
+            "ntp",
+            "master",
+            "server",
+        ]
+        assert [source.rank for source in CLOCK_SOURCE_PRECEDENCE] == [0, 1, 2, 3]
+
+    def test_a_weaker_anchor_never_replaces_a_stronger_one(self):
+        store = ClockOffsetStore()
+        assert store.record_measured(1.0, source=ClockSource.MASTER, rtt=0.02) is True
+        assert store.record_measured(9.0, source=ClockSource.NTP, rtt=0.02) is False
+        assert store.record_measured(9.0, source=ClockSource.RENDEZVOUS, rtt=0.02) is False
+        assert store.get() == 1.0
+        assert store.source() is ClockSource.MASTER
+
+    def test_a_stronger_anchor_replaces_a_weaker_one(self):
+        store = ClockOffsetStore()
+        assert store.record_measured(1.0, source=ClockSource.RENDEZVOUS, rtt=0.02) is True
+        assert store.record_measured(2.0, source=ClockSource.NTP, rtt=0.02) is True
+        assert store.record_measured(3.0, source=ClockSource.MASTER, rtt=0.02) is True
+        assert store.record_measured(4.0, source=ClockSource.SERVER, rtt=0.02) is True
+        assert store.get() == 4.0
+        assert store.source() is ClockSource.SERVER
+
+    def test_the_same_anchor_refreshes(self):
+        store = ClockOffsetStore()
+        store.record_measured(1.0, source=ClockSource.NTP, rtt=0.02)
+        assert store.record_measured(1.5, source=ClockSource.NTP, rtt=0.02) is True
+        assert store.get() == 1.5
+
+    def test_the_uncertainty_spans_the_whole_chain(self):
+        store = ClockOffsetStore()
+        store.record_measured(
+            0.5, source=ClockSource.MASTER, rtt=0.100, reference_uncertainty=0.250
+        )
+        assert store.uncertainty() == pytest.approx(0.300)
+
+    def test_revoking_another_source_keeps_the_anchor(self):
+        store = ClockOffsetStore()
+        store.record_measured(1.0, source=ClockSource.NTP, rtt=0.02)
+        assert store.revoke(ClockSource.MASTER) is False
+        assert store.is_trusted() is True
+        assert store.get() == 1.0
+
+    def test_revoking_the_anchor_source_drops_the_trust(self):
+        store = ClockOffsetStore()
+        store.record_measured(1.0, source=ClockSource.MASTER, rtt=0.02)
+        assert store.revoke(ClockSource.MASTER) is True
+        assert store.is_trusted() is False
+        assert store.source() is None
+        assert store.uncertainty() == 0.0

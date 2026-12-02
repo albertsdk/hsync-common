@@ -35,10 +35,16 @@ returns ``mtime + offset`` (int). A recorded offset is **trusted** only when a
 reference actually answered; a probe that found none records ``0`` and marks
 the clock untrusted, because an unsynchronised host must not act as a time
 authority (the election ranks it after a synchronised peer, and the
-corrected-mtime tie-break falls back to content identity). Measurements are never persisted and never
-write the system clock. Wire-supplied offsets/timestamps are *clamped* by
-:func:`clamp_wire_corrected_mtime` so a far-future peer value cannot win every
-tie-break (conflict engineering).
+corrected-mtime tie-break falls back to content identity). Trust always carries
+its provenance (:class:`ClockSource`): the store adopts a measurement only when
+that anchor outranks the one in force, and revokes only the anchor the failing
+source itself established. That single rule keeps a group on **one clock basis**
+— every node follows the highest anchor it can reach (the sync server, then the
+elected master, then an explicit SNTP source, then the rendezvous echo) — instead
+of comparing timestamps measured against unrelated references. Measurements are
+never persisted and never write the system clock. Wire-supplied
+offsets/timestamps are *clamped* by :func:`clamp_wire_corrected_mtime` so a
+far-future peer value cannot win every tie-break (conflict engineering).
 
 Consumers: ``hsync-client`` (startup probing, mtime correction on
 self-record/advertising), ``hsync-server`` (clamping of incoming upload
@@ -49,6 +55,7 @@ import math
 import socket
 import struct
 import time
+from enum import StrEnum
 from statistics import median
 from typing import Protocol
 
@@ -66,8 +73,10 @@ _NTP_EPOCH_DELTA = 2_208_988_800
 
 __all__ = [
     "CLOCK_OFFSET_MAX_AGE_SECONDS",
+    "CLOCK_SOURCE_PRECEDENCE",
     "CLOCK_STEP_THRESHOLD_SECONDS",
     "ClockOffsetStore",
+    "ClockSource",
     "HttpGet",
     "TimeResponse",
     "clamp_incoming_corrected_mtime",
@@ -372,6 +381,49 @@ CLOCK_OFFSET_MAX_AGE_SECONDS = 3600.0
 CLOCK_STEP_THRESHOLD_SECONDS = 2.0
 
 
+class ClockSource(StrEnum):
+    """What anchored a measurement, ranked weakest to strongest.
+
+    A host records the anchor behind the offset it is using, so every later
+    decision (adopt a better measurement, revoke a failed one) is made from
+    provenance instead of from arrival order. Every member is a ``reference``
+    value of the ``/api/v1/time`` reply except ``MASTER``: that one is the
+    consumer-side label for "an elected peer anchors me" and never travels on
+    the wire, because a master reports the source behind *its own* clock.
+    ``hsync-android`` mirrors this enum in ``util/TimeSync.kt::TimeSync.Source``.
+
+    Consumers: ``hsync-client`` (``timesync``), ``hsync-android``
+    (``TimeSync.kt`` mirror) and the shared fixtures. A serving node advertises
+    the *wire* form instead (``hsync_common.models.time.WireReference``, the same
+    three anchors without ``MASTER``).
+    """
+
+    RENDEZVOUS = "rendezvous"
+    NTP = "ntp"
+    MASTER = "master"
+    SERVER = "server"
+
+    @property
+    def rank(self) -> int:
+        """Precedence of this anchor (higher wins); see ``CLOCK_SOURCE_PRECEDENCE``."""
+        return _CLOCK_SOURCE_RANKS[self]
+
+
+# Ranked weakest to strongest: the trust chain a node descends. The sync server
+# is authoritative by definition, an elected master is the group reference,
+# explicit SNTP is a deployment anchor, and the rendezvous echo is coarse — it
+# only ever establishes trust where none exists.
+CLOCK_SOURCE_PRECEDENCE: tuple[ClockSource, ...] = (
+    ClockSource.RENDEZVOUS,
+    ClockSource.NTP,
+    ClockSource.MASTER,
+    ClockSource.SERVER,
+)
+_CLOCK_SOURCE_RANKS: dict[ClockSource, int] = {
+    source: rank for rank, source in enumerate(CLOCK_SOURCE_PRECEDENCE)
+}
+
+
 class ClockOffsetStore:
     """Process-local holder of the measured clock offset (remote − local).
 
@@ -382,6 +434,15 @@ class ClockOffsetStore:
     mid-cycle. The offset is never persisted: a stale value is harmless
     because it is re-measured on every process start.
 
+    Three writers, one rule each:
+
+    * :meth:`record_measured` — a trusted measurement arrives; it is adopted
+      unless the anchor in force outranks it (equal rank refreshes).
+    * :meth:`record_untrusted` — no reference answered: the value keeps the
+      local clock as-is and nothing may treat this host as a reference.
+    * :meth:`revoke` — a source that had vouched no longer does: only the trust
+      *it* established is dropped, so a better anchor survives a failing peer.
+
     Consumers: ``hsync-client`` (all three transport modes), ``hsync-server``
     (clamping reference), ``hsync-android`` (``TimeSync.kt`` mirror).
     """
@@ -391,10 +452,8 @@ class ClockOffsetStore:
         self._trusted = False
         self._uncertainty = 0.0
         self._measured_monotonic: float | None = None
-        # Provenance label of the trusted measurement (``server``/``master``/
-        # ``ntp``/``rendezvous``); lets a caller decide whether a weaker peer may
-        # replace it. Never a wire value.
-        self._source: str | None = None
+        # Provenance of the anchor in force; always ``None`` while untrusted.
+        self._source: ClockSource | None = None
         # Wall/monotonic sample of the previous observation (step detection).
         self._last_wall: float | None = None
         self._last_monotonic: float | None = None
@@ -402,39 +461,86 @@ class ClockOffsetStore:
         self._epoch_offset: float | None = None
         self._epoch_trusted = False
         self._epoch_uncertainty = 0.0
-        self._epoch_source: str | None = None
+        self._epoch_source: ClockSource | None = None
 
-    def record(
+    def _set(
         self,
         offset: float,
         *,
-        trusted: bool = True,
-        rtt: float | None = None,
-        source: str | None = None,
+        trusted: bool,
+        uncertainty: float,
+        source: ClockSource | None,
     ) -> None:
-        """Store a measurement: the offset, its trust, its uncertainty and source.
-
-        ``trusted=False`` records the degraded mode explicitly: the value is
-        still usable as an offset (``0`` keeps the local clock as-is) but the
-        host does not claim to know the true time, so nothing may treat it as a
-        time authority. ``rtt`` is the probe round-trip: the true offset can be
-        off by up to half of it, which is the uncertainty the chronological
-        tie-break must not decide inside. ``source`` is an internal provenance
-        label (``server``/``master``/``ntp``/``rendezvous``), never a wire value.
-        """
+        """Install a measurement (the only writer of the live state)."""
         self._offset = float(offset)
         self._trusted = bool(trusted)
-        self._uncertainty = max(float(rtt), 0.0) / 2.0 if rtt else 0.0
+        self._uncertainty = max(float(uncertainty), 0.0)
         self._measured_monotonic = time.monotonic()
-        self._source = source
+        self._source = source if trusted else None
         self._last_wall = None
         self._last_monotonic = None
+
+    def record_measured(
+        self,
+        offset: float,
+        *,
+        source: ClockSource,
+        rtt: float | None = None,
+        reference_uncertainty: float = 0.0,
+    ) -> bool:
+        """Record a trusted measurement unless a stronger anchor is in force.
+
+        ``source`` is the anchor the measurement came from. The recorded
+        uncertainty is the *root distance* of the chain — half of this hop's
+        round-trip plus whatever ``reference_uncertainty`` the reference
+        reported about its own measurement — so a chain of hops never looks
+        tighter than its weakest link. Returns whether the measurement was
+        adopted; ``False`` means the anchor in force outranks it and is kept.
+
+        Consumers: ``hsync-client.timesync`` (every probe), ``hsync-android``
+        (``TimeSync.kt`` mirror).
+        """
+        current = self.source() if self.is_trusted() else None
+        if current is not None and source.rank < current.rank:
+            return False
+        hop = max(float(rtt), 0.0) / 2.0 if rtt else 0.0
+        self._set(
+            offset,
+            trusted=True,
+            uncertainty=hop + max(float(reference_uncertainty), 0.0),
+            source=source,
+        )
+        return True
+
+    def record_untrusted(self, offset: float = 0.0) -> None:
+        """Record that no reference answered: ``0`` keeps the local clock as-is.
+
+        The host does not claim to know the true time, so nothing may treat it
+        as a time authority, and every corrected mtime it would publish becomes
+        ``0`` ("unknown").
+        """
+        self._set(offset, trusted=False, uncertainty=0.0, source=None)
+
+    def revoke(self, source: ClockSource) -> bool:
+        """Drop the anchor *source* established — and only that one.
+
+        A peer that stops vouching for its clock invalidates the trust it
+        granted, never a better anchor this host measured elsewhere. Returns
+        whether a trust was dropped.
+
+        Consumers: ``hsync-client.timesync`` (a master that no longer vouches, a
+        failed probe).
+        """
+        if not self.is_trusted() or self.source() is not source:
+            return False
+        self._set(0.0, trusted=False, uncertainty=0.0, source=None)
+        return True
 
     def begin_epoch(self) -> None:
         """Freeze the offset used by ``correct_mtime`` until :meth:`end_epoch`.
 
-        A later :meth:`record` still updates the live measurement (so the next
-        epoch sees it), but this epoch keeps a single basis. Consumer:
+        A later write still updates the live measurement (so the next epoch
+        sees it), but this epoch keeps a single basis. Consumer:
         ``hsync-client`` ``sync()`` — a background LAN NTP probe must not
         change ``corrected_mtime`` mid-cycle.
         """
@@ -456,13 +562,12 @@ class ClockOffsetStore:
         """Return the stored offset (``None`` before any measurement)."""
         return self._offset
 
-    def source(self) -> str | None:
-        """Provenance label of the measurement in force (``None`` when untrusted).
+    def source(self) -> ClockSource | None:
+        """Provenance of the anchor in force (``None`` when untrusted).
 
-        Consumers: ``hsync-client.timesync`` — a peer master that is no longer
-        anchored must not replace a *better* trusted source (explicit NTP, the
-        rendezvous echo), but it does revoke a trust that this very master
-        established. Freezes with the epoch like :meth:`is_trusted`.
+        Freezes with the epoch like :meth:`is_trusted`. Consumers:
+        ``hsync-client.timesync`` (adoption and revocation decisions, the served
+        ``/api/v1/time`` reply) and the ``hsync-android`` mirror.
         """
         return self._epoch_source if self._epoch_active else self._source
 
@@ -472,12 +577,11 @@ class ClockOffsetStore:
         Trust is a *claim with a shelf life*: it holds only while the
         measurement is younger than ``CLOCK_OFFSET_MAX_AGE_SECONDS``. An
         expired measurement is not a reference any more even though nothing
-        failed, which is why the p2p client re-probes on its maintenance tick.
+        failed, which is why every role re-probes on its own cadence.
 
-        Consumers: ``hsync-client`` (election advertisement and the
-        corrected-mtime tie-break), ``hsync-android`` (``TimeSync.kt``
-        mirror). ``None``/``trusted=False``/expired means degraded temporal
-        mode.
+        Consumers: ``hsync-client`` (advertisement and the corrected-mtime
+        tie-break), ``hsync-android`` (``TimeSync.kt`` mirror).
+        ``None``/``trusted=False``/expired means degraded temporal mode.
         """
         trusted = self._epoch_trusted if self._epoch_active else self._trusted
         return trusted and self.age() <= CLOCK_OFFSET_MAX_AGE_SECONDS
@@ -490,11 +594,12 @@ class ClockOffsetStore:
         return max(time.monotonic() - measured, 0.0)
 
     def uncertainty(self) -> float:
-        """Half the probe round-trip of the offset in force, in seconds.
+        """Root distance of the offset in force, in seconds.
 
         The chronological tie-break may only rank two versions whose
         timestamps differ by more than the combined uncertainty; inside it,
-        the deterministic content tie-break decides (ADR-0055).
+        the deterministic content tie-break decides (ADR-0055). Zero while
+        untrusted: an unmeasured clock claims no precision.
         """
         if self._epoch_active:
             return self._epoch_uncertainty if self._epoch_trusted else 0.0

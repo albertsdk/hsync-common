@@ -203,6 +203,74 @@ which mirrors the server-mode `presence` WebSocket frame shape
 the `peers` structured UI event (schema v2), so desktop and mobile surfaces
 render one shared "connected/total" value across both transports.
 
+## Time authority (`GET /api/v1/time`)
+
+Every `corrected_mtime` the group compares is measured against one clock
+(ADR-0023, ADR-0055); the election itself never reads a clock (ADR-0054). The
+sync server in client-server mode and the elected master in p2p answer the
+**same** body, defined once in
+`hsync-common/hsync_common/models/time.py::TimeSyncReply`:
+
+```json
+{
+  "timestamp": 1767225600.125,
+  "reference": "ntp",
+  "uncertainty_s": 0.012,
+  "age_s": 41.7
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `timestamp` | The answering node's own wall clock (Unix epoch seconds). Always present: the consumer derives the offset from its own round trip |
+| `reference` | What anchors the answering node's clock. `null` means "I cannot vouch for my clock" |
+| `uncertainty_s` | The answering node's own root distance (its half round trip plus its reference's error) |
+| `age_s` | Age of that measurement, in seconds |
+
+### What each authority may name
+
+* The **sync server** answers `reference: "server"` with both measurement fields
+  `null`: it is the reference by definition, nothing measured its clock.
+* A **p2p master** answers `"ntp"` or `"rendezvous"` with its own
+  `uncertainty_s` and `age_s`, or `null` when it holds no anchor.
+* `"master"` is **not** a wire value. The wire vocabulary is its own type
+  (`hsync_common/models/time.py::WireReference`), strictly smaller than the
+  store's `ClockSource`: a master reports what anchors *its own* clock, so a
+  chained master→master reference cannot even be constructed on the serving side
+  and is rejected by the consumer
+  (`hsync-client/hsync_client/timesync.py::_vouches`,
+  `hsync-android/app/src/main/java/com/hsync/android/util/TimeSync.kt::TimeSync.adoptAuthorityReply`).
+
+### How a consumer measures it
+
+A slave records `t1` before the request and `t3` after it, and adopts the reply
+only when all of the following hold:
+
+1. the body validates whole (`parse_time_sync_reply`): finite `timestamp`, a
+   known `reference`, and the two measurement fields present exactly for a
+   measured anchor;
+2. `reference` matches the mode: `server` for the sync server, `ntp`/`rendezvous`
+   for a p2p master;
+3. `age_s` is within `CLOCK_OFFSET_MAX_AGE_SECONDS`;
+4. the measured offset is plausible (`|offset| <= 1 h`).
+
+It then records `offset = t2 - (t1 + rtt/2)` with source `MASTER` (or `SERVER`)
+and a root distance of `rtt/2 + uncertainty_s`. The store adopts it only when
+that source outranks the anchor in force, so a late SNTP result can never
+demote the master that anchors the group, and a master that stops vouching
+revokes its own grant without touching a better local anchor
+(`hsync_common/clock.py::ClockOffsetStore`).
+
+The master's endpoint is an **authenticated** GET (the p2p key); the sync
+server's is public, because a client needs a reference before it holds a
+bucket-scoped credential. Losing the anchor is reported once as a structured
+`clock` warning and retracted when a reference answers again.
+
+The same body is published as a JSON Schema
+(`hsync_common/models/time.py::time_sync_reply_schema`), which the sync server
+attaches to its route so the committed OpenAPI snapshot documents it; the aiohttp
+p2p master has no OpenAPI surface, so the table above is its contract.
+
 ## Master ⇄ slave WebSocket handshake
 
 The master serves the REST data plane and this WebSocket control plane on the
