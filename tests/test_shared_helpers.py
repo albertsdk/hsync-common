@@ -5,13 +5,14 @@
 
 import os
 import ssl
+import stat
 from pathlib import Path
 
 import pytest
 
 from hsync_common.constants import HSYNCKEEP_FILENAME
 from hsync_common.endpoint import normalize_server_url
-from hsync_common.fs import atomic_write_text
+from hsync_common.fs import atomic_copy, atomic_write_text
 from hsync_common.ids import CID_ALPHABET, CID_PATTERN, is_valid_cid, mint_cid
 from hsync_common.listing import folder_has_user_content
 from hsync_common.models.version import decode_wire_vclock
@@ -39,6 +40,55 @@ def test_atomic_write_fixed_temp_with_nofollow(tmp_path: Path) -> None:
     target = tmp_path / "state.txt"
     atomic_write_text(target, "one", unique_temp=False, nofollow=True)
     assert target.read_text(encoding="utf-8") == "one"
+
+
+def test_atomic_copy_publishes_and_leaves_no_partial(tmp_path: Path) -> None:
+    src = tmp_path / "src.bin"
+    src.write_bytes(b"payload")
+    dst = tmp_path / "nested" / "dst.bin"
+
+    atomic_copy(src, dst)
+
+    assert dst.read_bytes() == b"payload"
+    assert not list(dst.parent.glob("*.part"))
+
+
+def test_atomic_copy_replaces_an_existing_destination(tmp_path: Path) -> None:
+    src = tmp_path / "src.bin"
+    src.write_bytes(b"new")
+    dst = tmp_path / "dst.bin"
+    dst.write_bytes(b"old")
+
+    atomic_copy(src, dst)
+
+    assert dst.read_bytes() == b"new"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
+def test_atomic_copy_preserves_the_mode(tmp_path: Path) -> None:
+    src = tmp_path / "src.bin"
+    src.write_bytes(b"x")
+    os.chmod(src, 0o640)
+
+    atomic_copy(src, tmp_path / "dst.bin")
+
+    assert stat.S_IMODE((tmp_path / "dst.bin").stat().st_mode) == 0o640
+
+
+def test_atomic_copy_cleans_the_partial_on_failure(tmp_path: Path, monkeypatch) -> None:
+    src = tmp_path / "src.bin"
+    src.write_bytes(b"payload")
+    dst = tmp_path / "dst.bin"
+
+    def _boom(*_a, **_k):
+        raise OSError("simulated copy failure")
+
+    monkeypatch.setattr("hsync_common.fs.shutil.copy2", _boom)
+    with pytest.raises(OSError):
+        atomic_copy(src, dst)
+
+    assert not dst.exists()
+    assert not list(tmp_path.glob("*.part"))
 
 
 def test_single_token_bucket_charge_semantics() -> None:

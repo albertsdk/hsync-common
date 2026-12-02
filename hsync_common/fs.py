@@ -22,13 +22,17 @@ from __future__ import annotations
 
 import errno
 import os
+import shutil
 import stat
 import tempfile
 import time
 from pathlib import Path
 
+from hsync_common.constants import PARTIAL_DOWNLOAD_SUFFIX
+
 __all__ = [
     "DEFAULT_FILE_MODE",
+    "atomic_copy",
     "atomic_write_bytes",
     "atomic_write_text",
     "clear_read_only",
@@ -195,3 +199,39 @@ def remove_with_retry(path: str) -> None:
                 raise
             clear_read_only(path)
             time.sleep(_RETRY_DELAY_S)
+
+
+def atomic_copy(src: str | Path, dst: str | Path, *, fsync: bool = True) -> None:
+    """Copy *src* to *dst* atomically, never exposing a half-written destination.
+
+    The bytes are staged in a ``<dst>.part`` sibling the scan and the wire already
+    skip (``models.file::is_partial_file``), then renamed over *dst*, so a reader
+    either sees the previous file or the complete new one. ``shutil.copy2`` keeps
+    the source's mode and timestamps. The ``.part`` is removed on any failure.
+
+    Args:
+        src: Existing file to copy.
+        dst: Destination path (its parent is created if missing).
+        fsync: Flush the staged file before the rename (default); disable only
+            where durability against a crash is unnecessary.
+
+    Consumers: ``hsync-server`` (history snapshot, restore).
+    """
+    from hsync_common.transfer_paths import transfer_sidecar
+
+    target = Path(dst)
+    if str(target.parent):
+        target.parent.mkdir(parents=True, exist_ok=True)
+    partial = transfer_sidecar(target, PARTIAL_DOWNLOAD_SUFFIX)
+    try:
+        shutil.copy2(src, partial)
+        if fsync:
+            with open(partial, "rb+") as handle:
+                os.fsync(handle.fileno())
+        replace_with_retry(partial, str(target))
+    except BaseException:
+        try:
+            os.unlink(partial)
+        except OSError:
+            pass
+        raise

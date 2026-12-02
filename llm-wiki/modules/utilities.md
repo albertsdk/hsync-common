@@ -122,8 +122,12 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   (`tombstone._is_valid_key`, `peer_download._is_lower_sha256`).
 - `sha256_hex` (`hsync_common/hashing.py::sha256_hex`): the producer twin — the
   privacy-preserving key derivation shared by the tombstones
-  (`_util.tombstone_key`) and the server/client caches (hashed path/token/bucket
-  keys).
+  (`_util.tombstone_key`), the server (`auth._cache_key`, `arbitration.conflicted_copy_name`),
+  the client (`p2p_inventory.default_p2p_inventory_path`, `identity.InstanceLock`),
+  and the desktop (`deletion_risk` posture id). The only inline
+  `hashlib.sha256(...).hexdigest()` left is over **bytes** (e.g.
+  `p2p_inventory` frame hashing) or streamed file digests, which this str-keyed
+  helper does not cover.
 - `adaptive_chunk_size` (`hsync_common/hashing.py::adaptive_chunk_size`) picks a tier from file size.
 - `compute_sha256` (`hsync_common/hashing.py::compute_sha256`) + async `compute_sha256_async`
   (`hsync_common/hashing.py::compute_sha256_async`) — the async variant imports `asyncio` **inside** the
@@ -316,6 +320,12 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   `replace`, owner-only by default — the one durability recipe shared by every
   small state file (client ready/trust/identity stores, rendezvous identity/stats,
   server history and trash entry records).
+- `atomic_copy` (`hsync_common/fs.py::atomic_copy`): publish an existing file
+  atomically by staging it in a `<dst>.part` sibling (`hsync_common/transfer_paths.py::transfer_sidecar`
+  with `PARTIAL_DOWNLOAD_SUFFIX`, which the scan and the wire skip), `shutil.copy2`
+  (mode/mtime preserved), `fsync`, `replace_with_retry`, and unlink the `.part` on
+  any failure. Consumer: `hsync-server` (history snapshot, restore) — the copy
+  path an overwrite/restore needs when it cannot hardlink across volumes.
 - `replace_with_retry` / `remove_with_retry` / `clear_read_only`
   (`hsync_common/fs.py::replace_with_retry`, `hsync_common/fs.py::remove_with_retry`,
   `hsync_common/fs.py::clear_read_only`): `os.replace`/`os.remove` with the bounded
