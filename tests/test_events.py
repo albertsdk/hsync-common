@@ -2,9 +2,13 @@
 
 import json
 
+import pytest
+
 from hsync_common.protocol.events import (
     EVENTS_SCHEMA_VERSION,
     UiEventName,
+    WarningReason,
+    WarningSource,
     build_event,
     parse_event_line,
     serialize_event,
@@ -71,17 +75,72 @@ class TestBuildEvent:
         ev = build_event(
             UiEventName.warning,
             message="The shared folder needs more watches",
-            source="watcher",
-            reason="inotify_watches",
+            source=WarningSource.watcher,
+            reason=WarningReason.inotify_watches_exceeded,
             needed=12000,
             limit=8192,
         )
         assert ev["needed"] == 12000  # type: ignore[reportTypedDictNotRequiredAccess]
         assert ev["limit"] == 8192  # type: ignore[reportTypedDictNotRequiredAccess]
         # An unmeasured warning simply omits them instead of sending null.
-        bare = build_event(UiEventName.warning, message="m", source="watcher", needed=None)
+        bare = build_event(
+            UiEventName.warning,
+            message="m",
+            source=WarningSource.watcher,
+            reason=WarningReason.polling_fallback,
+            needed=None,
+        )
         assert "needed" not in bare
         assert "limit" not in bare
+
+    def test_warning_carries_the_cause_and_the_payload_it_needs(self):
+        """``reason`` names the cause; the structured facts travel beside it."""
+        ev = build_event(
+            UiEventName.warning,
+            message="File watcher degraded to polling for '/share'",
+            source=WarningSource.upload,
+            reason=WarningReason.upload_changing,
+            path="/share/doc.txt",
+            count=3,
+            transient=True,
+        )
+        assert ev["reason"] == "upload_changing"  # type: ignore[reportTypedDictNotRequiredAccess]
+        assert ev["path"] == "/share/doc.txt"  # type: ignore[reportTypedDictNotRequiredAccess]
+        assert ev["count"] == 3  # type: ignore[reportTypedDictNotRequiredAccess]
+        assert ev["transient"] is True  # type: ignore[reportTypedDictNotRequiredAccess]
+
+    def test_warning_carries_the_port_a_mapping_could_not_open(self):
+        ev = build_event(
+            UiEventName.warning,
+            message="UPnP refused the mapping",
+            source=WarningSource.upnp,
+            reason=WarningReason.upnp_refused,
+            port=51820,
+        )
+        assert ev["port"] == 51820  # type: ignore[reportTypedDictNotRequiredAccess]
+
+    def test_warning_requires_its_cause(self):
+        """Without a reason a front-end could only echo the English sentence."""
+        with pytest.raises(ValueError, match="reason"):
+            build_event(UiEventName.warning, message="m", source=WarningSource.watcher)
+
+    def test_warning_rejects_an_unknown_source(self):
+        with pytest.raises(ValueError, match="unknown source"):
+            build_event(
+                UiEventName.warning,
+                message="m",
+                source="watcherr",
+                reason=WarningReason.polling_fallback,
+            )
+
+    def test_warning_rejects_an_unknown_reason(self):
+        with pytest.raises(ValueError, match="unknown reason"):
+            build_event(
+                UiEventName.warning,
+                message="m",
+                source=WarningSource.watcher,
+                reason="inotify_watches",
+            )
 
 
 class TestSerializeEvent:
@@ -133,6 +192,59 @@ class TestParseEventLine:
 
     def test_missing_schema_version_is_none(self):
         assert parse_event_line(json.dumps({"event": "status"})) is None
+
+
+class TestWarningVocabulary:
+    """The two enums a front-end localizes from; values are unique and stable."""
+
+    def test_values_are_unique(self):
+        for enum in (WarningSource, WarningReason):
+            values = [member.value for member in enum]
+            assert len(values) == len(set(values))
+
+    def test_every_reason_names_a_distinct_cause(self):
+        """Two causes must never share a value: the wording would be wrong for one."""
+        assert WarningReason.case_conflict.value == "case-conflict"
+        # The watcher's over-limit and near-limit texts stay two reasons.
+        assert WarningReason.inotify_watches_exceeded is not WarningReason.inotify_watches_near
+        # The three transient causes are distinct, so each can say its own thing.
+        transient = {
+            WarningReason.scan_unreadable,
+            WarningReason.events_dropped,
+            WarningReason.upload_changing,
+        }
+        assert len(transient) == 3
+
+    def test_the_reasons_published_by_the_client_are_all_declared(self):
+        """Pins the vocabulary: a new or renamed cause must update this list."""
+        expected = {
+            "polling_fallback",
+            "inotify_watches_exceeded",
+            "inotify_watches_near",
+            "inotify_instances",
+            "fd_exhaustion",
+            "clock_unanchored",
+            "clock_skew",
+            "rendezvous_unreachable",
+            "rendezvous_untrusted",
+            "rendezvous_token_required",
+            "upnp_no_gateway",
+            "upnp_refused",
+            "relay_unavailable",
+            "direct_unavailable",
+            "network_offline",
+            "folder_missing",
+            "folder_marker_missing",
+            "invalid_names",
+            "case-conflict",
+            "disk_reserve",
+            "safety_net_stalled",
+            "tofu_first_use",
+            "scan_unreadable",
+            "events_dropped",
+            "upload_changing",
+        }
+        assert expected == {member.value for member in WarningReason}
 
 
 class TestEventNameCoverage:

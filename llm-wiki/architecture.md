@@ -41,6 +41,7 @@ these constants:
 | `Capability` enum + `encode/decode_capabilities` | `hsync_common/protocol/handshake.py::Capability` | WS handshake on all peers; includes `index` (read-only inventory) and `peer_download` (block serving) |
 | `build_ws_auth_request/ok/error` + presence frame | `hsync_common/protocol/handshake.py::build_ws_auth_request` | client/android WS auth, server `events.py` |
 | `UiEventName` + `build_event` | `hsync_common/protocol/events.py::UiEventName` | client emits, desktop/android parse; transfer payload may carry peer `source_cid` |
+| `WarningSource` / `WarningReason` + `warning` validation | `hsync_common/protocol/events.py::WarningSource` / `::WarningReason` | client publishes, desktop localizes; `build_event` rejects a `warning` whose source/reason is outside the vocabulary |
 | `elect_master` / `election_sort_key` | `hsync_common/protocol/p2p.py::elect_master` | client `p2p_peers.py`, android `Election.kt` |
 | `evaluate_pin` / `p2p_write_requires_key` | `hsync_common/protocol/pairing.py::evaluate_pin` | client `pinning.py`, android `Pairing.kt` |
 | p2p source/inventory builders + validators | `hsync_common/protocol/peer_download.py::validate_p2p_sources_request` | client master/seeder/source resolver, Android mirror, generated contracts |

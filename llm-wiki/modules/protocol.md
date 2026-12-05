@@ -160,22 +160,29 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   local files, with `remote` the tracked files whose removal was held.
 - `warning` is the non-fatal counterpart of `error`: the run continues (a file
   watcher degraded to polling, a rendezvous unreachable), so a consumer must never
-  treat it as a failure. It carries `message` (a user-facing sentence) and
-  `source` (`UiEventDict`,
-  `hsync_common/protocol/events.py::UiEventDict`), a stable subsystem
-  identifier (`rendezvous`, `watcher`, …) the front-end keys its dedup and
-  notification category on. `reason` names the case class
-  (`unreachable`, `polling_fallback`, `disk_reserve`, …), or the literal
-  **`transient`** for a condition that heals itself (dropped real-time events, a
-  file that kept changing, unreadable files recovered by the next scan): a
-  consumer shows those as an ephemeral notice and never as a persistent problem.
-  The client deduplicates the stream per `(source, message)` window before
-  emitting, so a flapping condition cannot become a notification storm — which
-  is why the message must not embed varying detail (paths, counters): those stay
-  in the log line. Optional `needed`/`limit` quantify a bounded resource the
-  condition ran into (inotify watches, open descriptors): they are integers, not
-  text, so a front-end can localize "needs N, limit M" and name the remedy for
-  its own platform instead of translating English prose.
+  treat it as a failure. It carries `message` (the publisher's **English
+  diagnostic sentence**, logged by the consumer and never shown as UI text),
+  `source` (`hsync_common/protocol/events.py::WarningSource`, a stable subsystem
+  identifier the front-end keys its dedup and notification category on) and
+  `reason` (`hsync_common/protocol/events.py::WarningReason`, the case class the
+  consumer localizes). Both are required
+  (`hsync_common/protocol/events.py::_REQUIRED_PAYLOAD`) and validated against
+  the enums by `hsync_common/protocol/events.py::build_event`: a value outside
+  the vocabulary is rejected at the publisher, because a front-end could only
+  echo the English sentence for it. One cause per member — a condition with two
+  different texts, or one reason reused for two causes, is a vocabulary defect
+  to fix in the enum, not a detail to encode in `message`.
+  `transient` marks a condition that heals itself (unreadable files recovered by
+  the next scan, real-time events queued too fast, a file that kept changing):
+  a consumer shows those as an ephemeral notice and never as a persistent
+  problem. The structured facts the localized sentence needs travel beside the
+  cause — optional `needed`/`limit` for a bounded resource (inotify watches, open
+  descriptors), `path` (folder root, watched folder), `count` (invalid names,
+  case collisions), `port` (a NAT mapping), `fingerprint` / `peer_cid` (a
+  first-use identity) — as integers and paths, never inside the sentence. The
+  client deduplicates the stream per `(source, message)` window before emitting,
+  so a flapping condition cannot become a notification storm, which is why the
+  message must not embed varying detail (paths, counters).
 - `warning_cleared` is the other edge of `warning`: it carries the same `source`
   and says the condition that source reported no longer holds (the watcher was
   restored to inotify, an election gave the group a primary, the rendezvous

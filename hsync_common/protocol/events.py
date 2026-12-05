@@ -59,6 +59,8 @@ __all__ = [
     "EVENTS_SCHEMA_VERSION",
     "UiEventDict",
     "UiEventName",
+    "WarningReason",
+    "WarningSource",
     "build_event",
     "parse_event_line",
     "serialize_event",
@@ -101,6 +103,9 @@ class UiEventName(StrEnum):
     # A non-fatal condition the user must eventually see (a degraded watcher, an
     # unreachable rendezvous). Distinct from ``error``: the run continues, so the
     # front-end surfaces it as a warning and must not treat it as a failure.
+    # ``message`` is the publisher's English diagnostic sentence; ``source`` and
+    # ``reason`` (see WarningSource / WarningReason) are what a front-end
+    # localizes, so they are required.
     warning = "warning"
     # The condition a previous ``warning`` reported no longer holds (same
     # ``source``): the front-end retracts it, so it never reports a problem that
@@ -169,6 +174,85 @@ class ConnectionErrorCode(StrEnum):
     unknown = "unknown"
 
 
+class WarningSource(StrEnum):
+    """Subsystem that reported a ``warning`` (stable id, never a sentence).
+
+    A front-end keys its dedup, its notification category and its retraction on
+    it, and it is what makes ``(source, reason)`` unique: a rendezvous identity
+    refusal and a peer one share the ``tofu_first_use`` reason but not the
+    wording, because only the source says which endpoint must be verified.
+
+    Consumers: hsync-client (publisher), hsync-desktop (localized banner).
+    """
+
+    watcher = "watcher"
+    clock = "clock"
+    rendezvous = "rendezvous"
+    upnp = "upnp"
+    relay = "relay"
+    p2p_quic = "p2p_quic"
+    network = "network"
+    path = "path"
+    names = "names"
+    case_conflict = "case-conflict"
+    storage = "storage"
+    sync = "sync"
+    scan = "scan"
+    events = "events"
+    upload = "upload"
+    server = "server"
+    peer = "peer"
+
+
+class WarningReason(StrEnum):
+    """Why a ``warning`` was raised: the case class a front-end localizes.
+
+    ``message`` stays the client's English diagnostic sentence; this value is
+    what lets a consumer say the same fact in the user's language, so every
+    distinct cause has its own member (a cause with two different texts, or one
+    reason reused for two causes, would make that impossible).
+
+    Consumers: hsync-client (publisher), hsync-desktop (localized banner).
+    """
+
+    # ── File watcher ─────────────────────────────────────────────────────
+    polling_fallback = "polling_fallback"  # degraded, cause not classified
+    inotify_watches_exceeded = "inotify_watches_exceeded"  # over the limit now
+    inotify_watches_near = "inotify_watches_near"  # close to the limit
+    inotify_instances = "inotify_instances"  # instances exhausted (Errno 24)
+    fd_exhaustion = "fd_exhaustion"  # open-file limit reached
+    # ── Clock ────────────────────────────────────────────────────────────
+    clock_unanchored = "clock_unanchored"  # no source vouched for the time
+    clock_skew = "clock_skew"  # the system clock moved during the run
+    # ── Rendezvous ───────────────────────────────────────────────────────
+    rendezvous_unreachable = "rendezvous_unreachable"  # consecutive failures
+    rendezvous_untrusted = "rendezvous_untrusted"  # identity changed, refused
+    rendezvous_token_required = "rendezvous_token_required"  # bucket gated
+    # ── NAT traversal ────────────────────────────────────────────────────
+    upnp_no_gateway = "upnp_no_gateway"  # no IGD to map a port on
+    upnp_refused = "upnp_refused"  # the router refused the mapping
+    relay_unavailable = "relay_unavailable"  # no direct path and no relay
+    direct_unavailable = "direct_unavailable"  # relayed, but the session works
+    # ── Network ──────────────────────────────────────────────────────────
+    network_offline = "network_offline"  # no route to any network
+    # ── Shared folder ────────────────────────────────────────────────────
+    folder_missing = "folder_missing"  # the folder root is not accessible
+    folder_marker_missing = "folder_marker_missing"  # no .hsyncfolder marker
+    # ── Names ────────────────────────────────────────────────────────────
+    invalid_names = "invalid_names"  # names outside the shared policy
+    case_conflict = "case-conflict"  # names differing only by letter case
+    # ── Resources ────────────────────────────────────────────────────────
+    disk_reserve = "disk_reserve"  # free space below the configured reserve
+    # ── Sync engine ──────────────────────────────────────────────────────
+    safety_net_stalled = "safety_net_stalled"  # periodic resync not recovering
+    # ── Trust ────────────────────────────────────────────────────────────
+    tofu_first_use = "tofu_first_use"  # identity accepted on first use
+    # ── Transient ────────────────────────────────────────────────────────
+    scan_unreadable = "scan_unreadable"  # files unreadable during a scan
+    events_dropped = "events_dropped"  # real-time changes queued too fast
+    upload_changing = "upload_changing"  # a file kept changing while sent
+
+
 class UiEventDict(TypedDict):
     """Type-safe shape of a single serialized UI event line."""
 
@@ -219,20 +303,28 @@ class UiEventDict(TypedDict):
     conflict_copy: NotRequired[str]  # path of the preserved local copy (conflict_resolved)
     winner: NotRequired[str]  # which side won: "remote" (master) or "local"
     source_cid: NotRequired[str]  # verified peer source for a successful full-file transfer
-    # warning / warning_cleared: stable identifier of the subsystem that reported
-    # the condition ("rendezvous", "watcher", …). The front-end keys its dedup,
-    # its notification category and its retraction on it, so it is an identifier,
-    # never a user-facing sentence.
+    # warning / warning_cleared: the subsystem that reported the condition (a
+    # ``WarningSource`` member). The front-end keys its dedup, its notification
+    # category and its retraction on it, so it is an identifier, never a
+    # user-facing sentence.
     source: NotRequired[str]
     # warning: how much of a bounded resource the condition needs versus the
     # maximum in force (inotify watches, open descriptors). Numbers, not text, so
     # a front-end can localize "needs N, limit M" and name the right remedy.
     needed: NotRequired[int]
     limit: NotRequired[int]
-    # sync_paused: human-readable guard reason. warning with source="path":
-    # "missing" (the folder root is absent) or "marker_missing" (a tracked folder
-    # lost its .hsyncfolder marker, so nothing runs until it returns).
+    # warning: the cause, as a ``WarningReason`` member — a case class, never
+    # text. ``message`` stays the publisher's English diagnostic sentence, which
+    # a consumer logs; the reason is what it localizes.
+    # sync_paused: human-readable guard reason.
     reason: NotRequired[str]
+    # warning: the condition heals itself (dropped real-time events, a file that
+    # kept changing, unreadable files recovered by the next scan). A front-end
+    # shows it as an auto-hiding notice instead of a persistent problem and
+    # raises no OS notification, because the user cannot act on it.
+    transient: NotRequired[bool]
+    # warning: the port a NAT mapping could not open (upnp).
+    port: NotRequired[int]
     # error (reason="connection"): stable transport-failure code, see
     # ConnectionErrorCode. Additive; absent from older clients.
     code: NotRequired[str]
@@ -289,7 +381,30 @@ _REQUIRED_PAYLOAD: dict[UiEventName, tuple[str, ...]] = {
     # remote pause say different things, so the publisher must state it.
     UiEventName.sync_paused: ("reason", "deletes", "local", "side"),
     UiEventName.preview_warning: ("reason", "deletes", "local", "side"),
+    # A warning without its cause cannot be localized: the front-end would have
+    # to read the English sentence, which is exactly what the reason replaces.
+    UiEventName.warning: ("source", "reason"),
 }
+
+# The accepted warning vocabulary as plain values, so a payload that carries the
+# strings (not the enum members) is validated just the same.
+_WARNING_SOURCE_VALUES = frozenset(member.value for member in WarningSource)
+_WARNING_REASON_VALUES = frozenset(member.value for member in WarningReason)
+
+
+def _check_warning_vocabulary(event: dict[str, Any]) -> None:
+    """Reject a ``warning`` whose source or reason is outside the vocabulary.
+
+    The two enums are the contract a front-end localizes from, so an unknown
+    value would reach it as a condition it cannot name. It is rejected at the
+    publisher instead of degrading to the English sentence downstream.
+    """
+    source = event.get("source")
+    reason = event.get("reason")
+    if source not in _WARNING_SOURCE_VALUES:
+        raise ValueError(f"warning event has an unknown source: {source!r}")
+    if reason not in _WARNING_REASON_VALUES:
+        raise ValueError(f"warning event has an unknown reason: {reason!r}")
 
 
 def build_event(
@@ -322,6 +437,8 @@ def build_event(
     missing = [key for key in _REQUIRED_PAYLOAD.get(name, ()) if key not in out] if name else []
     if missing:
         raise ValueError(f"{event} event requires {', '.join(missing)}")
+    if name is UiEventName.warning:
+        _check_warning_vocabulary(out)
     return out  # type: ignore[return-value]
 
 
