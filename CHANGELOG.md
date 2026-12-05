@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-05
+
 ### Added
 
 - `IgnoreMatcher.explain` (`ignore.py::IgnoreMatcher.explain`) returns the
@@ -19,32 +21,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `fs_profile.py` (`FsKind`, `profile_for`) detects the filesystem behind a path
   (Linux mountinfo, Windows volume info, macOS `statfs`) and `fs_identity.py`
   (`content_identity`, `open_file_identity`) derives the change identity from it.
-
-### Changed
-
-- The ignore matcher publishes its compiled rules with their provenance as one
-  immutable value, so a concurrent reload can never pair a spec with another
-  rule table.
-- The SHA-256 cache identity now follows the filesystem: `(size, mtime_ns,
-  ctime_ns)` on POSIX and network mounts, the file ID instead of `ctime_ns` on
-  Windows NTFS/ReFS, and `(size, mtime_ns)` on FAT. The cache provider takes one
-  opaque identity (`get(path, identity)` / `set(path, sha, identity)`).
-
-### Fixed
-
-- Ignore rules apply again to a share reached through a symlinked path (macOS
-  reaches every temporary folder through `/var` → `/private/var`, and a home or a
-  mount can be an alias): the bucket-relative form is computed from the resolved
-  root **or** the root as given, so `.hsyncignore`, the built-in defaults and the
-  extra patterns no longer silently stop matching every entry.
-- A path handed over with native separators (`C:\dir\name`, what `os.scandir`
-  yields on Windows) is normalised before it is matched against the POSIX rules,
-  so those rules apply to a scanned share there instead of matching nothing.
-
-## [1.2.0]
-
-### Added
-
 - `transfer_paths.py`: `transfer_sidecar`/`needs_compact_name`, the single naming
   rule for the sibling artifacts a transfer writes before its atomic commit
   (`.part`, `.delta.part` + parked `.lit`, `.backup`). A filename at the 255-byte
@@ -96,6 +72,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The ignore matcher publishes its compiled rules with their provenance as one
+  immutable value, so a concurrent reload can never pair a spec with another
+  rule table.
+- The SHA-256 cache identity now follows the filesystem: `(size, mtime_ns,
+  ctime_ns)` on POSIX and network mounts, the file ID instead of `ctime_ns` on
+  Windows NTFS/ReFS, and `(size, mtime_ns)` on FAT. The cache provider takes one
+  opaque identity (`get(path, identity)` / `set(path, sha, identity)`).
 - The master election never reads a clock: `startup_time` is gone from the candidate,
   the TXT record and `rdv/1`; the ordering is readiness, leadership term, preference,
   reachability, direction, then CID.
@@ -125,6 +108,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Ignore rules apply again to a share reached through a symlinked path (macOS
+  reaches every temporary folder through `/var` → `/private/var`, and a home or a
+  mount can be an alias): the bucket-relative form is computed from the resolved
+  root **or** the root as given, so `.hsyncignore`, the built-in defaults and the
+  extra patterns no longer silently stop matching every entry.
+- A path handed over with native separators (`C:\dir\name`, what `os.scandir`
+  yields on Windows) is normalised before it is matched against the POSIX rules,
+  so those rules apply to a scanned share there instead of matching nothing.
 - `iter_json_array` (`hsync_common/listing.py`) batches its output (64 KiB):
   `StreamingResponse` dispatches one worker-thread hop per yielded chunk, so one
   fragment per entry dominated a large listing. The JSON bytes are unchanged
