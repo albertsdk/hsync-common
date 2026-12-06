@@ -31,7 +31,11 @@ from .tombstone import (
 )
 from .version import merge_vclocks, new_version_id, tick_vclock
 
-__all__ = ["TombstoneStore"]
+__all__ = [
+    "TombstoneStore",
+    "clear_deletion_marker",
+    "record_deletion_marker",
+]
 
 
 def _parse_tombstone_row(row: sqlite3.Row, now: int) -> tuple[str, TombstoneEntry] | None:
@@ -245,3 +249,49 @@ class TombstoneStore(CausalStoreBase[TombstoneEntry]):
             ts=float(entry["ts"]),
             vclock=_vclock_to_json(entry["vclock"]),
         )
+
+
+# ── store-level glue shared by the two hubs ─────────────────────────
+def record_deletion_marker(
+    store: TombstoneStore,
+    relpath: str,
+    *,
+    sha256sum: str | None = None,
+    origin_cid: str | None = None,
+    prev_vclock: dict[str, int] | None = None,
+    timestamp: int | float | None = None,
+) -> None:
+    """Record one deletion marker and flush the store (prune + save).
+
+    The single post-record sequence both hubs run (ADR-0003): the marker reaches
+    disk before the caller answers a peer, and the expired ones are dropped on
+    the same write. The caller owns the lock and the store resolution, because
+    those are what differ between a per-bucket and a per-folder deployment.
+
+    Consumers: ``hsync-server`` (``tombstones.record_deletion``) and
+    ``hsync-client`` (``tombstones.record_deletion``).
+    """
+    store.record(
+        relpath,
+        sha256sum=sha256sum,
+        origin_cid=origin_cid,
+        prev_vclock=prev_vclock,
+        timestamp=timestamp,
+    )
+    store.prune()
+    store.save()
+
+
+def clear_deletion_marker(store: TombstoneStore, relpath: str) -> bool:
+    """Drop one deletion marker and flush when it existed; True when dropped.
+
+    A no-op clear does not write: a re-created file with no prior deletion must
+    not pay a SQLite transaction.
+
+    Consumers: ``hsync-server`` (``tombstones.clear_deletion``) and
+    ``hsync-client`` (``tombstones.clear_deletion``).
+    """
+    if not store.clear(relpath):
+        return False
+    store.save()
+    return True

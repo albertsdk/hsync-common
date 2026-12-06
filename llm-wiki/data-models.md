@@ -12,7 +12,7 @@ wire shape. Re-exported from `hsync_common/models/__init__.py`.
 | `Symlink` | `hsync_common/models/symlink.py::Symlink` | — | `filepath`, `target`, `name`, times |
 | `Event` | `hsync_common/models/event.py::Event` | `EventDict` (`hsync_common/models/event.py::EventDict`) | FS change; `EventName` enum `hsync_common/models/event.py::EventName`; `is_valid_cid` wire validator `hsync_common/ids.py::is_valid_cid` |
 | `SyncAction` | `hsync_common/models/sync_action.py::SyncAction` | — | decision; `SyncActionName` enum `hsync_common/models/sync_action.py::SyncActionName` |
-| `TombstoneStore` | `hsync_common/models/tombstone_store.py::TombstoneStore` | `TombstoneEntry` (`hsync_common/models/tombstone.py::TombstoneEntry`) | causal deletion markers (vclock merge); SQLite-backed; re-exported from `models/tombstone.py`; inherits `CausalStoreBase` (`hsync_common/models/_store_base.py::CausalStoreBase`) |
+| `TombstoneStore` | `hsync_common/models/tombstone_store.py::TombstoneStore` | `TombstoneEntry` (`hsync_common/models/tombstone.py::TombstoneEntry`) | causal deletion markers (vclock merge); SQLite-backed; re-exported from `models/tombstone.py`; inherits `CausalStoreBase` (`hsync_common/models/_store_base.py::CausalStoreBase`); record/clear glue shared by both hubs: `record_deletion_marker` (`hsync_common/models/tombstone_store.py::record_deletion_marker`) / `clear_deletion_marker` (`hsync_common/models/tombstone_store.py::clear_deletion_marker`) |
 | `SyncStateStore` / `FileVersion` | `hsync_common/models/version_store.py::SyncStateStore` / `hsync_common/models/version.py::FileVersion` | `FileVersion` TypedDict | 3-way merge state; SQLite-backed; `SyncStateStore` re-exported from `models/version.py`; inherits `CausalStoreBase` |
 | `StateDb` | `models/sqlstore.py` | — | per-folder SQLite DB (ADR-0025); `auto_vacuum=INCREMENTAL`; `vacuum()` / `incremental_vacuum(pages)` + `vacuum_state_db` / `incremental_vacuum_state_db` maintenance helpers; `reset_folder(folder_id)` drops one folder's `versions`+`tombstones` in one transaction (used by `hsync state reset`) while keeping the `folders`/`buckets` rows; `get_state_db` caches one connection per DB path behind a lock (thread-safe first use) and `reset_state_db_cache` closes them; the installation-wide `counters(name, value)` table backs the monotonic clock floor (ADR-0022 §6) through `next_counter(name)` (atomic reserve), `raise_counter(name, value)` and `counter(name)` |
 | folder marker | `models/folder.py` | — | `.hsyncfolder` UUIDv4 + `default_state_dir` / `state_path` (state-dir layout shared by client and rendezvous) |
@@ -136,7 +136,15 @@ wire shape. Re-exported from `hsync_common/models/__init__.py`.
   `TRASH_RETENTION_DAYS_DEFAULT` / `TRASH_QUOTA_PERCENT_DEFAULT` /
   `TRASH_QUOTA_FLOOR_MB_DEFAULT` (`hsync_common/defaults.py`). Validation
   (`parse_trash_entry`, `is_safe_relpath`) treats a damaged or hand-edited entry
-  as absent, so nothing outside the store can be reached through it.
+  as absent, so nothing outside the store can be reached through it. The record
+  vocabulary the trash shares with the history — relpath safety
+  (`is_safe_relpath`), payload containment (`entry_payload_path`, re-exported as
+  `models/trash.py::entry_payload_path` / `history_entry_payload_path`) and the
+  `entry.json` field coercions (`as_str_field` / `as_int_field`) — has one
+  definition in `hsync_common/models/_util.py` (`hsync_common/models/_util.py::is_safe_relpath`,
+  `hsync_common/models/_util.py::entry_payload_path`, `hsync_common/models/_util.py::as_str_field`,
+  `hsync_common/models/_util.py::as_int_field`), so the two parsers cannot accept a
+  different shape.
   `trash_root_inside_folder` (`hsync_common/models/trash.py::trash_root_inside_folder`)
   is the layout rule the store cannot recover from: a root inside the synced
   folder would be uploaded to every peer, so the client refuses it at startup and

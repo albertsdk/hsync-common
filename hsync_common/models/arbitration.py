@@ -9,11 +9,11 @@ path, and the result tells the caller whether to write the incoming bytes,
 reject them as stale, or preserve them as a conflicted copy.
 
 The module is persistence-free: each consumer reads its own store (per-bucket on
-the server, per-folder on the client), applies :func:`plan_self_record` when the
-file on disk drifted behind the stored base, then passes the resulting record to
-:func:`decide_arbitration`. Keeping the decision here is what makes the server
-and the elected LAN master byte-for-byte equivalent; only the store/CID binding
-stays project-specific.
+the server, per-folder on the client), calls :func:`apply_self_record` so a file
+that drifted behind the stored base is recorded under the receiver's own cid,
+then passes the resulting record to :func:`decide_arbitration`. Keeping both
+steps here is what makes the server and the elected LAN master byte-for-byte
+equivalent; only the store/CID binding stays project-specific.
 
 Consumers: ``hsync-server`` (``arbitration.py``: REST upload and delta apply),
 ``hsync-client`` (``arbitration.py``: P2P master uploads), shared tests.
@@ -25,6 +25,7 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from typing import Protocol
 
 from hsync_common.constants import CORRECTED_MTIME_TIE_BREAK_BOUND_SECONDS
 
@@ -32,6 +33,7 @@ from .version import (
     FileVersion,
     SyncDecision,
     merge_vclocks,
+    new_version_id,
     parse_version_info,
     resolve_three_way,
     tick_vclock,
@@ -41,6 +43,8 @@ __all__ = [
     "ArbitrationOutcome",
     "ArbitrationResult",
     "SelfRecord",
+    "VersionStoreLike",
+    "apply_self_record",
     "conflicted_copy_name",
     "decide_arbitration",
     "is_conflicted_copy",
@@ -104,6 +108,79 @@ def plan_self_record(
     if stored["base_hash"] == disk_hash:
         return None
     return SelfRecord(base_hash=disk_hash, vclock=tick_vclock(stored["vclock"], cid))
+
+
+class VersionStoreLike(Protocol):
+    """The slice of a version store :func:`apply_self_record` needs.
+
+    Structural, not a base class: the server's per-bucket store and the client's
+    per-folder store are the same ``SyncStateStore``, and only these three
+    methods take part in the self-record advance.
+    """
+
+    def get(self, relpath: str) -> FileVersion | None: ...
+
+    def record(
+        self,
+        relpath: str,
+        base_hash: str,
+        version_id: str | None = None,
+        origin_cid: str | None = None,
+        timestamp: int | float | None = None,
+        vclock: dict[str, int] | None = None,
+        corrected_mtime: int = 0,
+    ) -> None: ...
+
+    def save(self) -> None: ...
+
+
+def apply_self_record(
+    store: VersionStoreLike,
+    relpath: str,
+    disk_hash: str | None,
+    cid: str | None,
+    *,
+    persist: bool = False,
+) -> FileVersion | None:
+    """Advance the stored version for an out-of-band edit; return the fresh record.
+
+    Runs the :func:`plan_self_record` → ``store.record`` → re-read sequence every
+    receiver performs before arbitrating an upload, so the two hubs cannot
+    diverge on the anti-aliasing invariant (ADR-0022 §3.4.7). The caller keeps
+    what is genuinely local: which store, which cid, and the surrounding lock.
+
+    Args:
+        store: The receiver's version store for the path.
+        relpath: Bucket-relative path of the uploaded file.
+        disk_hash: SHA-256 of the content currently on disk (``None`` if absent).
+        cid: The receiver's own cid, used to tick the advanced clock.
+        persist: Flush the version DB immediately. The server passes ``True``: a
+            ``reset_cache()`` or a restart must not lose the advance, because
+            listings and events keep advertising it. The P2P master keeps the
+            default ``False`` and flushes on its cycle boundary
+            (``hsync_client.sync_state.flush``), like every other version it
+            records.
+
+    Returns:
+        The stored version to arbitrate against — the re-read record when an
+        advance was written, the existing one (possibly ``None``) otherwise.
+
+    Consumers: ``hsync-server/arbitration.py`` and ``hsync-client/arbitration.py``.
+    """
+    stored = store.get(relpath)
+    advance = plan_self_record(stored, disk_hash, cid)
+    if advance is None:
+        return stored
+    store.record(
+        relpath,
+        base_hash=advance.base_hash,
+        vclock=advance.vclock,
+        version_id=new_version_id(),
+        origin_cid=cid,
+    )
+    if persist:
+        store.save()
+    return store.get(relpath)
 
 
 def decide_arbitration(

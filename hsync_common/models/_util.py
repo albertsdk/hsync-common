@@ -4,15 +4,18 @@
 """
 Internal shared helpers for the models package.
 
-Houses the tiny utilities that both ``version.py`` and ``tombstone.py`` need
-(path hashing/relativisation and wire-timestamp parsing) in a module that
-imports from neither, so the causal models can cross-reference each other
-without circular imports.
+Houses the tiny utilities the model modules need in a module that imports from
+none of them, so the causal models can cross-reference each other without
+circular imports: path hashing/relativisation and wire-timestamp parsing (for
+``version.py`` / ``tombstone.py``), plus the recovery-record vocabulary the two
+stores share — relpath safety, payload containment and the ``entry.json`` field
+coercions used by ``trash.py`` and ``history.py``.
 """
 
 import json
 import os
 import unicodedata
+from pathlib import Path
 
 from hsync_common.hashing import sha256_hex
 
@@ -21,6 +24,10 @@ __all__ = [
     "_parse_wire_timestamp",
     "_resolve_prefixed_path",
     "_vclock_to_json",
+    "as_int_field",
+    "as_str_field",
+    "entry_payload_path",
+    "is_safe_relpath",
     "relpath_in_bucket",
     "tombstone_key",
 ]
@@ -206,3 +213,89 @@ def relpath_in_bucket(abs_path: str, bucket_dir: str) -> str | None:
     is inside, so the result is always ``None``.
     """
     return _strip_prefix_components(str(abs_path), str(bucket_dir))
+
+
+# ── recovery-record vocabulary (trash / history) ────────────────────────────
+
+
+def is_safe_relpath(relpath: object) -> bool:
+    """True when *relpath* is a plain bucket-relative POSIX path.
+
+    Rejects absolute paths, drive letters, ``..`` components, backslashes, NUL
+    and empty components: a record's payload path is derived from it, so a
+    crafted ``entry.json`` must never be able to reach outside the store.
+
+    Consumers: ``models/trash.py`` and ``models/history.py`` (their parsers and
+    payload paths; re-exported from ``trash.py`` for the public surface),
+    ``hsync-server/hsync_server/history.py``, shared fixtures.
+    """
+    if not isinstance(relpath, str) or not relpath or "\x00" in relpath:
+        return False
+    if relpath.startswith(("/", "\\")) or "\\" in relpath:
+        return False
+    if len(relpath) > 1 and relpath[1] == ":":
+        return False
+    if relpath.startswith("./") or relpath.endswith("/"):
+        return False
+    return all(part not in ("", ".", "..") for part in relpath.split("/"))
+
+
+def entry_payload_path(
+    entry: Path | str,
+    payload_dirname: str,
+    relpath: str,
+    *,
+    subject: str,
+) -> Path:
+    """Return the payload path of *relpath* under *entry*/*payload_dirname*.
+
+    The one containment rule for the recovery stores: the relpath must be safe
+    **and** the joined path must survive ``normpath`` unchanged, so a crafted
+    record can never address a file outside its own entry. The caller supplies
+    its payload directory name and the noun its error message uses.
+
+    Args:
+        entry: The entry directory.
+        payload_dirname: The store's payload subdirectory (e.g. ``payload``).
+        relpath: Bucket-relative path recorded in the entry.
+        subject: Store noun for the error message (``"trash"``/``"history"``).
+
+    Raises:
+        ValueError: The relpath is unsafe or does not survive normalisation.
+
+    Consumers: ``models/trash.py::entry_payload_path`` and
+    ``models/history.py::history_entry_payload_path``, which keep the public names.
+    """
+    if not is_safe_relpath(relpath):
+        raise ValueError(f"unsafe {subject} relpath: {relpath!r}")
+    base = Path(entry) / payload_dirname
+    candidate = base / relpath
+    normalised = Path(os.path.normpath(str(candidate)))
+    if normalised != candidate:
+        raise ValueError(f"unsafe {subject} relpath: {relpath!r}")
+    return candidate
+
+
+def as_str_field(payload: dict[str, object], key: str) -> str:
+    """Return ``payload[key]`` when it is a string, else ``""``.
+
+    Consumers: ``models/trash.py::parse_trash_entry`` and
+    ``models/history.py::parse_history_entry``.
+    """
+    value = payload.get(key)
+    return value if isinstance(value, str) else ""
+
+
+def as_int_field(payload: dict[str, object], key: str, *, minimum: int = 0) -> int | None:
+    """Return ``payload[key]`` as an int ``>= minimum``, else ``None``.
+
+    ``bool`` is rejected explicitly: ``True`` is an ``int`` in Python, but a
+    record carrying ``true`` where a byte count belongs is damaged, not a ``1``.
+
+    Consumers: ``models/trash.py::parse_trash_entry`` and
+    ``models/history.py::parse_history_entry``.
+    """
+    value = payload.get(key)
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        return None
+    return value

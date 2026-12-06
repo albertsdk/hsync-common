@@ -15,6 +15,13 @@ from hsync_common.endpoint import normalize_server_url
 from hsync_common.fs import atomic_copy, atomic_write_text
 from hsync_common.ids import CID_ALPHABET, CID_PATTERN, is_valid_cid, mint_cid
 from hsync_common.listing import folder_has_user_content
+from hsync_common.models import history, trash
+from hsync_common.models._util import (
+    as_int_field,
+    as_str_field,
+    entry_payload_path,
+    is_safe_relpath,
+)
 from hsync_common.models.version import decode_wire_vclock
 from hsync_common.protocol.rest import PROMETHEUS_CONTENT_TYPE
 from hsync_common.ratelimit import TokenBucket
@@ -160,3 +167,49 @@ def test_unverified_ssl_context() -> None:
     assert context.verify_mode == ssl.CERT_NONE
     other = disable_certificate_verification(ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT))
     assert other.check_hostname is False
+
+
+class TestRecoveryRecordHelpers:
+    """The record vocabulary shared by ``models.trash`` and ``models.history``."""
+
+    def test_a_plain_relative_path_is_safe(self) -> None:
+        assert is_safe_relpath("docs/report.txt") is True
+        assert is_safe_relpath("single.txt") is True
+
+    @pytest.mark.parametrize(
+        "relpath",
+        ["", "/abs/x", "C:/x", "docs\\x", "a/../b", "a//b", "./x", "x/", "a\x00b", None, 7],
+    )
+    def test_every_escaping_shape_is_rejected(self, relpath: object) -> None:
+        assert is_safe_relpath(relpath) is False
+
+    def test_the_payload_path_joins_the_store_directory(self, tmp_path: Path) -> None:
+        path = entry_payload_path(tmp_path, "payload", "docs/a.txt", subject="trash")
+
+        assert path == tmp_path / "payload" / "docs" / "a.txt"
+
+    def test_an_escaping_relpath_is_refused_with_the_store_noun(self, tmp_path: Path) -> None:
+        with pytest.raises(ValueError, match="unsafe history relpath"):
+            entry_payload_path(tmp_path, "payload", "../outside", subject="history")
+
+    def test_the_two_public_wrappers_keep_their_own_noun(self, tmp_path: Path) -> None:
+        with pytest.raises(ValueError, match="unsafe trash relpath"):
+            trash.entry_payload_path(tmp_path, "../outside")
+        with pytest.raises(ValueError, match="unsafe history relpath"):
+            history.history_entry_payload_path(tmp_path, "../outside")
+
+    def test_a_string_field_passes_through_and_a_non_string_is_empty(self) -> None:
+        payload: dict[str, object] = {"relpath": "a.txt", "size": 7, "none": None}
+
+        assert as_str_field(payload, "relpath") == "a.txt"
+        assert as_str_field(payload, "size") == ""
+        assert as_str_field(payload, "missing") == ""
+
+    def test_an_int_field_accepts_int_above_the_minimum_only(self) -> None:
+        payload: dict[str, object] = {"size": 7, "zero": 0, "bool": True, "str": "7"}
+
+        assert as_int_field(payload, "size") == 7
+        assert as_int_field(payload, "zero", minimum=1) is None
+        assert as_int_field(payload, "bool") is None
+        assert as_int_field(payload, "str") is None
+        assert as_int_field(payload, "missing") is None

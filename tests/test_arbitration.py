@@ -12,6 +12,7 @@ import pytest
 from hsync_common.clock import offset_store
 from hsync_common.models.arbitration import (
     ArbitrationOutcome,
+    apply_self_record,
     conflicted_copy_name,
     decide_arbitration,
     is_conflicted_copy,
@@ -158,6 +159,88 @@ class TestPlanSelfRecord:
 
     def test_no_advance_without_a_cid(self):
         assert plan_self_record(_stored("h-stored", {CID_B: 1}), "h-disk", None) is None
+
+
+class TestApplySelfRecord:
+    """The self-record step both hubs run (``apply_self_record``, ADR-0022)."""
+
+    class _Store:
+        """Minimal version store: records every write and save it receives."""
+
+        def __init__(self, stored: FileVersion | None) -> None:
+            self.stored = stored
+            self.writes: list[dict[str, object]] = []
+            self.saves = 0
+
+        def get(self, relpath: str) -> FileVersion | None:
+            return self.stored
+
+        def record(
+            self,
+            relpath: str,
+            base_hash: str,
+            version_id: str | None = None,
+            origin_cid: str | None = None,
+            timestamp: int | float | None = None,
+            vclock: dict[str, int] | None = None,
+            corrected_mtime: int = 0,
+        ) -> None:
+            self.writes.append({"relpath": relpath, "base_hash": base_hash, "vclock": vclock})
+            self.stored = _stored(base_hash, dict(vclock or {}), origin_cid=origin_cid)
+
+        def save(self) -> None:
+            self.saves += 1
+
+    def test_a_drifted_base_is_advanced_and_returned(self):
+        store = self._Store(_stored("h-stored", {CID_B: 1}))
+
+        stored = apply_self_record(store, "docs/a.txt", "h-disk", CID_A)
+
+        assert store.writes == [
+            {"relpath": "docs/a.txt", "base_hash": "h-disk", "vclock": {CID_B: 1, CID_A: 1}}
+        ]
+        assert stored is not None
+        assert stored["base_hash"] == "h-disk"
+
+    def test_a_matching_base_is_left_untouched(self):
+        original = _stored("h", {CID_B: 1})
+        store = self._Store(original)
+
+        assert apply_self_record(store, "docs/a.txt", "h", CID_A) is original
+        assert store.writes == []
+
+    def test_no_stored_version_stays_none(self):
+        store = self._Store(None)
+
+        assert apply_self_record(store, "docs/a.txt", "h-disk", CID_A) is None
+        assert store.writes == []
+
+    def test_without_persist_the_caller_owns_the_flush(self):
+        store = self._Store(_stored("h-stored", {CID_B: 1}))
+
+        apply_self_record(store, "docs/a.txt", "h-disk", CID_A)
+
+        assert store.saves == 0
+
+    def test_persist_flushes_immediately(self):
+        store = self._Store(_stored("h-stored", {CID_B: 1}))
+
+        apply_self_record(store, "docs/a.txt", "h-disk", CID_A, persist=True)
+
+        assert store.saves == 1
+
+    def test_the_advance_survives_a_reload_of_a_real_store(self, tmp_path):
+        from hsync_common.models.version_store import SyncStateStore
+
+        db_path = tmp_path / "state db"
+        first = SyncStateStore(db_path=db_path, folder_id="folder-1")
+        first.record("docs/a.txt", base_hash="h-stored", vclock={CID_B: 1})
+
+        apply_self_record(first, "docs/a.txt", "h-disk", CID_A, persist=True)
+
+        reloaded = SyncStateStore(db_path=db_path, folder_id="folder-1")
+        reloaded.load()
+        assert reloaded.get("docs/a.txt")["base_hash"] == "h-disk"
 
 
 class TestConflictedCopyName:

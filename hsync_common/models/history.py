@@ -24,7 +24,6 @@ Consumers: ``hsync-server`` (store, admin CLI), shared fixtures/tests.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import TypedDict, cast
 
@@ -37,8 +36,11 @@ from hsync_common.constants import (
     HISTORY_REASONS,
 )
 from hsync_common.hashing import is_lower_sha256_hex
-from hsync_common.models.trash import is_safe_entry_id, is_safe_folder_id, is_safe_relpath
+from hsync_common.models.trash import is_safe_entry_id, is_safe_folder_id
 from hsync_common.state_paths import state_path
+
+from ._util import as_int_field, as_str_field, is_safe_relpath
+from ._util import entry_payload_path as _entry_payload_path
 
 __all__ = [
     "HISTORY_ENTRY_FILENAME",
@@ -103,29 +105,14 @@ def history_entry_dir(root: Path, bucket: str, entry_id: str) -> Path:
 def history_entry_payload_path(entry: Path | str, relpath: str) -> Path:
     """Return the payload path of *relpath* inside *entry*, verified contained.
 
+    Delegates to the shared containment rule
+    (``hsync_common/models/_util.py::entry_payload_path``), so a history entry and
+    a trash entry can never resolve a crafted relpath differently.
+
     Raises:
-        ValueError: the relpath is unsafe or resolves outside the entry.
+        ValueError: The relpath is unsafe or resolves outside the entry.
     """
-    if not is_safe_relpath(relpath):
-        raise ValueError(f"unsafe history relpath: {relpath!r}")
-    base = Path(entry) / HISTORY_PAYLOAD_DIRNAME
-    candidate = base / relpath
-    normalised = Path(os.path.normpath(str(candidate)))
-    if normalised != candidate:
-        raise ValueError(f"unsafe history relpath: {relpath!r}")
-    return candidate
-
-
-def _as_str(payload: dict[str, object], key: str) -> str:
-    value = payload.get(key)
-    return value if isinstance(value, str) else ""
-
-
-def _as_int(payload: dict[str, object], key: str, *, minimum: int = 0) -> int | None:
-    value = payload.get(key)
-    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
-        return None
-    return value
+    return _entry_payload_path(entry, HISTORY_PAYLOAD_DIRNAME, relpath, subject="history")
 
 
 def parse_history_entry(payload: object) -> HistoryEntry | None:
@@ -141,19 +128,19 @@ def parse_history_entry(payload: object) -> HistoryEntry | None:
     if not isinstance(payload, dict):
         return None
     data = cast(dict[str, object], payload)
-    relpath = _as_str(data, "relpath")
-    sha256 = _as_str(data, "sha256")
-    reason = _as_str(data, "reason")
+    relpath = as_str_field(data, "relpath")
+    sha256 = as_str_field(data, "sha256")
+    reason = as_str_field(data, "reason")
     if not is_safe_relpath(relpath) or not is_lower_sha256_hex(sha256):
         return None
     if reason not in HISTORY_REASONS:
         return None
-    size = _as_int(data, "size")
-    recorded_at = _as_int(data, "recorded_at", minimum=1)
+    size = as_int_field(data, "size")
+    recorded_at = as_int_field(data, "recorded_at", minimum=1)
     if size is None or recorded_at is None:
         return None
-    mtime_ns = _as_int(data, "mtime_ns")
-    mode = _as_int(data, "mode")
+    mtime_ns = as_int_field(data, "mtime_ns")
+    mode = as_int_field(data, "mode")
     cid = data.get("cid")
     return HistoryEntry(
         relpath=relpath,
@@ -164,5 +151,5 @@ def parse_history_entry(payload: object) -> HistoryEntry | None:
         recorded_at=recorded_at,
         reason=reason,
         cid=cid if isinstance(cid, str) and cid else None,
-        bucket=_as_str(data, "bucket"),
+        bucket=as_str_field(data, "bucket"),
     )

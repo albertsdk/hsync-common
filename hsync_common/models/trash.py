@@ -24,7 +24,6 @@ and ``hsync-android`` (JSON listing), shared fixtures/tests.
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -47,6 +46,9 @@ from hsync_common.defaults import (
 )
 from hsync_common.hashing import is_lower_sha256_hex
 from hsync_common.state_paths import state_path
+
+from ._util import as_int_field, as_str_field, is_safe_relpath
+from ._util import entry_payload_path as _entry_payload_path
 
 __all__ = [
     "TRASH_ENTRY_FILENAME",
@@ -145,24 +147,6 @@ class TrashEntry(TypedDict):
     bucket: str  # share name the file belonged to
 
 
-def is_safe_relpath(relpath: object) -> bool:
-    """True when *relpath* is a plain bucket-relative POSIX path.
-
-    Rejects absolute paths, drive letters, ``..`` components, backslashes, NUL
-    and empty components: an entry's payload path is derived from it, so a
-    crafted ``entry.json`` must never be able to reach outside the store.
-    """
-    if not isinstance(relpath, str) or not relpath or "\x00" in relpath:
-        return False
-    if relpath.startswith(("/", "\\")) or "\\" in relpath:
-        return False
-    if len(relpath) > 1 and relpath[1] == ":":
-        return False
-    if relpath.startswith("./") or relpath.endswith("/"):
-        return False
-    return all(part not in ("", ".", "..") for part in relpath.split("/"))
-
-
 def is_safe_folder_id(folder_id: object) -> bool:
     """True when *folder_id* can name a directory directly under the root."""
     return isinstance(folder_id, str) and _FOLDER_ID_RE.match(folder_id) is not None
@@ -220,29 +204,14 @@ def entry_dir(root: Path, folder_id: str, entry_id: str) -> Path:
 def entry_payload_path(entry: Path | str, relpath: str) -> Path:
     """Return the payload path of *relpath* inside *entry*, verified contained.
 
+    Delegates to the shared containment rule
+    (``hsync_common/models/_util.py::entry_payload_path``), so a trash entry and a
+    history entry can never resolve a crafted relpath differently.
+
     Raises:
         ValueError: the relpath is unsafe or resolves outside the entry.
     """
-    if not is_safe_relpath(relpath):
-        raise ValueError(f"unsafe trash relpath: {relpath!r}")
-    base = Path(entry) / TRASH_PAYLOAD_DIRNAME
-    candidate = base / relpath
-    normalised = Path(os.path.normpath(str(candidate)))
-    if normalised != candidate:
-        raise ValueError(f"unsafe trash relpath: {relpath!r}")
-    return candidate
-
-
-def _as_str(payload: dict[str, object], key: str) -> str:
-    value = payload.get(key)
-    return value if isinstance(value, str) else ""
-
-
-def _as_int(payload: dict[str, object], key: str, *, minimum: int = 0) -> int | None:
-    value = payload.get(key)
-    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
-        return None
-    return value
+    return _entry_payload_path(entry, TRASH_PAYLOAD_DIRNAME, relpath, subject="trash")
 
 
 def parse_trash_entry(payload: object) -> TrashEntry | None:
@@ -257,8 +226,8 @@ def parse_trash_entry(payload: object) -> TrashEntry | None:
     if not isinstance(payload, dict):
         return None
     data = cast(dict[str, object], payload)
-    relpath = _as_str(data, "relpath")
-    sha256 = _as_str(data, "sha256")
+    relpath = as_str_field(data, "relpath")
+    sha256 = as_str_field(data, "sha256")
     # An absent origin is a record written before the field existed (``sync``);
     # a present but non-canonical one is damage, not something to guess at.
     raw_origin = data.get("origin")
@@ -270,12 +239,12 @@ def parse_trash_entry(payload: object) -> TrashEntry | None:
         return None
     if not is_safe_relpath(relpath) or not is_lower_sha256_hex(sha256):
         return None
-    size = _as_int(data, "size")
-    deleted_at = _as_int(data, "deleted_at", minimum=1)
+    size = as_int_field(data, "size")
+    deleted_at = as_int_field(data, "deleted_at", minimum=1)
     if size is None or deleted_at is None:
         return None
-    mtime_ns = _as_int(data, "mtime_ns")
-    mode = _as_int(data, "mode")
+    mtime_ns = as_int_field(data, "mtime_ns")
+    mode = as_int_field(data, "mode")
     cid = data.get("cid")
     return TrashEntry(
         relpath=relpath,
@@ -286,7 +255,7 @@ def parse_trash_entry(payload: object) -> TrashEntry | None:
         deleted_at=deleted_at,
         origin=origin,
         cid=cid if isinstance(cid, str) and cid else None,
-        bucket=_as_str(data, "bucket"),
+        bucket=as_str_field(data, "bucket"),
     )
 
 

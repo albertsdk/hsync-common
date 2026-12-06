@@ -313,7 +313,7 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   `hsync-client/hsync_client/p2p_delta.py::handle_delta_apply`,
   `hsync-client/hsync_client/p2p_server.py::P2PEndpointMixin._open_upload_destination`).
 
-## fs.py (durable writes + Windows replace/remove retry)
+## fs.py (durable writes, recovery records, converging delete)
 
 - `atomic_write_bytes` / `atomic_write_text` (`hsync_common/fs.py::atomic_write_bytes`,
   `hsync_common/fs.py::atomic_write_text`): write-through-temp + `fsync` + atomic
@@ -333,6 +333,25 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   few times); POSIX stays a single syscall. Consumers: the `hsync-client` sync
   engine and `trash.py`, through `hsync_client/utils/fs_ops.py`, which re-exports
   them.
+- Recovery-store records — the trash and the history are the same envelope, so it
+  has one definition: `read_json_record` (`hsync_common/fs.py::read_json_record`)
+  reads and hands the payload to the caller's parser (a missing/unreadable/
+  malformed record is *skipped*, never raised: one damaged entry must not abort a
+  sweep) and `write_json_record` (`hsync_common/fs.py::write_json_record`) persists
+  the canonical form (`indent=2`, sorted keys, trailing newline, atomic, explicit
+  mode). Consumers: `hsync-client` `trash._read_entry`/`_write_entry` and
+  `hsync-server` `history._read_entry`/`_write_entry`.
+- `apply_recorded_metadata` (`hsync_common/fs.py::apply_recorded_metadata`) — the
+  best-effort post-restore re-application of a record's `mtime_ns` + `mode`: the
+  bytes are already in place, so a filesystem without POSIX modes (or one that
+  refuses the timestamp) must not turn a completed restore into an error.
+  Consumers: `hsync-client` trash restore and `hsync-server` history restore
+  (previously two identical copies).
+- `rmtree_converging` (`hsync_common/fs.py::rmtree_converging`) — recursive delete
+  that retries when a writer already past the in-flight window lands an entry
+  mid-removal (`ENOTEMPTY`); a missing tree is a no-op, any other error and the
+  last attempt's error propagate. Consumers: `hsync-client`
+  (`p2p_server._handle_delete`) and `hsync-server` (`handle_deleted_event`).
 
 ## ignore.py (.hsyncignore matcher)
 
@@ -408,6 +427,17 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   markup escaping. `LEVEL_STYLES` (`hsync_common/logger.py::LEVEL_STYLES`); rotation defaults and
   `get_rotation_config` (`hsync_common/logger.py::get_rotation_config`); `build_record_formatter`
   (`hsync_common/logger.py::build_record_formatter`); `configure_handlers` (`hsync_common/logger.py::configure_handlers`).
+- **Sink message transform**: `build_message_transform` (`hsync_common/logger.py::build_message_transform`)
+  is the single `message_transform` both projects install. With `colors=True` it
+  backslash-escapes an unparsed `<` (`escape_unparsed_angle_brackets`,
+  `hsync_common/logger.py::escape_unparsed_angle_brackets`; an already-escaped `\<` is left
+  alone, because `BaseInterceptHandler` escaped a stdlib record already) and
+  colorizes the action labels; a plain/file sink uses `colors=False`. Both variants
+  then append any `json_data` payload the record carries (`json_payload`,
+  `hsync_common/logger.py::json_payload`, which accepts both loguru `extra` shapes).
+  Consumers: `hsync-client/logger.py` and `hsync-server/logger.py` — the escaping is
+  what keeps a `<fp>`-style placeholder in a path or a recovery hint from making the
+  colorized sink raise and drop the record.
 - **The log-line grammar (ADR 0046)** lives here too, so every project writes one
   shape (`<ts> - [pid] [fields…] LEVEL: msg`) whatever its sink:
   `LOG_LEVELS` (`hsync_common/logger.py::LOG_LEVELS`, derived from `LEVEL_STYLES`: the level
@@ -545,10 +575,32 @@ reconciliation, transfers, previews and server lines.
 - `plan_self_record` (`hsync_common/models/arbitration.py::plan_self_record`) — the out-of-band
   anti-aliasing advance (disk content ≠ stored base) as a `SelfRecord`
   (`hsync_common/models/arbitration.py::SelfRecord`), applied by the caller under its own CID.
+- `apply_self_record` (`hsync_common/models/arbitration.py::apply_self_record`) — the whole
+  anti-aliasing step both receivers run: `plan_self_record` on the store's current
+  version, the write under the receiver's cid, and the re-read record to arbitrate
+  against. `persist=True` (the server) flushes at once, because a `reset_cache()` or
+  a restart must not lose an advance that listings keep advertising; the P2P master
+  keeps the default and flushes at its cycle boundary
+  (`hsync-client/hsync_client/sync_state.py::flush`). The store parameter is the
+  structural `hsync_common/models/arbitration.py::VersionStoreLike` protocol, so both
+  `SyncStateStore` bindings satisfy it without a common base class.
 - `conflicted_copy_name` (`hsync_common/models/arbitration.py::conflicted_copy_name`) — canonical
   `<stem>_conflicted_copy_<ts>_<cid>.<ext>` loser path (ADR-0021).
 - Consumers: `hsync-server/hsync_server/arbitration.py` and `hsync-client/hsync_client/arbitration.py`
   (thin store/CID bindings), shared tests.
+
+## hsync_common/models/tombstone_store.py (record/clear glue, ADR-0003)
+
+- `record_deletion_marker` (`hsync_common/models/tombstone_store.py::record_deletion_marker`) — record
+  one marker, then `prune()` + `save()`: the marker reaches disk before the caller
+  answers a peer, and expired ones are dropped on the same write.
+- `clear_deletion_marker` (`hsync_common/models/tombstone_store.py::clear_deletion_marker`) — drop one
+  marker and save only when one existed, so a re-created file with no prior
+  deletion pays no SQLite transaction.
+- Both are re-exported from `models/tombstone.py` and keep only the caller-specific
+  parts outside (which store, which lock: the server's per-bucket registry vs the
+  client's per-folder cache). Consumers: `hsync-server/hsync_server/tombstones.py` and
+  `hsync-client/hsync_client/tombstones.py`.
 
 ## hsync_common/models/sentinel.py (`.hsynckeep` lifecycle)
 

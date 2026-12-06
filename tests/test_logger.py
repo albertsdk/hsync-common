@@ -14,9 +14,12 @@ from hsync_common.logger import (
     LOG_LEVELS,
     LOG_LINE_RE,
     BaseInterceptHandler,
+    _BestEffortStream,
+    build_message_transform,
     build_record_formatter,
     format_log_line,
     get_rotation_config,
+    json_payload,
 )
 
 
@@ -302,3 +305,111 @@ class TestLogLineGrammar:
 
     def test_levels_cover_the_shared_palette(self):
         assert tuple(LEVEL_STYLES) == LOG_LEVELS
+
+
+class TestMessageTransform:
+    """The sink transform both projects install (``build_message_transform``)."""
+
+    _LABEL = '[DELETE] "gone.txt"'
+
+    @staticmethod
+    def _record(**extra: object) -> dict:
+        return {"extra": extra}
+
+    def test_colored_transform_colorizes_action_labels(self):
+        out = build_message_transform(colors=True)(self._record(), self._LABEL)
+
+        assert out == '<red>[DELETE]</red> "gone.txt"'
+
+    def test_plain_transform_leaves_the_message_verbatim(self):
+        out = build_message_transform(colors=False)(self._record(), self._LABEL)
+
+        assert out == self._LABEL
+
+    def test_colored_transform_escapes_an_unparsed_angle_bracket(self):
+        # An unescaped '<' would make the colorized sink raise and drop the record.
+        out = build_message_transform(colors=True)(self._record(), "write to <fd:3> now")
+
+        assert out == r"write to \<fd:3> now"
+
+    def test_an_already_escaped_bracket_is_not_escaped_again(self):
+        # ``BaseInterceptHandler`` escaped a stdlib record already: doubling would
+        # produce ``\\<locals>``, which loguru reads as a literal backslash + tag.
+        out = build_message_transform(colors=True)(self._record(), r"retry in \<locals>")
+
+        assert out == r"retry in \<locals>"
+
+    def test_both_transforms_append_the_json_payload(self):
+        for colors in (True, False):
+            record = self._record(json_data={"key": "value"})
+
+            out = build_message_transform(colors=colors)(record, "boom")
+
+            assert out.startswith("boom\n")
+            assert '"key": "value"' in out
+
+    def test_the_payload_is_markup_escaped(self):
+        record = self._record(json_data={"path": "<fd>"})
+
+        out = build_message_transform(colors=False)(record, "boom")
+
+        assert r"\<fd>" in out
+
+
+class TestJsonPayload:
+    """``json_payload`` accepts both shapes loguru stores ``extra`` in."""
+
+    def test_direct_extra_wins(self):
+        assert json_payload({"extra": {"json_data": {"a": 1}}}) == {"a": 1}
+
+    def test_nested_extra_is_accepted(self):
+        assert json_payload({"extra": {"extra": {"json_data": {"a": 2}}}}) == {"a": 2}
+
+    def test_no_payload_is_none(self):
+        assert json_payload({"extra": {}}) is None
+        assert json_payload({}) is None
+
+
+class TestBestEffortConsoleStream:
+    """A console whose reader went away must not make the log sink raise."""
+
+    def test_a_live_stream_receives_the_message(self):
+        import io
+
+        stream = io.StringIO()
+        wrapped = _BestEffortStream(stream)
+
+        assert wrapped.write("hello\n") == len("hello\n")
+        assert stream.getvalue() == "hello\n"
+
+    def test_a_closed_stream_swallows_the_write(self):
+        import io
+
+        stream = io.StringIO()
+        stream.close()
+        wrapped = _BestEffortStream(stream)
+
+        assert wrapped.write("lost\n") == 0
+        wrapped.flush()
+
+    def test_a_stream_that_goes_away_later_is_still_tolerated(self):
+        import io
+
+        stream = io.StringIO()
+        wrapped = _BestEffortStream(stream)
+        wrapped.write("before\n")
+        stream.close()
+
+        assert wrapped.write("after\n") == 0
+        wrapped.flush()
+        assert wrapped.isatty() is False
+
+    def test_the_encoding_falls_back_to_utf8(self):
+        class _Silent:
+            def write(self, message: str) -> int:
+                return 0
+
+            def flush(self) -> None:
+                return None
+
+        assert _BestEffortStream(_Silent()).encoding == "utf-8"

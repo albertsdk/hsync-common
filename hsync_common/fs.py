@@ -5,39 +5,54 @@
 Durable, owner-only filesystem writes shared across HSYNC projects.
 
 Every HSYNC component that persists a small state file (service identity, trust
-store, ready file, stats) must guarantee the same two properties: a reader never
-observes a partially written file, and the file is owner-only. This module owns
-the write-through-temp + ``fsync`` + atomic-``replace`` recipe once, so a change
-to the durability policy cannot silently leave one component behind.
+store, ready file, stats, a recovery record) must guarantee the same two
+properties: a reader never observes a partially written file, and the file is
+owner-only. This module owns the write-through-temp + ``fsync`` +
+atomic-``replace`` recipe once, so a change to the durability policy cannot
+silently leave one component behind.
 
 The temp file lives in the destination directory (so ``os.replace`` is atomic on
 the same filesystem) and is removed on every failure path.
 
+It also owns the three recipes the two recovery stores (the client trash and the
+server history) and both delete paths share: the JSON record envelope
+(:func:`read_json_record` / :func:`write_json_record`), the post-restore metadata
+re-application (:func:`apply_recorded_metadata`) and the retrying recursive
+delete (:func:`rmtree_converging`).
+
 Consumers: ``hsync-client`` (ready file, persistent device identity, trust
-stores; ``replace_with_retry``/``remove_with_retry``/``clear_read_only`` for the
-sync engine and trash), ``hsync-rendezvous`` (node identity, stats file).
+stores, trash; ``replace_with_retry``/``remove_with_retry``/``clear_read_only``
+for the sync engine and trash), ``hsync-server`` (history records and restore,
+``deleted`` event handler), ``hsync-rendezvous`` (node identity, stats file).
 """
 
 from __future__ import annotations
 
 import errno
+import json
 import os
 import shutil
 import stat
 import tempfile
 import time
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from hsync_common.constants import PARTIAL_DOWNLOAD_SUFFIX
 
 __all__ = [
     "DEFAULT_FILE_MODE",
+    "apply_recorded_metadata",
     "atomic_copy",
     "atomic_write_bytes",
     "atomic_write_text",
     "clear_read_only",
+    "file_signature",
+    "read_json_record",
     "remove_with_retry",
     "replace_with_retry",
+    "rmtree_converging",
+    "write_json_record",
 ]
 
 DEFAULT_FILE_MODE = 0o600
@@ -235,3 +250,141 @@ def atomic_copy(src: str | Path, dst: str | Path, *, fsync: bool = True) -> None
         except OSError:
             pass
         raise
+
+
+# =============================================================================
+# Recovery-store records (trash / history)
+# =============================================================================
+
+
+def read_json_record[T](
+    directory: str | Path,
+    filename: str,
+    parse: Callable[[object], T | None],
+) -> T | None:
+    """Read and validate the JSON record *filename* inside *directory*.
+
+    A missing, unreadable or malformed record is a *skipped* one, never an
+    exception: both recovery stores walk directories a crash or an operator may
+    have left half-written, and one damaged record must not abort a sweep. The
+    caller supplies its own parser, which returns ``None`` for a payload that is
+    structurally invalid.
+
+    Consumers: ``hsync-client`` (trash ``entry.json``) and ``hsync-server``
+    (history ``entry.json``).
+    """
+    try:
+        payload = json.loads((Path(directory) / filename).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return parse(payload)
+
+
+def write_json_record(
+    directory: str | Path,
+    filename: str,
+    record: Mapping[str, object],
+    *,
+    mode: int = DEFAULT_FILE_MODE,
+) -> None:
+    """Write one JSON record atomically in the canonical on-disk form.
+
+    ``indent=2``, sorted keys and a trailing newline are the single shape, so the
+    two recovery stores cannot write the same record differently (a diff of two
+    entry files then shows record changes only). The write error propagates: each
+    caller decides how to surface it (the server logs a failed restore and moves
+    on, the client fails the operation).
+
+    Consumers: ``hsync-client`` (trash ``entry.json``) and ``hsync-server``
+    (history ``entry.json``).
+    """
+    target = Path(directory) / filename
+    atomic_write_text(target, json.dumps(record, indent=2, sort_keys=True) + "\n", mode=mode)
+
+
+def apply_recorded_metadata(destination: str | Path, *, mtime_ns: int, mode: int) -> None:
+    """Re-apply a record's mtime and permission bits after a restore.
+
+    Best effort by design: the bytes are already in place, so a filesystem without
+    POSIX modes (FAT) or one that refuses the timestamp must not turn a completed
+    restore into an error. ``mtime_ns <= 0`` means "unknown" and ``mode == 0``
+    that the platform never represented the bits; both are skipped.
+
+    Consumers: ``hsync-client`` (trash restore) and ``hsync-server`` (history
+    restore).
+    """
+    target = Path(destination)
+    if mtime_ns > 0:
+        try:
+            os.utime(target, ns=(mtime_ns, mtime_ns))
+        except OSError:
+            pass
+    if mode and os.name == "posix":
+        try:
+            os.chmod(target, mode)
+        except OSError:
+            pass
+
+
+# =============================================================================
+# Recursive delete that converges under concurrent writes
+# =============================================================================
+
+
+def rmtree_converging(path: str | Path, *, attempts: int = 3) -> None:
+    """Remove a tree even when content is written into it mid-removal.
+
+    ``rmtree`` walks depth-first and raises ``ENOTEMPTY`` when an entry appears
+    inside a directory after its children were removed. Both hubs keep new writers
+    out with an in-flight window, but one already past that gate (a streaming
+    upload on a worker thread, a local process) can still land a byte: the delete
+    is the user's intent, so retry instead of reporting a half-deleted tree as an
+    error. A tree that is already gone is a no-op; any other error, and the last
+    attempt's error, propagate unchanged.
+
+    Consumers: ``hsync-client`` (P2P endpoint delete) and ``hsync-server``
+    (``deleted`` event handler).
+
+    The retry line is logged through loguru, imported **inside** the branch: this
+    module sits on the client CLI startup fast path, and a module-level loguru
+    import drags ``asyncio`` with it (``tests/test_startup_imports.py`` pins that
+    surface).
+    """
+    target = Path(path)
+    for attempt in range(attempts):
+        try:
+            shutil.rmtree(str(target), ignore_errors=False)
+            return
+        except FileNotFoundError:
+            # A concurrent request removed the tree (or part of it) first.
+            return
+        except OSError:
+            if attempt == attempts - 1 or not target.exists():
+                raise
+            from loguru import logger as log
+
+            log.debug(
+                f"[TREE-DELETE] Retrying a recursive delete after a concurrent write: '{target}'"
+            )
+
+
+# =============================================================================
+# Change identity for a local file
+# =============================================================================
+
+
+def file_signature(path: str | Path) -> tuple[int, int] | None:
+    """Return ``(size, st_mtime_ns)`` for *path*, or ``None`` when unreadable.
+
+    The TOCTOU identity both sides compare: a file whose size and nanosecond mtime
+    are unchanged is treated as the same content, and ``None`` (deleted,
+    unreadable) is the callers' "treat as gone" value, never an exception.
+
+    Consumers: ``hsync-client`` (``transfer.upload_file`` guard) and
+    ``hsync-desktop`` (``engine/cli.py`` probe-cache key).
+    """
+    try:
+        info = Path(path).stat()
+    except OSError:
+        return None
+    return (info.st_size, info.st_mtime_ns)

@@ -47,8 +47,10 @@ __all__ = [
     "MarkerSnapshot",
     "TombstoneEntry",
     "TombstoneStore",
+    "clear_deletion_marker",
     "destination_mutated",
     "marker_snapshot",
+    "record_deletion_marker",
     "relpath_in_bucket",
     "tombstone_key",
     "tombstone_merge_decision",
@@ -233,8 +235,8 @@ def destination_mutated(
     return snapshot_of(abs_path) != snapshot
 
 
-# Re-export the SQLite-backed store
+# Re-export the SQLite-backed store and its record/clear glue
 # (``from hsync_common.models.tombstone import TombstoneStore``). Imported last:
 # ``tombstone_store`` imports the helpers above, so this module must be fully
 # defined before the line below runs.
-from .tombstone_store import TombstoneStore
+from .tombstone_store import TombstoneStore, clear_deletion_marker, record_deletion_marker
