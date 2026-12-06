@@ -14,11 +14,13 @@ The mapping is 1:1 with the signals the Desktop ``engine`` exposes, so the GUI
 consumes structured events instead of matching log wording. The text log stays
 purely diagnostic.
 
-Each per-file status burst is bracketed by one marker pair: ``preview_start`` /
-``preview_end`` around the comparison a front-end requested, and
+Each per-file status burst is bracketed by one of three marker pairs:
+``preview_start`` / ``preview_end`` around the comparison a front-end requested,
 ``status_pass_start`` / ``status_pass_end`` around the classification pass of the
-device that serves the share. A consumer therefore never has to infer the end of
-a burst, and a serving pass can never confirm a pending sync. A serving pass also
+device that serves the share, and ``sync_plan_start`` / ``sync_plan_end`` around
+the transfer queue of an applied cycle. A consumer therefore never has to infer
+the end of a burst, and neither a serving pass nor an applied queue can confirm a
+pending sync (only ``preview_end`` does). A serving pass also
 carries one ``device_status`` row per live device, so a consumer reports a
 per-device verdict (worst case plus attribution) instead of a union that hides
 which device lags.
@@ -126,6 +128,12 @@ class UiEventName(StrEnum):
     # never consumes the preview above (only preview_end may confirm a sync).
     status_pass_start = "status_pass_start"  # serving-side classification started
     status_pass_end = "status_pass_end"  # serving-side classification ended
+    # The transfer queue of an applied cycle, announced once the plan is final and
+    # before the first transfer. Emitted by hsync-client for hsync-desktop, so a
+    # cycle with no preview (periodic resync, reconnect catch-up, one-shot) still
+    # lists its rows at plan time; it is not a preview and never confirms a sync.
+    sync_plan_start = "sync_plan_start"  # applied-cycle transfer queue started
+    sync_plan_end = "sync_plan_end"  # applied-cycle transfer queue ended
     # One row per live device inside a serving pass: what that device still
     # lacks (pending_there), what it holds and the share does not (pending_here)
     # and how many identities it published (held). The serving device renders a
@@ -137,7 +145,7 @@ class UiEventName(StrEnum):
     # pause (reason="mass_delete_guard", deletes, local).
     preview_skipped = "preview_skipped"
     preview_warning = "preview_warning"
-    file_status = "file_status"  # preview per-file status (synced/to_*)
+    file_status = "file_status"  # per-file status (synced/to_*) in any bracketed burst
     rename_status = "rename_status"  # preview rename status
     # ── LAN security ─────────────────────────────────────────────────
     fingerprint_changed = "fingerprint_changed"  # pinned master cert changed (TOFU)

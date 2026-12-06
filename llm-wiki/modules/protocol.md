@@ -125,6 +125,15 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   triggered the pass. They are the serving-side counterpart of the preview
   pair: a consumer renders a comparison in progress on either start and settles
   its summary on either end, but a pass never confirms a pending sync.
+- `sync_plan_start` / `sync_plan_end`
+  (`hsync_common/protocol/events.py::UiEventName.sync_plan_start`) bracket the
+  **transfer queue of an applied cycle**, emitted by
+  `hsync-client/hsync_client/sync.py::sync` once the plan is final and before the
+  first transfer. They exist so a cycle with no preview (periodic resync,
+  reconnect catch-up, one-shot) still lists its `to_download`/`to_upload` rows at
+  plan time. They announce transfers only: deletes, renames and empty directories
+  are applied inline with their own events, and the full action plan stays the
+  preview contract. Like a serving pass, this pair never confirms a pending sync.
 - `device_status` (`hsync_common/protocol/events.py::UiEventName.device_status`) is emitted
   inside that bracket, one row per live device: `held` (identities it published),
   `pending_here` (its identities the share lacks) and `pending_there` (share
@@ -192,8 +201,8 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   sources), so a consumer never has to guard against a retraction that was never
   raised.
 - Invariant: every `file_status` / `rename_status` burst is bracketed by exactly
-  one of the two pairs, so no consumer has to infer the end of a burst (no
-  quiet-period timers).
+  one of the three pairs (`preview_*`, `status_pass_*`, `sync_plan_*`), so no
+  consumer has to infer the end of a burst (no quiet-period timers).
 - `folder_size` carries `local_bytes` (files present on this device) and
   `total_bytes` (remote/master listing sizes plus local-only files pending
   upload). The client emits it once per distinct pair after fetching its
@@ -205,9 +214,12 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   The payload is a flat optional-field object; `parse_event_line` ignores
   unknown event names.
 - `progress` carries `file`, `transferred`, `total` and `op` (`download` |
-  `upload`). The throttled progress of every in-flight transfer — received
-  files included — is how a GUI learns about a file that is not on disk yet;
-  consumers must use `op` to decide the direction instead of assuming one.
+  `upload`). The throttled progress of every in-flight transfer — received files
+  included — reports that a file is not on disk yet. An applied cycle's plan row
+  (`sync_plan_*`) is now the first source for a file's existence, `progress`
+  confirms its transfer started, and progress stays the only source for live
+  transfers that have no plan. Consumers must use `op` to decide the direction
+  instead of assuming one.
 - `UiEventDict` (`hsync_common/protocol/events.py::UiEventDict`) includes optional `source_cid` only for a
   successful verified peer-served full download; build/serialize/parse:
   `build_event` (`hsync_common/protocol/events.py::build_event`), `serialize_event` (`hsync_common/protocol/events.py::serialize_event`),

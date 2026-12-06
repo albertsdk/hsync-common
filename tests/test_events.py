@@ -290,6 +290,8 @@ class TestEventNameCoverage:
             "preview_end",
             "status_pass_start",
             "status_pass_end",
+            "sync_plan_start",
+            "sync_plan_end",
             "device_status",
             "preview_skipped",
             "preview_warning",

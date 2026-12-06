@@ -84,6 +84,8 @@ consequences accepted. Code answers "how"; these records answer "why".
 | [0058](0058-exclusion-reporting.md) | Exclusion reporting: the matcher names the rule, the GUI shows it | Accepted |
 | [0059](0059-periodic-full-check.md) | Periodic full check: on by default, `0` to switch it off, watchdog at two intervals | Accepted |
 | [0060](0060-last-sync-is-engine-state.md) | "Last synced" is the engine's state, and an attempt is not a success | Accepted |
+| [0061](0061-applied-sync-plan-events.md) | Applied-sync plan events: the transfer queue is announced at plan time | Accepted |
+| [0062](0062-role-transition-drain.md) | Role transitions drain the serving classification; overlapped plans fail closed | Accepted |
 
 ## Related documents
 
