@@ -247,6 +247,19 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   the `readonly_permissions` capability). Tests: `hsync-common/tests/test_permissions.py`,
   `hsync-client/tests/test_security_inbound.py`.
 
+## net.py (peer-address normalization)
+
+- `normalize_peer_ip(value)` (`hsync_common/net.py::normalize_peer_ip`) maps an
+  IPv4-mapped IPv6 source (`::ffff:a.b.c.d`, what a dual-stack listener reports
+  for an IPv4 peer) to the plain IPv4 form; non-mapped values and hostnames pass
+  through, an optional `%scope` suffix is ignored while parsing. One host must
+  present one identity wherever it is observed: peer records, per-IP rate-limit
+  keys, connection budgets and duplicate-identity checks all key on this string.
+- Consumers: `hsync-client` (P2P master peer records),
+  `hsync-server` (`hsync_server/rate_limiter.py::resolve_client_ip` /
+  `::get_client_ip`, so the HTTP limiter and the WS slot budget agree),
+  `hsync-rendezvous` (per-source budgets).
+
 ## path_validation.py
 
 - `basename` (`hsync_common/path_validation.py::basename`): last path component without a
@@ -265,6 +278,13 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   (`allow_root=False` also rejects the base itself); the server's WebSocket
   event handlers use it through
   `hsync_server/api/events_handlers/validation.py::is_path_within_bucket`.
+- `is_valid_group_name` (`hsync_common/path_validation.py::is_valid_group_name`):
+  the P2P group-name rule (`GROUP_NAME_PATTERN`:
+  start alphanumeric, then alphanumerics/`.`/`_`/`-`, max
+  `MAX_GROUP_NAME_LENGTH`), shared by `hsync-client`
+  (`--group`, `HSYNC_P2P_GROUP` validator) and `hsync-desktop`
+  (`hsync-desktop/hsync_desktop/settings/validators.py::_validate_group_name`),
+  so the GUI and the CLI accept exactly the same names.
 - `is_valid_filename` is the **portable-name policy** every device shares: no
   `< > : " / \ | ? *` or control characters, no trailing dot or space, no reserved
   name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, with or without an

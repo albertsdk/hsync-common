@@ -342,6 +342,39 @@ def is_valid_bucket_name(value: str) -> bool:
     return bool(_BUCKET_NAME_RE.match(value))
 
 
+# Canonical P2P group-name pattern shared by the client CLI and the desktop GUI:
+# the value namespaces the peer group, so both entry points must accept exactly
+# the same strings instead of the GUI enforcing a narrower rule than `--group`.
+GROUP_NAME_PATTERN = r"^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+MAX_GROUP_NAME_LENGTH = 63
+
+_GROUP_NAME_RE = re.compile(GROUP_NAME_PATTERN)
+
+
+def is_valid_group_name(value: object) -> bool:
+    """Validate a P2P group name against the canonical pattern.
+
+    A group name starts with an alphanumeric character and may continue with
+    alphanumerics, ``.``, ``_`` and ``-``; it is capped at
+    :data:`MAX_GROUP_NAME_LENGTH` characters. NUL bytes and separators are
+    rejected by the pattern itself.
+
+    Consumers: ``hsync-client`` (``--group`` flag and ``HSYNC_P2P_GROUP``),
+    ``hsync-desktop`` (settings dialog and setup wizard validation).
+
+    Args:
+        value: The group name to validate.
+
+    Returns:
+        True when the name is valid, False otherwise.
+    """
+    if not value or not isinstance(value, str):
+        return False
+    if len(value) > MAX_GROUP_NAME_LENGTH:
+        return False
+    return bool(_GROUP_NAME_RE.match(value))
+
+
 # =============================================================================
 # Safe Path Resolution
 # =============================================================================
