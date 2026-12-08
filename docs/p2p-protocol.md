@@ -143,9 +143,11 @@ data plane itself, pairing the elected master with the requester over the same
   ends — is never dropped by its silent reply leg. The requester also pings the
   node on a dedicated control stream so the node's idle timeout (QUIC/UDP or
   TLS/TCP) never expires the tunnel between sessions.
-- **Node shape.** Opt-in (`--relay`), with host-derived session ceilings plus an
-  operator-set aggregate byte rate and idle/per-session limits. Without the flag
-  every relay frame is answered `relay_unavailable` and no state is created.
+- **Node shape.** Enabled by default on the rendezvous (`--no-relay` disables it;
+  `HSYNC_RENDEZVOUS_RELAY=0` is the environment form), with host-derived session
+  ceilings plus an operator-set aggregate byte rate and idle/per-session limits.
+  Without the relay every relay frame is answered `relay_unavailable` and no state
+  is created.
 - **Not a peer-download path.** Peer-assisted serving
   ([ADR-0028](internal/adr/0028-p2p-peer-assisted-download.md)) keeps using direct
   seeder endpoints: a seeder that cannot be reached directly is skipped and the

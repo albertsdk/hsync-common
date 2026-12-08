@@ -6,8 +6,15 @@
 
 **hsync-common** is the shared foundation that all other HSYNC projects build
 upon — data formats, compression, file exclusion rules, and security utilities.
-You don't install or run it directly; it's a library used by the client, server and
-desktop application.
+You don't run it as an application: it is a library used by the client, server
+and desktop application. External integrators can install the published package
+from PyPI; the HSYNC monorepo consumes it as a path dependency.
+
+> [!TIP]
+> **Looking to sync files?** Start with [HSYNC Desktop](https://github.com/albertsdk/hsync-desktop)
+> or [HSYNC Client](https://github.com/albertsdk/hsync-client). This repository is
+> the shared library and wire protocol for integrators — it is not a standalone
+> sync application.
 
 It is also the **single source of truth for the open, versioned wire protocol**:
 the shared models, JSON-Schema builders and committed fixtures live here
@@ -109,7 +116,7 @@ The other components of the HSYNC ecosystem:
 - [HSYNC Desktop](https://github.com/albertsdk/hsync-desktop/blob/main/README.md) — Desktop GUI front-end.
 - [HSYNC Client](https://github.com/albertsdk/hsync-client/blob/main/README.md) — Reference client agent: the `hsync` CLI and its sync engine.
 - [HSYNC Server](https://github.com/albertsdk/hsync-server/blob/main/README.md) — Central sync hub: REST API, WebSocket relay, file storage.
-- [HSYNC Rendezvous](https://github.com/albertsdk/hsync-rendezvous/blob/main/README.md) — Optional Internet rendezvous node for P2P (`rdv/1`, no-log, RAM-only).
+- [HSYNC Rendezvous](https://github.com/albertsdk/hsync-rendezvous/blob/main/README.md) — Optional Internet rendezvous node for P2P (`rdv/1`; no peer-data log; RAM-only routing).
 - [HSYNC Android](https://github.com/albertsdk/hsync-android/blob/main/README.md) — Android client app. *(in development)*
 
 ## Security & Vulnerability Reporting

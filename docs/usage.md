@@ -1,8 +1,10 @@
 # Using hsync-common
 
-`hsync-common` is a Python library — it is not a standalone application. You
-consume it as a Poetry path dependency from one of the consumer projects
-(`hsync-client`, `hsync-server`, `hsync-desktop`).
+`hsync-common` is a Python library — it is not a standalone application.
+External integrators can install the published package from PyPI
+(`pip install hsync-common`); the HSYNC monorepo consumes it as a Poetry path
+dependency from one of the consumer projects (`hsync-client`, `hsync-server`,
+`hsync-desktop`).
 
 ## Adding the dependency
 
