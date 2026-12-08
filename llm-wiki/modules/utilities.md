@@ -134,6 +134,12 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   coroutine, so importing this module (e.g. through
   `protocol.pairing` on the client CLI fast path) never pays the `asyncio`
   startup cost; keep it that way when refactoring.
+- `compute_sha256_stream` (`hsync_common/hashing.py::compute_sha256_stream`) hashes an already-open
+  descriptor (`BinaryDigestSource` — the narrow `readinto`/`readable` protocol
+  the single-pass C hasher needs), so a caller can pair the digest with the
+  `fstat` results of that same descriptor. Consumer:
+  `hsync_common/models/file.py::File.get` (coherent metadata snapshot,
+  ADR-0063).
 
 ## delta/rolling_checksum.py
 

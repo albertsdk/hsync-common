@@ -86,6 +86,7 @@ consequences accepted. Code answers "how"; these records answer "why".
 | [0060](0060-last-sync-is-engine-state.md) | "Last synced" is the engine's state, and an attempt is not a success | Accepted |
 | [0061](0061-applied-sync-plan-events.md) | Applied-sync plan events: the transfer queue is announced at plan time | Accepted |
 | [0062](0062-role-transition-drain.md) | Role transitions drain the serving classification; overlapped plans fail closed | Accepted |
+| [0063](0063-coherent-file-metadata-snapshot.md) | File metadata is published as a coherent snapshot | Accepted |
 
 ## Related documents
 

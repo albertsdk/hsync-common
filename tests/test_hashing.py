@@ -17,6 +17,7 @@ from hsync_common.hashing import (
     adaptive_chunk_size,
     compute_sha256,
     compute_sha256_async,
+    compute_sha256_stream,
     is_sha256_hex,
 )
 
@@ -85,3 +86,21 @@ class TestComputeSha256:
         f.write_bytes(data)
         result = asyncio.run(compute_sha256_async(str(f)))
         assert result == sha256(data).hexdigest()
+
+
+class TestComputeSha256Stream:
+    """``compute_sha256_stream`` hashes the open descriptor, not the path."""
+
+    def test_matches_hashlib(self, tmp_path):
+        data = b"descriptor payload" * 777
+        f = tmp_path / "blob.bin"
+        f.write_bytes(data)
+        with f.open("rb") as stream:
+            assert compute_sha256_stream(stream) == sha256(data).hexdigest()
+
+    def test_hashes_from_the_current_position(self, tmp_path):
+        f = tmp_path / "split.bin"
+        f.write_bytes(b"head-body")
+        with f.open("rb") as stream:
+            stream.seek(5)
+            assert compute_sha256_stream(stream) == sha256(b"body").hexdigest()

@@ -123,8 +123,7 @@ anomaly needs a cost breakdown.
   in-sync reconcile showed the per-file cost spread flatly across the shared
   model/validation layer, so four behavior-preserving fast paths were added
   here — `to_epoch` returns an int verbatim (`hsync_common/time_utils.py::to_epoch`),
-  `File.get` uses `os.stat` instead of `Path(...).stat()` (`hsync_common/models/file.py::File.get`,
-  test switched to patch `os.stat`), `_resolve_prefixed_path` returns an
+  `File.get` uses `os.stat` instead of `Path(...).stat()` (`hsync_common/models/file.py::File.get`), `_resolve_prefixed_path` returns an
   already-relative path verbatim when the prefix is absolute
   (`hsync_common/models/_util.py::_resolve_prefixed_path`), and `validate_remote_relpath` guards the NFC
   normalize with `is_normalized` (`hsync_common/path_validation.py::validate_remote_relpath`). Measured effect:

@@ -51,8 +51,25 @@ wire shape. Re-exported from `hsync_common/models/__init__.py`.
   so `File.get` reads the preloaded server cache (`FILE_HASHES`, capped by
   `FILE_HASHES_MAX_SIZE`) instead of this LRU (`SHA256_CACHE_MAX_SIZE`) and the
   listing shares the startup preload. The client never installs one.
+- `File.get` publishes a **coherent snapshot** (ADR-0063): one descriptor is
+  opened, `fstat`-ed, hashed *from the descriptor*
+  (`hsync_common/hashing.py::compute_sha256_stream`), and `fstat`-ed again;
+  `size`/`mtime`/`ctime`/`permissions`/`sha256sum` all describe that one
+  descriptor, and the pair is published only while
+  `hsync_common/fs_identity.py::content_identity` is unchanged between the two
+  `fstat`s. The digest is cached under the verified identity, and a cache hit is
+  served after a single `stat` (no `open`) because a hit proves the path still
+  carries the identity the digest was verified for. A file that keeps
+  changing under the read is retried once
+  (`hsync_common/models/file.py::_SNAPSHOT_MAX_ATTEMPTS`) and then reported as
+  `None`, like a vanished file: the next scan/watcher event retries once the
+  writer settles. A torn `(size, sha256sum)` pair is never published or cached —
+  readers bound a download at the declared size, so a torn pair failed every
+  transfer of the entry (`DeclaredSizeMismatchError` in `hsync-client`). An
+  atomic replace is not an incoherence: the descriptor pins the inode, so the
+  published pair is the previous complete version.
 - `File.get` / `Dir.get` are **race-safe**: any `OSError` from
-  stat/hash/permission reads (file vanished mid-scan) degrades to `None`
+  open/hash/`fstat`/permission reads (file vanished mid-scan) degrades to `None`
   instead of aborting the sync cycle.
 - Partial-download exclusion: `is_partial_file` (`hsync_common/models/file.py::is_partial_file`) matches the
   `PARTIAL_DOWNLOAD_SUFFIX = ".part"` constant (`hsync_common/constants.py::PARTIAL_DOWNLOAD_SUFFIX`); applied in

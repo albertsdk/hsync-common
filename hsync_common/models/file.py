@@ -17,7 +17,7 @@ from hsync_common.constants import (
     PARTIAL_DOWNLOAD_SUFFIX,
 )
 from hsync_common.fs_identity import content_identity
-from hsync_common.hashing import compute_sha256
+from hsync_common.hashing import compute_sha256_stream
 from hsync_common.path_validation import basename
 from hsync_common.permissions import canonical_permissions
 from hsync_common.time_utils import to_epoch
@@ -150,6 +150,47 @@ def _set_cached_sha256(file_path: str, sha256sum: str, identity: tuple[int, ...]
         _sha256_cache.move_to_end(file_path)
         if len(_sha256_cache) > SHA256_CACHE_MAX_SIZE:
             _sha256_cache.popitem(last=False)  # evict oldest (least recently used)
+
+
+# Attempts at a coherent (fstat, digest) snapshot before ``File.get`` reports
+# the entry as unavailable. One retry absorbs a one-shot race (a write, chmod or
+# touch landing exactly while the file is read); a file that is actively being
+# written fails every attempt, so a larger budget would only re-read it for
+# nothing — the next scan or watcher event picks it up once the writer settles.
+_SNAPSHOT_MAX_ATTEMPTS = 2
+
+
+def _read_coherent_snapshot(file_path: str) -> tuple[tuple[os.stat_result, str] | None, bool]:
+    """Read one ``(fstat, digest)`` pair that describes a single content version.
+
+    The digest is computed from the descriptor that is ``fstat``-ed before and
+    after the read, so a concurrent in-place write is *observed* instead of
+    producing a size from one version and a digest from another. A replace
+    (atomic rename) is not an incoherence: the descriptor pins the old inode, so
+    the pair stays self-consistent and the caller publishes a slightly older but
+    truthful version.
+
+    Returns:
+        ``((stat, digest), False)`` when the pair is coherent, ``(None, True)``
+        when the file changed while it was being read (retryable), and
+        ``(None, False)`` when it cannot be opened or read at all.
+    """
+    try:
+        with open(file_path, "rb") as stream:
+            before = os.fstat(stream.fileno())
+            identity = content_identity(before, file_path)
+            cached = _get_cached_sha256(file_path, identity)
+            digest = cached if cached is not None else compute_sha256_stream(stream)
+            after = os.fstat(stream.fileno())
+    except OSError:
+        return None, False
+    if content_identity(after, file_path) != identity:
+        return None, True
+    if cached is None:
+        # Cache under the *verified* identity: the digest describes the content
+        # this identity pinned, never a later version of the same path.
+        _set_cached_sha256(file_path, digest, content_identity(after, file_path))
+    return (after, digest), False
 
 
 # =============================================================================
@@ -307,9 +348,17 @@ class File:
     def get(cls, file_path: str, buckets_dir: str | None = None) -> "File | None":
         """Get a File instance for an existing file.
 
-        The file can disappear or change concurrently with a sync scan (the
-        watcher and transfers share the bucket): any :class:`OSError` raised
-        by ``stat``/hash/permission reads degrades to ``None`` instead of
+        The returned ``size``/``sha256sum`` always describe the *same* content
+        version: a cached digest was stored under the identity of the content it
+        describes, and a fresh one is read from the descriptor that is
+        ``fstat``-ed both before and after the read. Readers bound a download at
+        the declared size, so a torn pair would fail every transfer of the entry
+        (``DeclaredSizeMismatchError`` in ``hsync-client``). A file that keeps
+        changing under the read is therefore reported as unavailable (``None``)
+        and picked up by the next scan or watcher event once the writer settles.
+
+        Any :class:`OSError` from ``stat``/``open``/hash/``fstat`` (the file
+        vanished or became unreadable mid-scan) degrades to ``None`` instead of
         aborting the whole sync cycle.
         """
         file_path = _resolve_prefixed_path(file_path, buckets_dir, strip=False)
@@ -317,29 +366,37 @@ class File:
             file_stat = os.stat(file_path)
         except OSError:
             return None
-        file_size = file_stat.st_size
-        file_mtime = int(file_stat.st_mtime)
-        identity = content_identity(file_stat, file_path)
+        # Cache fast path: one stat, no open. A hit is coherent because the
+        # digest is only ever stored under the identity it was verified with.
+        cached = _get_cached_sha256(file_path, content_identity(file_stat, file_path))
+        if cached is not None:
+            return cls._from_snapshot(file_path, file_stat, cached)
 
-        sha256sum = _get_cached_sha256(file_path, identity)
-        if sha256sum is None:
-            try:
-                sha256sum = compute_sha256(file_path)
-            except OSError:
+        snapshot: tuple[os.stat_result, str] | None = None
+        for _ in range(_SNAPSHOT_MAX_ATTEMPTS):
+            candidate, retryable = _read_coherent_snapshot(file_path)
+            if candidate is not None:
+                snapshot = candidate
+                break
+            if not retryable:
                 return None
-            _set_cached_sha256(file_path, sha256sum, identity)
+        if snapshot is None:
+            return None
+        file_stat, sha256sum = snapshot
+        return cls._from_snapshot(file_path, file_stat, sha256sum)
 
-        # Reuse the st_mode already read by file.stat() above instead of a
-        # second stat syscall (get_permissions would stat the path again).
-        permissions = canonical_permissions(file_stat)
-
+    @classmethod
+    def _from_snapshot(cls, file_path: str, file_stat: os.stat_result, sha256sum: str) -> "File":
+        """Build a File from one stat result and the digest of that same version."""
+        # Reuse the st_mode already read by the stat/fstat instead of a second
+        # stat syscall (get_permissions would stat the path again).
         return cls(
             filepath=file_path,
             ctime=int(file_stat.st_ctime),
-            mtime=file_mtime,
-            size=file_size,
+            mtime=int(file_stat.st_mtime),
+            size=file_stat.st_size,
             sha256sum=sha256sum,
-            permissions=permissions,
+            permissions=canonical_permissions(file_stat),
         )
 
     @classmethod
