@@ -62,9 +62,10 @@ content address the whole protocol relies on).
 - Cost: one extra `fstat` per metadata read on a cache miss, and at most one
   extra full read for a file that changed under the hash; a cache hit is
   unchanged (one `stat`).
-- The receiver-side semantics of the declared size (bound vs. hint, and the
-  absolute `MAX_INBOUND_SIZE` ceiling) remain a separate decision; this ADR only
-  guarantees what a producer may publish.
+- The receiver-side semantics of the declared size are defined by
+  [ADR-0064](0064-download-bounded-by-response-framing.md): the response framing
+  bounds the body and the digest decides identity. This ADR only guarantees what
+  a producer may publish.
 - Follow-up obligation: the Android mirror
   (`hsync-android/app/src/main/java/com/hsync/android/util/FileHashUtils.kt::FileHashUtils.getFileMetadata`)
   reads `length()` before hashing the same path and must adopt the same rule, so

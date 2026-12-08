@@ -32,7 +32,8 @@ they are code spans, not hyperlinks.
 - Package root: `hsync_common/` (package: `hsync_common/__init__.py`).
 - Version SSOT: `HSYNC_VERSION = "1.2.1"` (`hsync_common/constants.py::HSYNC_VERSION`).
 - REST header names SSOT: `HEADER_CLIENT_NAME/CLIENT_VERSION/SERVER_VERSION/PROTOCOL_VERSION`
-  plus full-download `HEADER_CHECKSUM_SHA256` (`hsync_common/constants.py::HEADER_CLIENT_NAME`);
+  plus full-download `HEADER_CHECKSUM_SHA256` and `HEADER_UNCOMPRESSED_SIZE`
+  (`hsync_common/constants.py::HEADER_CLIENT_NAME`);
   slug validator `is_valid_client_name` (`hsync_common/constants.py::is_valid_client_name`) is shared with the server middleware.
 - Wire content types SSOT: `CONTENT_TYPE_OCTET_STREAM` / `CONTENT_TYPE_JSON`
   (`hsync_common/constants.py::CONTENT_TYPE_OCTET_STREAM`) shared by client, server and Android.
