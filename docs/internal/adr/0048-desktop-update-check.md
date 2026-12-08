@@ -33,8 +33,19 @@ The desktop app performs an **update check only**, never a self-update.
 
 - A manual action (**Help → Check for Updates…**) is always available.
 - The automatic check at startup is **opt-in** (`updates/check_enabled`,
-  default off) and runs **at most once every 24 hours**; it is skipped when the
-  OS autostart entry launched the app into the tray.
+  default off) and runs **at most once every 24 hours**. Only the automatic path
+  spends the interval (`updates/last_auto_check`); the answer itself is recorded
+  separately (`updates/last_check`, written even when the request failed). A
+  manual check therefore never postpones the automatic one — the failure mode it
+  would otherwise produce: enabling the option inside a manual dialog leaves the
+  startup check silent for a day, which reads as "it does not work".
+- Inside that interval the reminder is rendered from the release already found
+  (`cached_latest_version`) instead of issuing another request, so enabling the
+  option becomes visible on the next launch.
+- A launch from the OS autostart entry (`--minimized`) does not check while it
+  stays in the tray: the check is deferred to the first time the window is
+  revealed, so it never opens a dialog over a background start and it is not
+  lost for the whole session either.
 - The newest release is resolved from the project's own
   `https://github.com/albertsdk/hsync-desktop/releases/latest` redirect
   (pinned constant, allowlisted by `docs_links.is_allowed_docs_url`), reading
@@ -63,7 +74,8 @@ upgrades to a server deployment that many users do not run).
 
 - The app gains exactly one outbound destination (`github.com`) and only after
   the operator opts in or clicks the menu action; the check is cached in
-  `QSettings` so a launch never exceeds one request per day.
+  `QSettings` so an installation never exceeds one request per day, whatever the
+  number of launches and however they were started.
 - The upgrade UX is honest: the dialog routes the user to a signed-by-process
   upgrade path instead of promising an in-app install that some channels cannot
   provide.
@@ -71,6 +83,8 @@ upgrades to a server deployment that many users do not run).
   verified, per-platform installer path could then be considered, and
   `install.sh` could verify `SHA256SUMS` as well.
 - Follow-up obligations: the parsing/caching/pinning logic is covered by
-  `tests/test_updates.py`; the strings exist in all eleven locales; the opt-in
-  key and the manual entry point are documented in
+  `tests/test_updates.py`, and the two rendering paths (immediate, deferred to
+  the first reveal, cached reminder, dismissal) by
+  `tests/test_main_window_updates.py`; the strings exist in all eleven locales;
+  the opt-in key and the manual entry point are documented in
   `hsync-desktop/docs/configuration.md`.
