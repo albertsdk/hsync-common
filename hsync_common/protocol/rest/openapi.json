@@ -1582,7 +1582,7 @@
     },
     "/api/v1/buckets/{bucket}/files/download": {
       "get": {
-        "description": "Download a file from a bucket with optional zstd compression.\n\nStreams the file content as a response with appropriate headers.\nIf compression is enabled and beneficial, compresses the file before sending.\n\nArgs:\n    request: The incoming FastAPI request.\n    bucket: Name of the bucket containing the file.\n    filename: Path to the file within the bucket.\n\nReturns:\n    FileResponse or Response with the file content for download.\n\nRaises:\n    InvalidBucketNameError: If bucket name is invalid.\n    InvalidPathError: If path is invalid.\n    HSyncFileNotFoundError: If file does not exist.",
+        "description": "Download a file from a bucket with optional zstd compression.\n\nStreams the file content as a response with appropriate headers.\nIf compression is enabled and beneficial, compresses the file before sending.\n\nArgs:\n    request: The incoming FastAPI request.\n    bucket: Name of the bucket containing the file.\n    filename: Path to the file within the bucket.\n\nReturns:\n    StreamingResponse with the file content for download.\n\nRaises:\n    InvalidBucketNameError: If bucket name is invalid.\n    InvalidPathError: If path is invalid.\n    HSyncFileNotFoundError: If file does not exist.",
         "operationId": "download_file_api_v1_buckets__bucket__files_download_get",
         "parameters": [
           {

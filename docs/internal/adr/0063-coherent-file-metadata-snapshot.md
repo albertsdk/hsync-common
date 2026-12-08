@@ -70,7 +70,9 @@ content address the whole protocol relies on).
   (`hsync-android/app/src/main/java/com/hsync/android/util/FileHashUtils.kt::FileHashUtils.getFileMetadata`)
   reads `length()` before hashing the same path and must adopt the same rule, so
   an Android producer cannot publish a torn pair either.
-- Follow-up obligation: a digest cached by a *write* path
-  (`hsync-server/hsync_server/hashes.py::set_sha256_hash`) is keyed by a stat
-  taken after the caller obtained it; the serve-and-describe work on the
-  download response owns making that attribution explicit instead of assumed.
+- The download endpoint attributes a digest to a descriptor rather than to a
+  path: it hashes exactly the `fstat` length and serves that same descriptor
+  (`hsync-server/hsync_server/api/files/download.py::_open_serving_file`), and the
+  cache is read/written through the identity of that descriptor
+  (`hsync-server/hsync_server/hashes.py::get_sha256_hash_for_stat`), never through
+  a later stat of the path.

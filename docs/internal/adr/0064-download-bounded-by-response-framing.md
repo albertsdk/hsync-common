@@ -57,6 +57,5 @@ that is converging).
   to the listing size, so mixed peers keep working; the Android client ignores it.
 - Progress totals follow the framed length, so a stale listing can no longer make
   a transfer report more than 100%.
-- Follow-up obligations remain open in
-  [ADR-0063](0063-coherent-file-metadata-snapshot.md) (the Android producer mirror
-  and the server's digest attribution).
+- Follow-up obligation remains open in
+  [ADR-0063](0063-coherent-file-metadata-snapshot.md): the Android producer mirror.

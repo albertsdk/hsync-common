@@ -113,6 +113,17 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   or a full `https://…[/path]`) and `HSYNC_RENDEZVOUS_SERVER_ENDPOINTS` (same, no
   scheme/path, comma-separated list).
 
+## http_range.py
+
+- `parse_range_header` (`hsync_common/http_range.py::parse_range_header`): the single parser for a
+  resumed download's `Range` header (`bytes=1000-`, `bytes=0-99`, `bytes=-500`),
+  returning `(start, end)` with `end` exclusive, or `None` when the header is
+  absent, malformed, multi-range, or outside `[0, size)`. Shared by the two
+  serving endpoints — `hsync_client/p2p_server.py` (master download) and
+  `hsync_server/api/files/download.py` — so a resume cannot succeed against one
+  implementation and fail against the other. Both answer `None` for a present
+  header with `416` + `Content-Range: */size`.
+
 ## hashing.py
 
 - `is_sha256_hex` (`hsync_common/hashing.py::is_sha256_hex`): wire-facing digest-shape gate — required
