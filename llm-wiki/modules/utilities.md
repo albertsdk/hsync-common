@@ -66,7 +66,7 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   port, else `[IPv6]:port`; empty ⇒ `None`). Consumers: `hsync-client`
   (`HSYNC_RENDEZVOUS_SERVER_TRUST` keys, single-endpoint trust commands) and
   `hsync-desktop`
-  (`hsync-desktop/hsync_desktop/engine/endpoints.py::normalize_rendezvous_endpoint`) so the GUI field and the
+  (`hsync-desktop/hsync_desktop/engine/endpoints.py::normalize_rendezvous_server_endpoints`) so the GUI field and the
   client env var cannot normalize differently.
 - `parse_endpoint_list(raw, *, strict=False, default_port=None) -> tuple[HostPort, ...]`
   (`hsync_common/endpoint.py::parse_endpoint_list`) — the single parser for an ordered
