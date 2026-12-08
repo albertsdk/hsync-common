@@ -612,20 +612,39 @@ class TestClockSourcePrecedence:
 
     def test_the_chain_is_ranked(self):
         assert [source.value for source in CLOCK_SOURCE_PRECEDENCE] == [
+            "local",
             "rendezvous",
             "ntp",
             "master",
             "server",
         ]
-        assert [source.rank for source in CLOCK_SOURCE_PRECEDENCE] == [0, 1, 2, 3]
+        assert [source.rank for source in CLOCK_SOURCE_PRECEDENCE] == [0, 1, 2, 3, 4]
 
     def test_a_weaker_anchor_never_replaces_a_stronger_one(self):
         store = ClockOffsetStore()
         assert store.record_measured(1.0, source=ClockSource.MASTER, rtt=0.02) is True
         assert store.record_measured(9.0, source=ClockSource.NTP, rtt=0.02) is False
         assert store.record_measured(9.0, source=ClockSource.RENDEZVOUS, rtt=0.02) is False
+        assert store.record_measured(9.0, source=ClockSource.LOCAL, rtt=0.02) is False
         assert store.get() == 1.0
         assert store.source() is ClockSource.MASTER
+
+    def test_the_local_basis_replaces_an_adopted_anchor(self):
+        store = ClockOffsetStore()
+        store.record_measured(1.0, source=ClockSource.MASTER, rtt=0.02)
+        store.record_local_basis()
+        assert store.get() == 0.0
+        assert store.source() is ClockSource.LOCAL
+        assert store.is_trusted() is True
+        assert store.uncertainty() == 0.0
+
+    def test_the_local_basis_does_not_expire(self, monkeypatch):
+        import hsync_common.clock as clock_module
+
+        store = ClockOffsetStore()
+        store.record_local_basis()
+        monkeypatch.setattr(clock_module, "CLOCK_OFFSET_MAX_AGE_SECONDS", 0.0)
+        assert store.is_trusted() is True
 
     def test_a_stronger_anchor_replaces_a_weaker_one(self):
         store = ClockOffsetStore()

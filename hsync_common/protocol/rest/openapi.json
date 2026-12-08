@@ -2275,7 +2275,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": false,
-                  "description": "The answering node's clock anchor: its own wall clock, what anchors that clock, and the root distance and age of that measurement. `reference: null` means the node cannot vouch for its clock.",
+                  "description": "The answering node's clock anchor: its clock basis, what anchors that clock, and the root distance and age of that measurement. `reference: local` means the serving node's own clock is the group basis; `reference: null` means the node has no basis and cannot be a reference.",
                   "properties": {
                     "age_s": {
                       "anyOf": [
@@ -2295,6 +2295,7 @@
                         {
                           "enum": [
                             "server",
+                            "local",
                             "ntp",
                             "rendezvous"
                           ],
@@ -2306,7 +2307,7 @@
                       ]
                     },
                     "timestamp": {
-                      "description": "The answering node's own wall clock, Unix epoch seconds.",
+                      "description": "The answering node's clock basis, Unix epoch seconds: its wall clock adjusted by the anchor it reports (identity for 'server'/'local').",
                       "type": "number"
                     },
                     "uncertainty_s": {

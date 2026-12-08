@@ -194,8 +194,9 @@ notification in desktop/Android.
 |-------|----------|-------------|---|---|---|---|
 | `[WS]` | infrastructure | WebSocket transport message (e.g. dropping a dead connection) | | ✓ | ✓ | |
 | `[RELAY]` | infrastructure | p2p data plane relayed through the rendezvous because no inbound candidate was reachable (CGNAT) | ✓ | | | |
-| `[CLOCK SYNC]` | infrastructure | A time reference measured the clock; the offset and its error are reported. Corrected mtimes are comparable, so the chronological tie-break may decide | ✓ | | ✓ | ✓ |
-| `[CLOCK DEGRADED]` | warning | The authority named no anchor, no reference answered, the measurement expired, or a clock step revoked it: corrected mtimes are unknown and conflicts resolve by content | ✓ | | ✓ | ✓ |
+| `[CLOCK SYNC]` | infrastructure | A time basis was adopted: a measured reference, or the serving node's own clock as the group's `local` basis. Corrected mtimes are comparable, so the chronological tie-break may decide | ✓ | | ✓ | ✓ |
+| `[CLOCK DEGRADED]` | warning | No basis is reachable: corrected mtimes are unknown and conflicts resolve by content | ✓ | | ✓ | ✓ |
+| `[CLOCK MISMATCH]` | warning | The serving node's `local` basis is reachable but this host's clock is outside the tie-break resolution: this host publishes no corrected mtime and conflicts resolve by content | ✓ | | ✓ | ✓ |
 
 ## Lifecycle phases
 

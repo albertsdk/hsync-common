@@ -224,6 +224,7 @@ class TestWarningVocabulary:
             "inotify_instances",
             "fd_exhaustion",
             "clock_unanchored",
+            "clock_mismatch",
             "clock_skew",
             "rendezvous_unreachable",
             "rendezvous_untrusted",

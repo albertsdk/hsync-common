@@ -231,6 +231,7 @@ class WarningReason(StrEnum):
     fd_exhaustion = "fd_exhaustion"  # open-file limit reached
     # ── Clock ────────────────────────────────────────────────────────────
     clock_unanchored = "clock_unanchored"  # no source vouched for the time
+    clock_mismatch = "clock_mismatch"  # the peer-aligned basis is out of tolerance
     clock_skew = "clock_skew"  # the system clock moved during the run
     # ── Rendezvous ───────────────────────────────────────────────────────
     rendezvous_unreachable = "rendezvous_unreachable"  # consecutive failures

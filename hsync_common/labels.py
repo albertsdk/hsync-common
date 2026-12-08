@@ -112,6 +112,7 @@ class ActionLabel(StrEnum):
     MASTER_UNREACHABLE = "[MASTER UNREACHABLE]"
     CLOCK_SYNC = "[CLOCK SYNC]"
     CLOCK_DEGRADED = "[CLOCK DEGRADED]"
+    CLOCK_MISMATCH = "[CLOCK MISMATCH]"
     INSECURE_MASTER = "[INSECURE MASTER]"
     PAIRING_NEEDED = "[PAIRING NEEDED]"
     FINGERPRINT_CHANGED = "[FINGERPRINT CHANGED]"
@@ -197,6 +198,7 @@ _LABEL_CATEGORY_MAP: dict[str, str] = {
     ActionLabel.MASTER_UNREACHABLE: "warning",
     ActionLabel.CLOCK_SYNC: "infrastructure",
     ActionLabel.CLOCK_DEGRADED: "warning",
+    ActionLabel.CLOCK_MISMATCH: "warning",
     ActionLabel.INSECURE_MASTER: "warning",
     ActionLabel.PAIRING_NEEDED: "warning",
     ActionLabel.FINGERPRINT_CHANGED: "warning",

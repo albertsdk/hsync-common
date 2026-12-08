@@ -115,18 +115,18 @@ across devices. The anchors are ranked (`ClockSource`), weakest to strongest:
 
 | Function / symbol | Description |
 |----------|-------------|
-| `ClockSource` | Provenance of the anchor in force, with `rank`: `SERVER` (the sync server is the reference), `MASTER` (the elected p2p peer), `NTP` (explicit SNTP), `RENDEZVOUS` (the rendezvous echo). `MASTER` is never a wire value |
+| `ClockSource` | Provenance of the anchor in force, with `rank`: `SERVER` (the sync server is the reference), `MASTER` (the elected p2p peer), `NTP` (explicit SNTP), `RENDEZVOUS` (the rendezvous echo), `LOCAL` (the serving node's own clock basis when no external anchor exists). `MASTER` is never a wire value; `LOCAL` is |
 | `ClockOffsetStore.record_measured` | Records a trusted measurement unless the anchor in force outranks it; the uncertainty is the root distance of the chain (half the hop's round trip plus the reference's own error) |
+| `ClockOffsetStore.record_local_basis` | Installs the serving node's own clock as the group basis (offset 0, source `LOCAL`); it does not expire, and a clock step still revokes it |
 | `ClockOffsetStore.record_untrusted` | Records that no reference answered: offset 0 and nothing treats the host as a reference |
 | `ClockOffsetStore.revoke` | Drops the trust a given source established — and only that one, so a better anchor survives a failing peer |
 | `measure_clock_offset` | NTP-like HTTP round-trip against the authority's `/api/v1/time` endpoint |
 | `measure_clock_offset_ntp_multi` | UDP SNTP probe (RFC 4330) against an explicit host list, tried in order until one answers; the offset is the median of several round-trips |
-| `parse_ntp_hosts` | Parses the `HSYNC_NTP_HOSTS` comma-separated host list into raw entries (`host`, `host:port`, `[IPv6]`, `[IPv6]:port`; no validation here) — defaults: `pool.ntp.org`, `time.cloudflare.com`, `time.google.com` |
-| `parse_ntp_targets` | Validates each entry through the shared endpoint grammar and returns `(host, port)` targets; malformed entries are dropped and an all-malformed list falls back to the defaults |
+| `parse_ntp_hosts` / `parse_ntp_targets` | Parse the explicit `HSYNC_NTP_HOSTS` comma-separated host list into raw entries and validated `(host, port)` targets (`host`, `host:port`, `[IPv6]`, `[IPv6]:port`); malformed entries are dropped. No public host is probed when the variable is unset |
 | `correct_mtime` | Applies the measured offset to a local modification time (`corrected_mtime = mtime + offset`) |
 | `clamp_wire_corrected_mtime` | Clamps a peer-supplied far-future corrected time so no device can win every tie-break |
 
-**Degraded temporal mode**: when no anchor is reachable the host records offset 0
+**Degraded temporal mode**: when no basis is reachable the host records offset 0
 (raw local time), publishes no corrected mtime, logs `[CLOCK DEGRADED]` and
 synchronisation proceeds normally — conflicts then resolve by content identity.
 
