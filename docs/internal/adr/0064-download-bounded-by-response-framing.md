@@ -54,8 +54,9 @@ that is converging).
 - `MAX_INBOUND_SIZE` stays the only denial-of-service bound, and a test pins that
   a hostile framing header cannot raise it.
 - `X-Uncompressed-Size` is additive on the wire: a sender that omits it falls back
-  to the listing size, so mixed peers keep working; the Android client ignores it.
+  to the listing size, so mixed peers keep working; the Android client reads it
+  (`hsync-android/app/src/main/java/com/hsync/android/data/api/Protocol.kt::Protocol.HEADER_UNCOMPRESSED_SIZE`)
+  and bounds its own writes the same way
+  (`hsync-android/app/src/main/java/com/hsync/android/p2p/StagedDownloadPipeline.kt::StagedDownloadPipeline.writeResponse`).
 - Progress totals follow the framed length, so a stale listing can no longer make
   a transfer report more than 100%.
-- Follow-up obligation remains open in
-  [ADR-0063](0063-coherent-file-metadata-snapshot.md): the Android producer mirror.

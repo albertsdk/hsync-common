@@ -66,10 +66,11 @@ content address the whole protocol relies on).
   [ADR-0064](0064-download-bounded-by-response-framing.md): the response framing
   bounds the body and the digest decides identity. This ADR only guarantees what
   a producer may publish.
-- Follow-up obligation: the Android mirror
-  (`hsync-android/app/src/main/java/com/hsync/android/util/FileHashUtils.kt::FileHashUtils.getFileMetadata`)
-  reads `length()` before hashing the same path and must adopt the same rule, so
-  an Android producer cannot publish a torn pair either.
+- The Android producer mirrors the rule:
+  `hsync-android/app/src/main/java/com/hsync/android/util/FileHashUtils.kt::FileHashUtils.snapshot`
+  samples the descriptor's attributes before and after the hash, retries once and
+  withholds the file while it keeps changing; announcements and listings derive
+  size, digest and mtime from that snapshot.
 - The download endpoint attributes a digest to a descriptor rather than to a
   path: it hashes exactly the `fstat` length and serves that same descriptor
   (`hsync-server/hsync_server/api/files/download.py::_open_serving_file`), and the
