@@ -1890,7 +1890,7 @@
         ]
       },
       "post": {
-        "description": "Grant membership to an account (owner/admin only).\n\nThe response is uniform whether or not the target account exists or is\nenabled; a missing or disabled account does not create a membership but\nreturns the same 201 body, so the endpoint is not an account-state oracle.\nThe owner can confirm the result via the member listing.",
+        "description": "Grant membership to an account (owner/admin only).\n\nThe response is uniform whether or not the target account exists or is\nenabled; a missing or disabled account does not create a membership but\nreturns the same 201 body, so the endpoint is not an account-state oracle.\nThe owner can confirm the result via the member listing. A non-admin target\nmust be an immutable ``client_id`` (see ``_resolve_member_target``).",
         "operationId": "grant_member_api_v1_buckets__bucket__members_post",
         "parameters": [
           {
