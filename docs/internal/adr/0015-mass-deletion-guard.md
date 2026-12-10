@@ -91,6 +91,23 @@ folder. A trip therefore **aborts the whole cycle before any transfer**, and the
 merge bases survive, so the next cycle re-evaluates the same condition. A
 serving node applies it in its local reconcile pass too.
 
+**Operator confirmation (the only way past the emptied-folder rule).** The rule
+asks a question the disk cannot answer: "did this content leave on purpose?". The
+answer comes from the human, once:
+
+- the desktop asks it in the problems badge (*Delete the files on the other
+  devices…*, default and Esc keep the files) and sends the client's stdin
+  `ALLOW_EMPTY_FOLDER_DELETION`;
+- the client arms a **one-shot** override
+  (`hsync_client.sync::allow_empty_folder_deletion_once`) that the next pass
+  which would be blocked consumes — so the confirmation is spent on the incident
+  it answered, and a second wipe asks again;
+- a run without a command channel (the CLI, the NAS service) uses
+  `--no-mass-delete-guard`, which turns the whole guard off for that run.
+
+The confirmation exists so that a *legitimate* wipe is possible without
+disabling the protection, and it is the only override: thresholds never unlock
+this rule, because a threshold cannot tell "empty" from "unmounted".
 
 ### Non-goals
 
@@ -137,10 +154,10 @@ behaviour over successive cycles.
 
 - **False positives are possible.** A legitimate bulk reorganisation (e.g.
   moving thousands of files to a new directory structure) will trip the guard.
-  The operator must either temporarily disable the guard with
-  `--no-mass-delete-guard` or raise the thresholds for that session. The
-  outgoing side shares the thresholds, so a legitimate bulk deletion made while
-  the engine was stopped trips it too.
+  The operator raises the thresholds for that session or disables the guard with
+  `--no-mass-delete-guard`. The outgoing side keeps only the emptied-folder rule
+  — offline, a removal cannot be told from a rename that moved the path — and the
+  operator confirmation above is what settles it.
 - **Does not protect against slow, incremental data loss.** If an attacker or
   a buggy client deletes files at a rate of 10 per cycle, the guard will never
   trip. The tombstones ([ADR-0003](0003-tombstone-gossip.md)) and `--deletion-policy keep` mode are the defenses
@@ -165,4 +182,8 @@ behaviour over successive cycles.
 - Implementation: `hsync_client.sync._mass_deletion_blocked()` and
   `hsync_client.sync.mint_missing_base_deletions()` in
   `hsync-client/hsync_client/sync.py`; the serving pass calls the latter from
-  `hsync_client.master_maintenance.local_reconcile()`.
+  `hsync_client.master_maintenance.local_reconcile()`. The operator confirmation
+  is `hsync_client.sync.allow_empty_folder_deletion_once()`, reached over the
+  client's stdin command `ALLOW_EMPTY_FOLDER_DELETION`
+  (`hsync_client/preview.py::_with_stdin_commands`) from the desktop's problems
+  badge (`hsync_desktop/main_window/ui.py::UiBuildMixin._confirm_empty_folder_deletion`).

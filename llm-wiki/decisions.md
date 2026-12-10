@@ -20,7 +20,7 @@ each ADR to the code it governs.
 | [0012 rate-limiting](../docs/internal/adr/0012-rate-limiting.md) | `hsync_server/rate_limiter.py` (slowapi token-bucket, per-IP tiers) |
 | [0013 hsyncignore-gitignore-syntax](../docs/internal/adr/0013-hsyncignore-gitignore-syntax.md) | `ignore.py` (`load_hsyncignore`, `pathspec.PathSpec`) |
 | [0014 multi-repo-strategy](../docs/internal/adr/0014-multi-repo-strategy.md) | this repository is the SSOT; enforced by path dependencies, golden fixtures, ADR index |
-| [0015 mass-deletion-guard](../docs/internal/adr/0015-mass-deletion-guard.md) | `hsync_client/sync.py` (`_mass_deletion_blocked`); client-side guard, common has no code |
+| [0015 mass-deletion-guard](../docs/internal/adr/0015-mass-deletion-guard.md) | `hsync_client/sync.py` (`_mass_deletion_blocked`, `mint_missing_base_deletions`, `allow_empty_folder_deletion_once`); client-side guard, common has no code |
 | [0016 delta-transfer](../docs/internal/adr/0016-delta-transfer.md) | `delta/decision.py` (Adler32 + SHA-256 matching); `delta/rolling_checksum.py`; `models/delta.py` (wire shapes) |
 | [0017 p2p-slave-outbound-event-reliability](../docs/internal/adr/0017-p2p-slave-outbound-event-reliability.md) | `hsync_client/p2p_websocket.py` (defer-to-close, echo-pair cache); Android mirror |
 | [0018 origin-based-log-labels](../docs/internal/adr/0018-origin-based-log-labels.md) | `labels.py` (`ActionLabel`, `resolve_label`, `LOCAL`/`REMOTE` prefix); Kotlin mirror `LogManager.kt` |
