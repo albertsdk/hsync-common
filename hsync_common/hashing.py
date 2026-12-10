@@ -9,6 +9,7 @@ server, and the shared :class:`hsync_common.models.file.File` model:
 
 - :func:`adaptive_chunk_size` - pick a read chunk size from a file size.
 - :func:`compute_sha256` - synchronous SHA-256 of a file (C-level streaming).
+- :func:`compute_sha256_stream` - SHA-256 of an already-open descriptor.
 - :func:`compute_sha256_async` - asyncio variant (one executor hop).
 """
 
@@ -16,7 +17,7 @@ from __future__ import annotations
 
 import re
 from hashlib import file_digest, sha256
-from typing import TypeGuard
+from typing import Protocol, TypeGuard
 
 from hsync_common.constants import (
     CHUNK_SIZE_LARGE,
@@ -90,12 +91,51 @@ def adaptive_chunk_size(file_size: int | None) -> int:
     return CHUNK_SIZE_SMALL
 
 
+class BinaryDigestSource(Protocol):
+    """A binary stream the single-pass C hasher can read (`hashlib.file_digest`).
+
+    Narrower than ``BinaryIO`` on purpose: :func:`compute_sha256_stream`
+    promises one C-level pass, which requires ``readinto`` — a stream that only
+    offers ``read`` would silently degrade to a per-chunk Python loop.
+    """
+
+    def readinto(self, buffer: bytearray, /) -> int: ...
+
+    def readable(self) -> bool: ...
+
+
+def compute_sha256_stream(stream: BinaryDigestSource) -> str:
+    """Compute the SHA-256 checksum of an already-open binary *stream*.
+
+    Reads from the stream's current position to EOF, so the digest describes
+    the *open descriptor* rather than the path. A caller that pairs it with
+    ``fstat`` results taken from that same descriptor publishes a size and a
+    digest belonging to one content version; re-reading the path instead
+    cannot guarantee that while a writer is active (the file can grow between
+    the two reads, making the published size smaller than the content its
+    digest describes).
+
+    Consumers: ``hsync_common.models.file`` (``File.get``) and, through it,
+    every metadata producer that publishes a ``(size, sha256sum)`` pair —
+    ``hsync-client`` (watcher broadcast, bucket listing) and ``hsync-server``
+    (file listing).
+
+    Args:
+        stream: File-like object opened in binary mode.
+
+    Returns:
+        Hexadecimal SHA-256 digest string.
+    """
+    return file_digest(stream, sha256).hexdigest()
+
+
 def compute_sha256(filepath: str) -> str:
     """Compute the SHA-256 checksum of a file.
 
     Uses :func:`hashlib.file_digest`, which streams the file in C (single
     pass, zero per-chunk Python loop overhead), so memory stays bounded for
-    large files.
+    large files. Delegates to :func:`compute_sha256_stream` so the two paths
+    cannot drift.
 
     Args:
         filepath: Path to the file.
@@ -104,7 +144,7 @@ def compute_sha256(filepath: str) -> str:
         Hexadecimal SHA-256 digest string.
     """
     with open(filepath, "rb") as f:
-        return file_digest(f, sha256).hexdigest()
+        return compute_sha256_stream(f)
 
 
 async def compute_sha256_async(filepath: str) -> str:

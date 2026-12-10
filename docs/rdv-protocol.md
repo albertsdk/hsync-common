@@ -116,9 +116,9 @@ authenticating each other by certificate pinning. Inside the paired stream the
 two peers multiplex their several loopback connections (REST + WSS) over the one
 session with a private per-stream framing layer the node never parses, so a whole
 sync cycle costs one `relay_connect` rather than one per connection. The pairing
-(`cid` ↔ `cid`) and the volume are visible to the node; the feature is opt-in per
-node (`--relay`) and bounded by host-derived session caps plus an operator-set
-byte rate.
+(`cid` ↔ `cid`) and the volume are visible to the node; the feature is enabled by
+default on the node (`--no-relay` disables it) and bounded by host-derived session
+caps plus an operator-set byte rate.
 
 - The serving peer (the master) holds a **control** stream: `relay_listen` →
   `relay_listening`, then one `relay_incoming` per requester and a `relay_ping`

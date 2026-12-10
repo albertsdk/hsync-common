@@ -229,6 +229,7 @@ class TestLabelValueFormat:
         assert str(ActionLabel.MASTER_UNREACHABLE) == "[MASTER UNREACHABLE]"
         assert str(ActionLabel.CLOCK_SYNC) == "[CLOCK SYNC]"
         assert str(ActionLabel.CLOCK_DEGRADED) == "[CLOCK DEGRADED]"
+        assert str(ActionLabel.CLOCK_MISMATCH) == "[CLOCK MISMATCH]"
         assert str(ActionLabel.INSECURE_MASTER) == "[INSECURE MASTER]"
         assert str(ActionLabel.PAIRING_NEEDED) == "[PAIRING NEEDED]"
         assert str(ActionLabel.FINGERPRINT_CHANGED) == "[FINGERPRINT CHANGED]"

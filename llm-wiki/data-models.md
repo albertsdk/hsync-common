@@ -16,8 +16,8 @@ wire shape. Re-exported from `hsync_common/models/__init__.py`.
 | `SyncStateStore` / `FileVersion` | `hsync_common/models/version_store.py::SyncStateStore` / `hsync_common/models/version.py::FileVersion` | `FileVersion` TypedDict | 3-way merge state; SQLite-backed; `SyncStateStore` re-exported from `models/version.py`; inherits `CausalStoreBase` |
 | `StateDb` | `models/sqlstore.py` | — | per-folder SQLite DB (ADR-0025); `auto_vacuum=INCREMENTAL`; `vacuum()` / `incremental_vacuum(pages)` + `vacuum_state_db` / `incremental_vacuum_state_db` maintenance helpers; `reset_folder(folder_id)` drops one folder's `versions`+`tombstones` in one transaction (used by `hsync state reset`) while keeping the `folders`/`buckets` rows; `get_state_db` caches one connection per DB path behind a lock (thread-safe first use) and `reset_state_db_cache` closes them; the installation-wide `counters(name, value)` table backs the monotonic clock floor (ADR-0022 §6) through `next_counter(name)` (atomic reserve), `raise_counter(name, value)` and `counter(name)` |
 | folder marker | `models/folder.py` | — | `.hsyncfolder` UUIDv4 + `default_state_dir` / `state_path` (state-dir layout shared by client and rendezvous) |
-| `TimeSyncReply` | `hsync_common/models/time.py::TimeSyncReply` | wire dict (`to_wire`) | body of `GET /api/v1/time` shared by the sync server and the p2p master: `timestamp`, `reference` (`WireReference` — its own wire vocabulary, no `master`), `uncertainty_s`, `age_s` (both present exactly for a measured anchor). `parse_time_sync_reply` validates an inbound body, and `time_sync_reply_schema` (`hsync_common/models/time.py::time_sync_reply_schema`) publishes the JSON Schema the server attaches to its OpenAPI snapshot |
-| `WireReference` | `hsync_common/models/time.py::WireReference` | `StrEnum` | what a `/api/v1/time` reply may name as its own anchor (`server`/`ntp`/`rendezvous`); strictly smaller than the store's `ClockSource` (`hsync_common/clock.py::ClockSource`), whose `MASTER` names a consumer that adopted a peer's clock and is therefore not representable on the wire. Values match `ClockSource` one-to-one |
+| `TimeSyncReply` | `hsync_common/models/time.py::TimeSyncReply` | wire dict (`to_wire`) | body of `GET /api/v1/time` shared by the sync server and the p2p master: `timestamp`, `reference` (`WireReference` — its own wire vocabulary, no `master`), `uncertainty_s`, `age_s` (both present exactly for a measured anchor). `local` is the serving node's own clock basis and carries no measurement. `parse_time_sync_reply` validates an inbound body, and `time_sync_reply_schema` (`hsync_common/models/time.py::time_sync_reply_schema`) publishes the JSON Schema the server attaches to its OpenAPI snapshot |
+| `WireReference` | `hsync_common/models/time.py::WireReference` | `StrEnum` | what a `/api/v1/time` reply may name as its own anchor (`server`/`local`/`ntp`/`rendezvous`); strictly smaller than the store's `ClockSource` (`hsync_common/clock.py::ClockSource`), whose `MASTER` names a consumer that adopted a peer's clock and is therefore not representable on the wire. `LOCAL` is a serving node's own clock basis. Values match `ClockSource` one-to-one |
 
 ## File
 
@@ -51,8 +51,25 @@ wire shape. Re-exported from `hsync_common/models/__init__.py`.
   so `File.get` reads the preloaded server cache (`FILE_HASHES`, capped by
   `FILE_HASHES_MAX_SIZE`) instead of this LRU (`SHA256_CACHE_MAX_SIZE`) and the
   listing shares the startup preload. The client never installs one.
+- `File.get` publishes a **coherent snapshot** (ADR-0063): one descriptor is
+  opened, `fstat`-ed, hashed *from the descriptor*
+  (`hsync_common/hashing.py::compute_sha256_stream`), and `fstat`-ed again;
+  `size`/`mtime`/`ctime`/`permissions`/`sha256sum` all describe that one
+  descriptor, and the pair is published only while
+  `hsync_common/fs_identity.py::content_identity` is unchanged between the two
+  `fstat`s. The digest is cached under the verified identity, and a cache hit is
+  served after a single `stat` (no `open`) because a hit proves the path still
+  carries the identity the digest was verified for. A file that keeps
+  changing under the read is retried once
+  (`hsync_common/models/file.py::_SNAPSHOT_MAX_ATTEMPTS`) and then reported as
+  `None`, like a vanished file: the next scan/watcher event retries once the
+  writer settles. A torn `(size, sha256sum)` pair is never published or cached —
+  readers bound a download at the declared size, so a torn pair failed every
+  transfer of the entry (`DeclaredSizeMismatchError` in `hsync-client`). An
+  atomic replace is not an incoherence: the descriptor pins the inode, so the
+  published pair is the previous complete version.
 - `File.get` / `Dir.get` are **race-safe**: any `OSError` from
-  stat/hash/permission reads (file vanished mid-scan) degrades to `None`
+  open/hash/`fstat`/permission reads (file vanished mid-scan) degrades to `None`
   instead of aborting the sync cycle.
 - Partial-download exclusion: `is_partial_file` (`hsync_common/models/file.py::is_partial_file`) matches the
   `PARTIAL_DOWNLOAD_SUFFIX = ".part"` constant (`hsync_common/constants.py::PARTIAL_DOWNLOAD_SUFFIX`); applied in

@@ -22,7 +22,7 @@ they are code spans, not hyperlinks.
 | [architecture.md](architecture.md) | Package layout, layering, consumer contract, how the protocol SSOT flows outward |
 | [data-models.md](data-models.md) | Dataclasses/TypedDicts in `models/` (File, Dir, Symlink, Event, SyncAction, Tombstone, Version) + serialization shapes |
 | [modules/protocol.md](modules/protocol.md) | `protocol/` package: versions, capabilities, handshake, events, p2p election, pairing, JSON-Schema builders, fixtures |
-| [modules/utilities.md](modules/utilities.md) | Cross-cutting helpers: hashing, compression, ignore, path validation, permissions, ssl, logger, labels, env, text, clock, format, endpoint, disk free-space guards, bucket listing, upload arbitration, `.hsynckeep` sentinels, delta download tokens, CLI/GUI shared defaults |
+| [modules/utilities.md](modules/utilities.md) | Cross-cutting helpers: hashing, HTTP range parsing, compression, ignore, path validation, permissions, ssl, logger, labels, env, text, clock, format, endpoint, peer-address normalization, disk free-space guards, bucket listing, upload arbitration, `.hsynckeep` sentinels, delta download tokens, CLI/GUI shared defaults |
 | [modules/fs-profile.md](modules/fs-profile.md) | Filesystem detection (`fs_profile.py`) + change identities (`fs_identity.py`): profile kinds, per-platform probes, identity fields, consumers |
 | [modules/benchmarks.md](modules/benchmarks.md) | L1 micro-benchmark suite (`bench/`): tiers, scenario→code anchors, methodology, findings |
 | [decisions.md](decisions.md) | Pointer to the committed ADRs under `../docs/internal/adr/` (ecosystem-wide decisions) |
@@ -32,7 +32,8 @@ they are code spans, not hyperlinks.
 - Package root: `hsync_common/` (package: `hsync_common/__init__.py`).
 - Version SSOT: `HSYNC_VERSION = "1.2.1"` (`hsync_common/constants.py::HSYNC_VERSION`).
 - REST header names SSOT: `HEADER_CLIENT_NAME/CLIENT_VERSION/SERVER_VERSION/PROTOCOL_VERSION`
-  plus full-download `HEADER_CHECKSUM_SHA256` (`hsync_common/constants.py::HEADER_CLIENT_NAME`);
+  plus full-download `HEADER_CHECKSUM_SHA256` and `HEADER_UNCOMPRESSED_SIZE`
+  (`hsync_common/constants.py::HEADER_CLIENT_NAME`);
   slug validator `is_valid_client_name` (`hsync_common/constants.py::is_valid_client_name`) is shared with the server middleware.
 - Wire content types SSOT: `CONTENT_TYPE_OCTET_STREAM` / `CONTENT_TYPE_JSON`
   (`hsync_common/constants.py::CONTENT_TYPE_OCTET_STREAM`) shared by client, server and Android.

@@ -16,6 +16,7 @@ from hsync_common.constants import (
     HEADER_CLIENT_VERSION,
     HEADER_PROTOCOL_VERSION,
     HEADER_SERVER_VERSION,
+    HEADER_UNCOMPRESSED_SIZE,
     HSYNC_VERSION,
     HSYNCKEEP_FILENAME,
     RDV_DEFAULT_PORT,
@@ -53,6 +54,7 @@ class TestWireHeaders:
             HEADER_CLIENT_VERSION,
             HEADER_CLIENT_ID,
             HEADER_CHECKSUM_SHA256,
+            HEADER_UNCOMPRESSED_SIZE,
             HEADER_SERVER_VERSION,
             HEADER_PROTOCOL_VERSION,
         ):
@@ -64,13 +66,17 @@ class TestWireHeaders:
             HEADER_CLIENT_VERSION,
             HEADER_CLIENT_ID,
             HEADER_CHECKSUM_SHA256,
+            HEADER_UNCOMPRESSED_SIZE,
             HEADER_SERVER_VERSION,
             HEADER_PROTOCOL_VERSION,
         }
-        assert len(headers) == 6
+        assert len(headers) == 7
 
     def test_checksum_header_is_canonical(self):
         assert HEADER_CHECKSUM_SHA256 == "X-Checksum-SHA256"
+
+    def test_uncompressed_size_header_is_canonical(self):
+        assert HEADER_UNCOMPRESSED_SIZE == "X-Uncompressed-Size"
 
 
 class TestWireContentTypes:

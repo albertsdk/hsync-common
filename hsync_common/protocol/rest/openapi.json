@@ -1582,7 +1582,7 @@
     },
     "/api/v1/buckets/{bucket}/files/download": {
       "get": {
-        "description": "Download a file from a bucket with optional zstd compression.\n\nStreams the file content as a response with appropriate headers.\nIf compression is enabled and beneficial, compresses the file before sending.\n\nArgs:\n    request: The incoming FastAPI request.\n    bucket: Name of the bucket containing the file.\n    filename: Path to the file within the bucket.\n\nReturns:\n    FileResponse or Response with the file content for download.\n\nRaises:\n    InvalidBucketNameError: If bucket name is invalid.\n    InvalidPathError: If path is invalid.\n    HSyncFileNotFoundError: If file does not exist.",
+        "description": "Download a file from a bucket with optional zstd compression.\n\nStreams the file content as a response with appropriate headers.\nIf compression is enabled and beneficial, compresses the file before sending.\n\nArgs:\n    request: The incoming FastAPI request.\n    bucket: Name of the bucket containing the file.\n    filename: Path to the file within the bucket.\n\nReturns:\n    StreamingResponse with the file content for download.\n\nRaises:\n    InvalidBucketNameError: If bucket name is invalid.\n    InvalidPathError: If path is invalid.\n    HSyncFileNotFoundError: If file does not exist.",
         "operationId": "download_file_api_v1_buckets__bucket__files_download_get",
         "parameters": [
           {
@@ -1890,7 +1890,7 @@
         ]
       },
       "post": {
-        "description": "Grant membership to an account (owner/admin only).\n\nThe response is uniform whether or not the target account exists;\na missing account does not create a membership but returns\nthe same 201 body, so the endpoint is not an account-existence oracle. The\nowner can confirm the result via the member listing.",
+        "description": "Grant membership to an account (owner/admin only).\n\nThe response is uniform whether or not the target account exists or is\nenabled; a missing or disabled account does not create a membership but\nreturns the same 201 body, so the endpoint is not an account-state oracle.\nThe owner can confirm the result via the member listing. A non-admin target\nmust be an immutable ``client_id`` (see ``_resolve_member_target``).",
         "operationId": "grant_member_api_v1_buckets__bucket__members_post",
         "parameters": [
           {
@@ -2275,7 +2275,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": false,
-                  "description": "The answering node's clock anchor: its own wall clock, what anchors that clock, and the root distance and age of that measurement. `reference: null` means the node cannot vouch for its clock.",
+                  "description": "The answering node's clock anchor: its clock basis, what anchors that clock, and the root distance and age of that measurement. `reference: local` means the serving node's own clock is the group basis; `reference: null` means the node has no basis and cannot be a reference.",
                   "properties": {
                     "age_s": {
                       "anyOf": [
@@ -2295,6 +2295,7 @@
                         {
                           "enum": [
                             "server",
+                            "local",
                             "ntp",
                             "rendezvous"
                           ],
@@ -2306,7 +2307,7 @@
                       ]
                     },
                     "timestamp": {
-                      "description": "The answering node's own wall clock, Unix epoch seconds.",
+                      "description": "The answering node's clock basis, Unix epoch seconds: its wall clock adjusted by the anchor it reports (identity for 'server'/'local').",
                       "type": "number"
                     },
                     "uncertainty_s": {

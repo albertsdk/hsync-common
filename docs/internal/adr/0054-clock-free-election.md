@@ -46,9 +46,10 @@ of every cross-language fixture, which is a cost the ranking does not need.
    and that mean the same thing on every host.
 2. The chronological tie-break is a **pure comparator of the replicated
    claims**; it never reads the evaluator's clock. Trust is enforced where the
-   value is *produced*: `ClockOffsetStore.is_trusted()` is true exactly when a
-   reference produced the offset in force, and a host that cannot vouch for its
-   clock advertises `corrected_mtime = 0` (unknown) instead of a raw value
+   value is *produced*: `ClockOffsetStore.is_trusted()` is true when a reference
+   produced the offset in force or the serving node installed its local basis,
+   and a host that cannot vouch for its clock advertises `corrected_mtime = 0`
+   (unknown) instead of a raw value
    (`hsync_client.sync_state._corrected_mtime_of`, Android
    `TimeSync.advertisedCorrectedMtime`). Every receiver then sees the same
    "unknown" and content identity decides

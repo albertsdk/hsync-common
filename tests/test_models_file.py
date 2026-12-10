@@ -1,6 +1,7 @@
 """Tests for hsync_common models (File, Dir, Symlink, Event, SyncAction)."""
 
 from datetime import UTC, datetime
+from hashlib import sha256
 
 import pytest
 
@@ -312,17 +313,126 @@ class TestFileGet:
         result = File.get("data.txt", buckets_dir=str(tmp_path))
         assert result is not None
 
-    def test_get_stat_failure_degrades_to_none(self, monkeypatch):
-        """Regression: a file that vanishes between exists()/stat() and the
-        hash read (TOCTOU with the watcher/transfers sharing the bucket) must
-        degrade to None, never abort the sync scan with an OSError."""
+    def test_get_unreadable_file_degrades_to_none(self, tmp_path, monkeypatch):
+        """Regression: a file that vanishes between the scan and the hash read
+        (TOCTOU with the watcher/transfers sharing the bucket) must degrade to
+        None, never abort the sync scan with an OSError."""
         import hsync_common.models.file as file_mod
 
-        def _boom(_path):
+        target = tmp_path / "vanishing.txt"
+        target.write_bytes(b"bytes")
+
+        def _boom(*_args, **_kwargs):
             raise OSError("vanished")
 
-        monkeypatch.setattr(file_mod.os, "stat", _boom)
-        assert File.get("/tmp/whatever.txt") is None
+        # ``open`` is a builtin, so the name has to be installed in the module
+        # globals to shadow it for this module only.
+        monkeypatch.setattr(file_mod, "open", _boom, raising=False)
+        assert File.get(str(target)) is None
+
+    def test_a_cache_hit_does_not_open_the_file(self, tmp_path, monkeypatch):
+        """A repeated ``File.get`` costs one stat, never an open (listing hot path)."""
+        import hsync_common.models.file as file_mod
+
+        clear_sha256_cache()
+        target = tmp_path / "listed.txt"
+        target.write_bytes(b"unchanged")
+        assert File.get(str(target)) is not None
+
+        def _boom(*_args, **_kwargs):
+            raise AssertionError("a cache hit must not open the file")
+
+        monkeypatch.setattr(file_mod, "open", _boom, raising=False)
+        second = File.get(str(target))
+
+        assert second is not None
+        assert second.sha256sum == sha256(b"unchanged").hexdigest()
+        clear_sha256_cache()
+
+
+class TestFileGetCoherentSnapshot:
+    """``File.get`` never publishes a size and a digest of different versions.
+
+    A file written in place is the case that used to produce a torn pair: the
+    size was read first and the digest afterwards, so a writer appending in
+    between published a ``size`` smaller than the content its ``sha256sum``
+    described. Downloaders bound the received body at that declared size, so
+    every transfer of such an entry failed with ``DeclaredSizeMismatchError``.
+    """
+
+    def test_a_stable_file_publishes_matching_size_and_digest(self, tmp_path):
+        clear_sha256_cache()
+        target = tmp_path / "stable.bin"
+        content = b"0123456789" * 32
+        target.write_bytes(content)
+
+        result = File.get(str(target))
+
+        assert result is not None
+        assert result.size == len(content)
+        assert result.sha256sum == sha256(content).hexdigest()
+        clear_sha256_cache()
+
+    def test_a_file_that_grows_while_hashing_is_not_published(self, tmp_path, monkeypatch):
+        import hsync_common.models.file as file_mod
+
+        clear_sha256_cache()
+        target = tmp_path / "growing.log"
+        target.write_bytes(b"line\n")
+        real_compute = file_mod.compute_sha256_stream
+
+        def _append_while_hashing(stream):
+            digest = real_compute(stream)
+            with target.open("ab") as handle:
+                handle.write(b"appended\n")
+            return digest
+
+        monkeypatch.setattr(file_mod, "compute_sha256_stream", _append_while_hashing)
+
+        assert File.get(str(target)) is None
+        clear_sha256_cache()
+
+    def test_a_one_shot_change_is_retried_with_the_new_version(self, tmp_path, monkeypatch):
+        import hsync_common.models.file as file_mod
+
+        clear_sha256_cache()
+        target = tmp_path / "rewritten.txt"
+        target.write_bytes(b"v1")
+        new_content = b"version number two"
+        real_compute = file_mod.compute_sha256_stream
+        calls = {"count": 0}
+
+        def _rewrite_once(stream):
+            digest = real_compute(stream)
+            if calls["count"] == 0:
+                calls["count"] += 1
+                target.write_bytes(new_content)
+            return digest
+
+        monkeypatch.setattr(file_mod, "compute_sha256_stream", _rewrite_once)
+
+        result = File.get(str(target))
+
+        assert result is not None
+        assert result.size == len(new_content)
+        assert result.sha256sum == sha256(new_content).hexdigest()
+        clear_sha256_cache()
+
+    def test_the_digest_is_cached_under_the_verified_identity(self, tmp_path):
+        import os
+
+        from hsync_common.fs_identity import content_identity
+
+        clear_sha256_cache()
+        target = tmp_path / "cached.bin"
+        target.write_bytes(b"payload")
+
+        assert File.get(str(target)) is not None
+        entry = _sha256_cache[str(target)]
+
+        assert entry[0] == sha256(b"payload").hexdigest()
+        assert entry[1:] == content_identity(os.stat(target), str(target))
+        clear_sha256_cache()
 
 
 class TestFileFromDict:
@@ -420,10 +530,10 @@ class TestSha256CacheProvider:
         store = {str(target): "f" * 64}
         self._install(store)
 
-        def _boom(_path):
+        def _boom(_stream):
             raise AssertionError("File.get must not hash a provider hit")
 
-        monkeypatch.setattr("hsync_common.models.file.compute_sha256", _boom)
+        monkeypatch.setattr("hsync_common.models.file.compute_sha256_stream", _boom)
         file_obj = File.get(str(target))
 
         assert file_obj is not None

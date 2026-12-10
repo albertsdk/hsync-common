@@ -390,14 +390,18 @@ class ClockSource(StrEnum):
     value of the ``/api/v1/time`` reply except ``MASTER``: that one is the
     consumer-side label for "an elected peer anchors me" and never travels on
     the wire, because a master reports the source behind *its own* clock.
+    ``LOCAL`` is the serving node's own clock when no external anchor is in
+    force; it is a basis, not a measurement, so its absence of a reference does
+    not expire.
     ``hsync-android`` mirrors this enum in ``util/TimeSync.kt::TimeSync.Source``.
 
     Consumers: ``hsync-client`` (``timesync``), ``hsync-android``
     (``TimeSync.kt`` mirror) and the shared fixtures. A serving node advertises
     the *wire* form instead (``hsync_common.models.time.WireReference``, the same
-    three anchors without ``MASTER``).
+    anchors without ``MASTER``).
     """
 
+    LOCAL = "local"
     RENDEZVOUS = "rendezvous"
     NTP = "ntp"
     MASTER = "master"
@@ -409,11 +413,13 @@ class ClockSource(StrEnum):
         return _CLOCK_SOURCE_RANKS[self]
 
 
-# Ranked weakest to strongest: the trust chain a node descends. The sync server
-# is authoritative by definition, an elected master is the group reference,
-# explicit SNTP is a deployment anchor, and the rendezvous echo is coarse — it
-# only ever establishes trust where none exists.
+# Ranked weakest to strongest: the trust chain a node descends. The serving
+# node's local clock is the group basis when no external anchor exists; the
+# sync server is authoritative by definition, an elected master is the group
+# reference, explicit SNTP is a deployment anchor, and the rendezvous echo is
+# coarse — it only ever establishes trust where none exists.
 CLOCK_SOURCE_PRECEDENCE: tuple[ClockSource, ...] = (
+    ClockSource.LOCAL,
     ClockSource.RENDEZVOUS,
     ClockSource.NTP,
     ClockSource.MASTER,
@@ -438,6 +444,8 @@ class ClockOffsetStore:
 
     * :meth:`record_measured` — a trusted measurement arrives; it is adopted
       unless the anchor in force outranks it (equal rank refreshes).
+    * :meth:`record_local_basis` — the serving node declares its own clock the
+      group basis when no external anchor exists.
     * :meth:`record_untrusted` — no reference answered: the value keeps the
       local clock as-is and nothing may treat this host as a reference.
     * :meth:`revoke` — a source that had vouched no longer does: only the trust
@@ -512,6 +520,19 @@ class ClockOffsetStore:
         )
         return True
 
+    def record_local_basis(self) -> None:
+        """Install this node's own clock as the group's local basis.
+
+        A serving node with no external anchor answers ``/api/v1/time`` with
+        ``reference: local`` and lets each consumer measure it. The offset is
+        zero because the basis *is* the local wall clock. There is no measurement
+        to expire, so a role transition re-establishes the basis immediately.
+
+        Consumers: ``hsync-client.timesync.maybe_refresh_clock_offset``,
+        ``hsync-android`` (``TimeSync.recordLocalBasis`` mirror).
+        """
+        self._set(0.0, trusted=True, uncertainty=0.0, source=ClockSource.LOCAL)
+
     def record_untrusted(self, offset: float = 0.0) -> None:
         """Record that no reference answered: ``0`` keeps the local clock as-is.
 
@@ -574,17 +595,23 @@ class ClockOffsetStore:
     def is_trusted(self) -> bool:
         """Whether a reference measured the offset currently in force.
 
-        Trust is a *claim with a shelf life*: it holds only while the
-        measurement is younger than ``CLOCK_OFFSET_MAX_AGE_SECONDS``. An
-        expired measurement is not a reference any more even though nothing
-        failed, which is why every role re-probes on its own cadence.
+        Trust is a *claim with a shelf life*: a measured offset holds only
+        while it is younger than ``CLOCK_OFFSET_MAX_AGE_SECONDS``. The local
+        basis is the exception: it is not a measurement against a remote
+        reference, so it does not expire and only a detected clock step
+        revokes it.
 
         Consumers: ``hsync-client`` (advertisement and the corrected-mtime
         tie-break), ``hsync-android`` (``TimeSync.kt`` mirror).
         ``None``/``trusted=False``/expired means degraded temporal mode.
         """
         trusted = self._epoch_trusted if self._epoch_active else self._trusted
-        return trusted and self.age() <= CLOCK_OFFSET_MAX_AGE_SECONDS
+        if not trusted:
+            return False
+        source = self._epoch_source if self._epoch_active else self._source
+        if source is ClockSource.LOCAL:
+            return True
+        return self.age() <= CLOCK_OFFSET_MAX_AGE_SECONDS
 
     def age(self) -> float:
         """Seconds since the offset in force was measured (``inf`` if never)."""

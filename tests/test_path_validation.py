@@ -6,6 +6,7 @@ from hsync_common.path_validation import (
     FORBIDDEN_FILENAME_CHARS,
     FORBIDDEN_PATH_CHARS,
     INTERNAL_FILENAMES,
+    MAX_GROUP_NAME_LENGTH,
     MAX_PATH_COMPONENT_BYTES,
     MAX_REMOTE_RELPATH_BYTES,
     has_control_chars,
@@ -18,6 +19,7 @@ from hsync_common.path_validation import (
     is_safe_symlink_target,
     is_valid_bucket_name,
     is_valid_filename,
+    is_valid_group_name,
     open_within,
     resolve_within,
     safe_resolve_path,
@@ -206,6 +208,26 @@ class TestIsValidBucketName:
         assert not is_valid_bucket_name("_bucket")
         assert not is_valid_bucket_name("bad/name")
         assert not is_valid_bucket_name("dot.name")
+
+
+class TestGroupName:
+    """The p2p group-name rule shared by the client CLI and the desktop GUI."""
+
+    def test_valid_names(self):
+        assert is_valid_group_name("home")
+        assert is_valid_group_name("Family-2026")
+        assert is_valid_group_name("team_1.eu")
+        assert is_valid_group_name("a")
+
+    def test_invalid_names(self):
+        assert not is_valid_group_name("")
+        assert not is_valid_group_name(None)
+        assert not is_valid_group_name("-home")
+        assert not is_valid_group_name(".home")
+        assert not is_valid_group_name("home/1")
+        assert not is_valid_group_name("home group")
+        assert not is_valid_group_name("home\x00")
+        assert not is_valid_group_name("x" * (MAX_GROUP_NAME_LENGTH + 1))
 
 
 class TestSafeResolvePath:

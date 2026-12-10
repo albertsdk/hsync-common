@@ -60,18 +60,22 @@ ranked (`hsync_common.clock.CLOCK_SOURCE_PRECEDENCE`):
    control-plane node whose reply already traverses the NAT, reachable exactly
    where UDP/123 is filtered. Its timestamp has one-second resolution, so the
    derived offset carries that quantization.
+5. **`local`** — the serving node's own clock when it has no external anchor. It
+   is a basis, not a measurement: the consumer measures the round trip and adopts
+   it only within the tie-break resolution.
 
 Every authority that may anchor another node — the sync server and the elected
 master — answers `GET /api/v1/time` with one shared body
 (`hsync_common.models.time.TimeSyncReply`) that names what anchors *its own*
 clock (`reference`) together with that measurement's root distance
 (`uncertainty_s`) and age (`age_s`). The wire vocabulary is its own type
-(`WireReference`: `server`/`ntp`/`rendezvous`), strictly smaller than the store's
-`ClockSource`: `master` names a *consumer* that adopted a peer's clock, so it is
-not representable in a reply — a chained reference cannot even be constructed,
-and the published schema cannot advertise it. An authority that cannot vouch
-names `null`, and the consumer stays degraded instead of adopting a clock the
-group cannot order by.
+(`WireReference`: `server`/`local`/`ntp`/`rendezvous`), strictly smaller than the
+store's `ClockSource`: `master` names a *consumer* that adopted a peer's clock,
+so it is not representable in a reply — a chained reference cannot even be
+constructed, and the published schema cannot advertise it. An authority with no
+external anchor declares `local`; an authority with no basis at all names
+`null`, and the consumer stays degraded instead of adopting a clock the group
+cannot order by.
 
 The store enforces the ranking in one place (`ClockOffsetStore`):
 
@@ -80,6 +84,8 @@ The store enforces the ranking in one place (`ClockOffsetStore`):
   `rtt/2 + reference_uncertainty` so a chain never looks tighter than its
   weakest link. A late SNTP result therefore cannot demote the master that
   anchors the group.
+* `record_local_basis` installs the serving node's own clock (offset 0, source
+  `LOCAL`) when no external anchor exists; a measured anchor replaces it.
 * `revoke(source)` drops only the trust that source established, so a peer that
   stops vouching never leaves the host worse off than the anchor it already had.
 * `record_untrusted` states that no reference answered.
@@ -89,15 +95,17 @@ The store enforces the ranking in one place (`ClockOffsetStore`):
 `ClockOffsetStore` (`hsync_common/clock.py`) records *when* a measurement was
 taken and degrades on its own:
 
-* `is_trusted()` also requires `age() <= CLOCK_OFFSET_MAX_AGE_SECONDS`; an
-  expired measurement is not a reference, which is why every role re-probes: the
-  sync server and a p2p slave at the start of each `sync()` cycle, the serving
-  master from its maintenance tick;
+* `is_trusted()` also requires `age() <= CLOCK_OFFSET_MAX_AGE_SECONDS` for a
+  measured anchor; an expired measurement is not a reference, which is why every
+  role re-probes: the sync server and a p2p slave at the start of each `sync()`
+  cycle, the serving master from its maintenance tick. The local basis does not
+  expire: it is the clock itself, not a claim about it;
 * `observe()` compares the wall clock against the monotonic clock on every
   sample `now_corrected()` takes. A divergence larger than
   `CLOCK_STEP_THRESHOLD_SECONDS` is a **step** (time daemon, manual change,
   suspend/resume), not drift: trust is revoked immediately and the next probe
-  re-establishes it.
+  re-establishes it (a serving node re-installs its local basis; a slave
+  re-verifies the master).
 
 An untrusted host publishes **no** timestamp: the corrected mtime it would record
 and advertise becomes `0` ("unknown"). A value derived from a clock the host
@@ -106,9 +114,10 @@ the clock recovers, so withholding it is what keeps a stale or stepped clock out
 of the mesh's recorded history
 (`hsync-client/hsync_client/sync_state.py::_corrected_mtime_of`,
 `hsync-android/app/src/main/java/com/hsync/android/util/TimeSync.kt::TimeSync.advertisedCorrectedMtime`).
-The state is visible where it matters: the client logs `[CLOCK DEGRADED]` and
-publishes a standing `clock` warning that the front-end retracts as soon as a
-reference answers again.
+The state is visible where it matters: the client logs `[CLOCK DEGRADED]` when
+no basis is reachable, logs `[CLOCK MISMATCH]` when a serving node's local basis
+is outside the tie-break resolution, and publishes a standing `clock` warning
+that the front-end retracts as soon as a usable basis is adopted again.
 
 ### 4. A difference inside the measurement error is not an order
 
@@ -130,7 +139,9 @@ SHA-256 fallback decides, exactly as for an absent timestamp.
   only per-candidate values (pinned by
   `hsync_common/tests/test_p2p_election_properties.py`).
 - A host that cannot keep time honest is not a time authority *by itself*
-  (expiry, step, a revocation from the source that granted it).
+  (expiry, step, a revocation from the source that granted it). A serving node
+  with no external anchor still gives the group a basis (`local`), and each
+  consumer decides whether it can align with it.
 - An expired offset is re-established on the next cycle/tick for every role, so
   a long-lived process never silently degrades to the hash fallback after the
   measurement expires.

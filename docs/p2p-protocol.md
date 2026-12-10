@@ -143,9 +143,11 @@ data plane itself, pairing the elected master with the requester over the same
   ends — is never dropped by its silent reply leg. The requester also pings the
   node on a dedicated control stream so the node's idle timeout (QUIC/UDP or
   TLS/TCP) never expires the tunnel between sessions.
-- **Node shape.** Opt-in (`--relay`), with host-derived session ceilings plus an
-  operator-set aggregate byte rate and idle/per-session limits. Without the flag
-  every relay frame is answered `relay_unavailable` and no state is created.
+- **Node shape.** Enabled by default on the rendezvous (`--no-relay` disables it;
+  `HSYNC_RENDEZVOUS_RELAY=0` is the environment form), with host-derived session
+  ceilings plus an operator-set aggregate byte rate and idle/per-session limits.
+  Without the relay every relay frame is answered `relay_unavailable` and no state
+  is created.
 - **Not a peer-download path.** Peer-assisted serving
   ([ADR-0028](internal/adr/0028-p2p-peer-assisted-download.md)) keeps using direct
   seeder endpoints: a seeder that cannot be reached directly is skipped and the
@@ -222,8 +224,8 @@ sync server in client-server mode and the elected master in p2p answer the
 
 | Field | Meaning |
 | --- | --- |
-| `timestamp` | The answering node's own wall clock (Unix epoch seconds). Always present: the consumer derives the offset from its own round trip |
-| `reference` | What anchors the answering node's clock. `null` means "I cannot vouch for my clock" |
+| `timestamp` | The answering node's clock basis (Unix epoch seconds): its wall clock adjusted by the anchor it reports (identity for `server`/`local`). Always present: the consumer derives the offset from its own round trip |
+| `reference` | What anchors the answering node's clock. `local` means the serving node's own clock is the group basis; `null` means it has no basis |
 | `uncertainty_s` | The answering node's own root distance (its half round trip plus its reference's error) |
 | `age_s` | Age of that measurement, in seconds |
 
@@ -231,8 +233,10 @@ sync server in client-server mode and the elected master in p2p answer the
 
 * The **sync server** answers `reference: "server"` with both measurement fields
   `null`: it is the reference by definition, nothing measured its clock.
-* A **p2p master** answers `"ntp"` or `"rendezvous"` with its own
-  `uncertainty_s` and `age_s`, or `null` when it holds no anchor.
+* A **p2p master** answers `"local"` with both fields `null` when it has no
+  external anchor: its own clock is the group basis and every consumer verifies
+  the round trip. With an external anchor it answers `"ntp"` or `"rendezvous"`
+  with its own `uncertainty_s` and `age_s`, or `null` when it has no basis.
 * `"master"` is **not** a wire value. The wire vocabulary is its own type
   (`hsync_common/models/time.py::WireReference`), strictly smaller than the
   store's `ClockSource`: a master reports what anchors *its own* clock, so a
@@ -249,22 +253,27 @@ only when all of the following hold:
 1. the body validates whole (`parse_time_sync_reply`): finite `timestamp`, a
    known `reference`, and the two measurement fields present exactly for a
    measured anchor;
-2. `reference` matches the mode: `server` for the sync server, `ntp`/`rendezvous`
-   for a p2p master;
-3. `age_s` is within `CLOCK_OFFSET_MAX_AGE_SECONDS`;
-4. the measured offset is plausible (`|offset| <= 1 h`).
+2. `reference` matches the mode: `server` for the sync server,
+   `local`/`ntp`/`rendezvous` for a p2p master;
+3. `age_s` is within `CLOCK_OFFSET_MAX_AGE_SECONDS` when present;
+4. a measured offset is plausible (`|offset| <= 1 h`); a `local` basis is
+   stricter — `|offset| + rtt/2 + uncertainty_s` must be within
+   `CORRECTED_MTIME_TIE_BREAK_BOUND_SECONDS`, otherwise the consumer records no
+   trust and reports `clock_mismatch`.
 
 It then records `offset = t2 - (t1 + rtt/2)` with source `MASTER` (or `SERVER`)
 and a root distance of `rtt/2 + uncertainty_s`. The store adopts it only when
 that source outranks the anchor in force, so a late SNTP result can never
 demote the master that anchors the group, and a master that stops vouching
 revokes its own grant without touching a better local anchor
-(`hsync_common/clock.py::ClockOffsetStore`).
+(`hsync_common/clock.py::ClockOffsetStore`). A `local` mismatch drops every
+anchor this host held, so the group keeps one basis.
 
 The master's endpoint is an **authenticated** GET (the p2p key); the sync
 server's is public, because a client needs a reference before it holds a
-bucket-scoped credential. Losing the anchor is reported once as a structured
-`clock` warning and retracted when a reference answers again.
+bucket-scoped credential. Losing the basis (`clock_unanchored`) or failing to
+align with a `local` basis (`clock_mismatch`) is reported once as a structured
+`clock` warning and retracted when a usable basis is adopted again.
 
 The same body is published as a JSON Schema
 (`hsync_common/models/time.py::time_sync_reply_schema`), which the sync server

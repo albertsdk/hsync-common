@@ -11,23 +11,27 @@ field instead of inferring it per mode::
 
     {
       "timestamp": 1767225600.125,
-      "reference": "server" | "ntp" | "rendezvous" | null,
+      "reference": "server" | "local" | "ntp" | "rendezvous" | null,
       "uncertainty_s": 0.012 | null,
       "age_s": 41.7 | null
     }
 
-* ``timestamp`` — the answering node's own wall clock, Unix epoch seconds. It is
-  always present: the consumer derives the offset from its own round trip
+* ``timestamp`` — the answering node's clock basis, Unix epoch seconds: its wall
+  clock adjusted by the anchor it reports (identity for ``server``/``local``). It
+  is always present: the consumer derives the offset from its own round trip
   (:func:`hsync_common.clock.compute_clock_offset`), never from this value alone.
 * ``reference`` — what anchors the answering node's clock, one of
   :class:`WireReference` or ``null`` ("I cannot vouch for my clock", so a consumer
-  must not adopt it as a reference). The wire vocabulary is its own type and does
-  **not** include ``master``: that one names a *consumer* that adopted a peer's
-  clock, never a value a node reports about itself.
+  must not adopt it as a reference). ``local`` names a serving node whose own
+  clock is the group basis: a consumer measures the round trip and adopts it only
+  when the measured offset is within the chronological tie-break resolution. The
+  wire vocabulary is its own type and does **not** include ``master``: that one
+  names a *consumer* that adopted a peer's clock, never a value a node reports
+  about itself.
 * ``uncertainty_s`` / ``age_s`` — the answering node's own root distance and the
   age of that measurement. They are present exactly for the *measured* anchors
-  (``ntp``, ``rendezvous``) and ``null`` for ``server`` (the reference by
-  definition) and for ``null``.
+  (``ntp``, ``rendezvous``) and ``null`` for ``server``, ``local`` and for
+  ``null``.
 
 A consumer records the resulting offset with the *store* vocabulary
 (:class:`hsync_common.clock.ClockSource`: ``MASTER`` when a slave adopts its group
@@ -61,9 +65,12 @@ class WireReference(StrEnum):
     Deliberately smaller than the store's vocabulary
     (:class:`hsync_common.clock.ClockSource`): ``master`` describes a *consumer*
     that adopted a peer's clock, so it is not a value a node can report about
-    itself. Making it its own type keeps that state unrepresentable instead of
-    rejecting it at runtime. Every value matches ``ClockSource`` one-to-one, so a
-    consumer maps a reply to the anchor it records without translation.
+    itself. ``local`` is the serving node's own clock when no external anchor is
+    in force; it carries no measurement, because the consumer measures the round
+    trip and checks the alignment itself. Making it its own type keeps that
+    state unrepresentable instead of rejecting it at runtime. Every value matches
+    ``ClockSource`` one-to-one, so a consumer maps a reply to the anchor it
+    records without translation.
 
     Consumers: ``hsync-server`` (reports ``SERVER``), ``hsync-client``
     (``timesync``), the shared fixtures and the ``hsync-android`` mirror
@@ -71,6 +78,7 @@ class WireReference(StrEnum):
     """
 
     SERVER = "server"
+    LOCAL = "local"
     NTP = "ntp"
     RENDEZVOUS = "rendezvous"
 
@@ -203,9 +211,10 @@ def time_sync_reply_schema() -> dict[str, object]:
     return {
         "title": "TimeSyncReply",
         "description": (
-            "The answering node's clock anchor: its own wall clock, what anchors that "
+            "The answering node's clock anchor: its clock basis, what anchors that "
             "clock, and the root distance and age of that measurement. "
-            "`reference: null` means the node cannot vouch for its clock."
+            "`reference: local` means the serving node's own clock is the group basis; "
+            "`reference: null` means the node has no basis and cannot be a reference."
         ),
         "type": "object",
         "additionalProperties": False,
@@ -213,7 +222,11 @@ def time_sync_reply_schema() -> dict[str, object]:
         "properties": {
             "timestamp": {
                 "type": "number",
-                "description": "The answering node's own wall clock, Unix epoch seconds.",
+                "description": (
+                    "The answering node's clock basis, Unix epoch seconds: its wall "
+                    "clock adjusted by the anchor it reports (identity for "
+                    "'server'/'local')."
+                ),
             },
             "reference": {
                 "description": (

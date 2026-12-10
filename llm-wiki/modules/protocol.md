@@ -292,6 +292,27 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   write-capable run require a key unless the explicit dangerous
   `allow_unauthenticated_writes` opt-in is set.
 
+## cli_report.py — `hsync … --json` payloads consumed by a front-end
+
+- The desktop never imports `hsync-client`: it reads the binary's `--json` output.
+  These classes are that contract (client produces, front-end consumes), so a field
+  rename cannot drift between the two processes.
+- `ResetReport` (`hsync_common/protocol/cli_report.py::ResetReport`) —
+  `hsync state reset --json`; `from_payload` tolerates a field the consumer does not
+  read and rejects a payload carrying none of the known keys.
+- `TrashListRow` (`hsync_common/protocol/cli_report.py::TrashListRow`) — one
+  `hsync trash list --json` row: `from_record` builds it from a stored
+  `TrashEntry` (`hsync_common/models/trash.py::TrashEntry`), `to_payload` is the
+  exact wire shape, `from_payload` parses it back (a row without a path is `None`).
+- `TrashAddReport` (`hsync_common/protocol/cli_report.py::TrashAddReport`) —
+  `hsync trash add --json` (`added` + one `path`/`message` per refusal).
+- `RestoreReport`, `RestoreAllReport`, `EmptyReport`
+  (`hsync_common/protocol/cli_report.py::RestoreReport`) — `hsync trash restore|empty --json`;
+  they keep the client's `restored`/`attempted` verdicts and the `problems` map.
+- Consumers: `hsync-client` (serialises them; `hsync-client/hsync_client/cli.py`,
+  `hsync-client/hsync_client/trash.py`, `hsync-client/hsync_client/state_reset.py`)
+  and `hsync-desktop` (`hsync-desktop/hsync_desktop/engine/cli.py`).
+
 ## peer_download.py — strict p2p peer-download wire contract
 
 - Payload TypedDicts cover batch source request/response candidates,

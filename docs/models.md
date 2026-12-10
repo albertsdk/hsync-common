@@ -182,8 +182,8 @@ elected p2p master (`hsync_common.models.time`):
 
 | Field | Meaning |
 |-------|---------|
-| `timestamp` | The answering node's own wall clock (Unix epoch seconds). Always present; the consumer derives the offset from its own round trip |
-| `reference` | What anchors the answering node's clock: a `WireReference` (`server`, `ntp`, `rendezvous`) or `null` ("I cannot vouch for my clock"). The wire vocabulary is its own type and has no `master`: that one names a consumer which adopted a peer's clock |
+| `timestamp` | The answering node's clock basis (Unix epoch seconds): its wall clock adjusted by the anchor it reports (identity for `server`/`local`). Always present; the consumer derives the offset from its own round trip |
+| `reference` | What anchors the answering node's clock: a `WireReference` (`server`, `local`, `ntp`, `rendezvous`) or `null` ("I have no basis"). `local` is the serving node's own clock basis and carries no measurement; the consumer verifies the round trip. The wire vocabulary is its own type and has no `master`: that one names a consumer which adopted a peer's clock |
 | `uncertainty_s` | The answering node's own root distance — present exactly for `ntp`/`rendezvous` |
 | `age_s` | Age of that measurement in seconds — present exactly for `ntp`/`rendezvous` |
 

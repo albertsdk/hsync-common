@@ -20,6 +20,7 @@ class TestWireVocabulary:
         values = {reference.value for reference in WireReference}
         assert ClockSource.MASTER.value not in values
         assert values == {
+            ClockSource.LOCAL.value,
             ClockSource.SERVER.value,
             ClockSource.NTP.value,
             ClockSource.RENDEZVOUS.value,
@@ -69,7 +70,16 @@ class TestTimeSyncReplyConstruction:
         with pytest.raises(ValueError, match="required for a measured reference"):
             TimeSyncReply(timestamp=1_700_000_000.0, reference=source, uncertainty_s=0.1)
 
-    @pytest.mark.parametrize("source", [WireReference.SERVER, None])
+    def test_a_local_basis_carries_no_measurement(self):
+        reply = TimeSyncReply(timestamp=1_700_000_000.0, reference=WireReference.LOCAL)
+        assert reply.to_wire() == {
+            "timestamp": 1_700_000_000.0,
+            "reference": "local",
+            "uncertainty_s": None,
+            "age_s": None,
+        }
+
+    @pytest.mark.parametrize("source", [WireReference.SERVER, WireReference.LOCAL, None])
     def test_an_unmeasured_reference_forbids_a_measurement(self, source):
         with pytest.raises(ValueError, match="forbidden otherwise"):
             TimeSyncReply(timestamp=1_700_000_000.0, reference=source, uncertainty_s=0.1, age_s=1.0)
@@ -169,6 +179,7 @@ class TestTimeSyncReplySchema:
         "reply",
         [
             TimeSyncReply(timestamp=1_700_000_000.0, reference=WireReference.SERVER),
+            TimeSyncReply(timestamp=1_700_000_000.0, reference=WireReference.LOCAL),
             TimeSyncReply(
                 timestamp=1_700_000_000.5,
                 reference=WireReference.NTP,

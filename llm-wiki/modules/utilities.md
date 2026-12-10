@@ -66,7 +66,7 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   port, else `[IPv6]:port`; empty ⇒ `None`). Consumers: `hsync-client`
   (`HSYNC_RENDEZVOUS_SERVER_TRUST` keys, single-endpoint trust commands) and
   `hsync-desktop`
-  (`hsync-desktop/hsync_desktop/engine/endpoints.py::normalize_rendezvous_endpoint`) so the GUI field and the
+  (`hsync-desktop/hsync_desktop/engine/endpoints.py::normalize_rendezvous_server_endpoints`) so the GUI field and the
   client env var cannot normalize differently.
 - `parse_endpoint_list(raw, *, strict=False, default_port=None) -> tuple[HostPort, ...]`
   (`hsync_common/endpoint.py::parse_endpoint_list`) — the single parser for an ordered
@@ -113,6 +113,17 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   or a full `https://…[/path]`) and `HSYNC_RENDEZVOUS_SERVER_ENDPOINTS` (same, no
   scheme/path, comma-separated list).
 
+## http_range.py
+
+- `parse_range_header` (`hsync_common/http_range.py::parse_range_header`): the single parser for a
+  resumed download's `Range` header (`bytes=1000-`, `bytes=0-99`, `bytes=-500`),
+  returning `(start, end)` with `end` exclusive, or `None` when the header is
+  absent, malformed, multi-range, or outside `[0, size)`. Shared by the two
+  serving endpoints — `hsync_client/p2p_server.py` (master download) and
+  `hsync_server/api/files/download.py` — so a resume cannot succeed against one
+  implementation and fail against the other. Both answer `None` for a present
+  header with `416` + `Content-Range: */size`.
+
 ## hashing.py
 
 - `is_sha256_hex` (`hsync_common/hashing.py::is_sha256_hex`): wire-facing digest-shape gate — required
@@ -134,6 +145,12 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   coroutine, so importing this module (e.g. through
   `protocol.pairing` on the client CLI fast path) never pays the `asyncio`
   startup cost; keep it that way when refactoring.
+- `compute_sha256_stream` (`hsync_common/hashing.py::compute_sha256_stream`) hashes an already-open
+  descriptor (`BinaryDigestSource` — the narrow `readinto`/`readable` protocol
+  the single-pass C hasher needs), so a caller can pair the digest with the
+  `fstat` results of that same descriptor. Consumer:
+  `hsync_common/models/file.py::File.get` (coherent metadata snapshot,
+  ADR-0063).
 
 ## delta/rolling_checksum.py
 
@@ -230,6 +247,19 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   the `readonly_permissions` capability). Tests: `hsync-common/tests/test_permissions.py`,
   `hsync-client/tests/test_security_inbound.py`.
 
+## net.py (peer-address normalization)
+
+- `normalize_peer_ip(value)` (`hsync_common/net.py::normalize_peer_ip`) maps an
+  IPv4-mapped IPv6 source (`::ffff:a.b.c.d`, what a dual-stack listener reports
+  for an IPv4 peer) to the plain IPv4 form; non-mapped values and hostnames pass
+  through, an optional `%scope` suffix is ignored while parsing. One host must
+  present one identity wherever it is observed: peer records, per-IP rate-limit
+  keys, connection budgets and duplicate-identity checks all key on this string.
+- Consumers: `hsync-client` (P2P master peer records),
+  `hsync-server` (`hsync_server/rate_limiter.py::resolve_client_ip` /
+  `::get_client_ip`, so the HTTP limiter and the WS slot budget agree),
+  `hsync-rendezvous` (per-source budgets).
+
 ## path_validation.py
 
 - `basename` (`hsync_common/path_validation.py::basename`): last path component without a
@@ -248,6 +278,13 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   (`allow_root=False` also rejects the base itself); the server's WebSocket
   event handlers use it through
   `hsync_server/api/events_handlers/validation.py::is_path_within_bucket`.
+- `is_valid_group_name` (`hsync_common/path_validation.py::is_valid_group_name`):
+  the P2P group-name rule (`GROUP_NAME_PATTERN`:
+  start alphanumeric, then alphanumerics/`.`/`_`/`-`, max
+  `MAX_GROUP_NAME_LENGTH`), shared by `hsync-client`
+  (`--group`, `HSYNC_P2P_GROUP` validator) and `hsync-desktop`
+  (`hsync-desktop/hsync_desktop/settings/validators.py::_validate_group_name`),
+  so the GUI and the CLI accept exactly the same names.
 - `is_valid_filename` is the **portable-name policy** every device shares: no
   `< > : " / \ | ? *` or control characters, no trailing dot or space, no reserved
   name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, with or without an
@@ -508,12 +545,13 @@ reconciliation, transfers, previews and server lines.
   `measure_clock_offset` returns `None` on non-200 or when `timestamp` is
   missing/null/bool/non-numeric/non-finite — a malformed payload degrades the
   measurement, it never raises into the caller.
-- SNTP (p2p / no-server startup): `parse_ntp_hosts` (`hsync_common/clock.py::parse_ntp_hosts`) parses the
-  `HSYNC_NTP_HOSTS` CSV (defaults from `constants.NTP_DEFAULT_HOSTS`),
+- SNTP (explicit opt-in): `parse_ntp_hosts` (`hsync_common/clock.py::parse_ntp_hosts`) parses the
+  `HSYNC_NTP_HOSTS` CSV and `parse_ntp_targets` (`hsync_common/clock.py::parse_ntp_targets`)
+  normalises it to `(host, port)` entries (defaults are never probed automatically),
   `measure_clock_offset_ntp` (`hsync_common/clock.py::measure_clock_offset_ntp`, median of several UDP round-trips, RFC
   4330) and `measure_clock_offset_ntp_multi` (`hsync_common/clock.py::measure_clock_offset_ntp_multi`, probes hosts in order
-  until one answers). All failures ⇒ `None` ⇒ caller records offset 0 +
-  degraded-temporal-mode log; sync never blocks. `_sntp_probe_once` (`hsync_common/clock.py::_sntp_probe_once`)
+  until one answers). All failures ⇒ `None`; the caller keeps any trusted basis
+  (the serving node's local clock or a measured anchor) and sync never blocks. `_sntp_probe_once` (`hsync_common/clock.py::_sntp_probe_once`)
   uses a *connected* UDP socket: a dead endpoint surfaces ICMP
   port/host-unreachable as an immediate `ECONNREFUSED` (fails in ~0s instead
   of blocking for the full per-probe timeout) and datagrams from other
@@ -525,19 +563,26 @@ reconciliation, transfers, previews and server lines.
   one sync cycle so a late probe cannot mix clocks mid-cycle (consumer:
   `hsync-client` `sync()`). Never persisted, never writes the system clock.
   Anchors are ranked (`hsync_common/clock.py::ClockSource` +
-  `CLOCK_SOURCE_PRECEDENCE`): `rendezvous` < `ntp` < `master` < `server`, and
-  `MASTER` is a consumer-side label only (never a wire value). Three writers,
-  one rule each: `record_measured` (`hsync_common/clock.py::ClockOffsetStore.record_measured`)
+  `CLOCK_SOURCE_PRECEDENCE`): `local` < `rendezvous` < `ntp` < `master` <
+  `server`. `MASTER` is a consumer-side label only (never a wire value);
+  `LOCAL` is the serving node's own clock basis and is reportable. Writers, one
+  rule each: `record_measured` (`hsync_common/clock.py::ClockOffsetStore.record_measured`)
   adopts a measurement only when its source outranks the anchor in force and
   composes the root distance as `rtt/2 + reference_uncertainty`;
+  `record_local_basis` (`hsync_common/clock.py::ClockOffsetStore.record_local_basis`)
+  installs the serving node's own clock (offset 0, source `LOCAL`);
   `revoke` (`hsync_common/clock.py::ClockOffsetStore.revoke`) drops only the
   trust that source established; `record_untrusted` (`hsync_common/clock.py::ClockOffsetStore.record_untrusted`)
   states that no reference answered. `is_trusted()` (`hsync_common/clock.py::ClockOffsetStore.is_trusted`)
-  also requires `age() <= CLOCK_OFFSET_MAX_AGE_SECONDS`, and `observe()`
-  revokes trust on a wall/monotonic divergence above
+  also requires `age() <= CLOCK_OFFSET_MAX_AGE_SECONDS` for a measured anchor;
+  `LOCAL` does not expire because it is the clock itself, not a claim about it.
+  `observe()` revokes trust on a wall/monotonic divergence above
   `CLOCK_STEP_THRESHOLD_SECONDS` (a time-daemon step, a suspended VM). A host
   that cannot vouch for its clock advertises `0` (unknown) for its side of the
-  corrected-mtime tie-break, so content identity decides (ADR-0054). The
+  corrected-mtime tie-break, so content identity decides (ADR-0054). A slave
+  adopts a serving node's `LOCAL` basis only when its round trip is within
+  `CORRECTED_MTIME_TIE_BREAK_BOUND_SECONDS`, otherwise it records no trust and
+  reports `clock_mismatch`. The
   comparator never reads local trust: a mtime difference inside the fixed
   `CORRECTED_MTIME_TIE_BREAK_BOUND_SECONDS` guard (passed as `mtime_uncertainty`
   to `models/version.py::resolve_three_way`) is not an order (ADR-0023/0055).
@@ -560,9 +605,10 @@ reconciliation, transfers, previews and server lines.
   master PATCH handler), `hsync-android` mirror.
 - Android mirror: `TimeSync.kt` (same SNTP + HTTP/RTT algorithms).
 
-> NTP defaults (`NTP_DEFAULT_HOSTS`, `NTP_PORT`, `NTP_TIMEOUT_SECONDS`,
-> `NTP_PROBES_PER_HOST`, `CORRECTED_MTIME_MAX_FUTURE_SKEW`) live in
-> `constants.py` Clock Synchronisation section.
+> SNTP parameters (`NTP_PORT`, `NTP_TIMEOUT_SECONDS`, `NTP_PROBES_PER_HOST`,
+> `CORRECTED_MTIME_MAX_FUTURE_SKEW`) live in the `constants.py` Clock
+> Synchronisation section. `HSYNC_NTP_HOSTS` is explicit-only: no public host is
+> probed without it.
 
 ## hsync_common/models/arbitration.py (causal upload gate, ADR-0022)
 

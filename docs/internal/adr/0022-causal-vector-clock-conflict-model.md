@@ -33,7 +33,8 @@ deterministic tie-break — never by wall clock (see the source docstring for th
 
 When clocks are concurrent (true divergence), the version with the higher
 **corrected modification time** (``corrected_mtime``, the local mtime shifted
-by the clock offset measured against the server or a public SNTP host) wins.
+by the clock offset measured against the group's clock basis — the server, an
+explicit SNTP source, or the serving node's verified local clock) wins.
 When either side lacks the field or the two values tie, the deterministic
 SHA-256 fallback picks the winner. The losing content is preserved as a
 ``_conflicted_copy_`` — the only case for conflict copies (extrema ratio).
