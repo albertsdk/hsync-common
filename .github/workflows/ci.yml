@@ -17,6 +17,10 @@ jobs:
   python:
     name: lint + tests (py${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    # OIDC lets the coverage upload authenticate to Codecov without a token.
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -49,8 +53,18 @@ jobs:
       - name: Mypy (types)
         run: poetry run mypy hsync_common
 
+      # Coverage is reported from the primary matrix entry only, so Codecov
+      # receives a single report per commit; the other entries just run the suite.
       - name: Tests
-        run: poetry run pytest -q
+        run: poetry run pytest -q --cov=hsync_common --cov-report=xml
+
+      - name: Upload coverage to Codecov
+        if: matrix.python-version == '3.13'
+        uses: codecov/codecov-action@v7.1.1
+        with:
+          use_oidc: true
+          files: coverage.xml
+          fail_ci_if_error: false
 
   # Cross-platform signal (the `python` job above is Linux-only).
   # macOS runs the full suite (POSIX modes/symlinks). The Windows runner runs the
