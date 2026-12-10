@@ -59,7 +59,7 @@ these constants:
   and never decide by role.
 - Wire surface: `FileDict.version` (attach-always), upload form fields
   `vclock`/`version_id`, delta-apply metadata, WS auth/TXT capability token
-  `vector_clocks` (same protocol versions: `api/1`, `ws/1`, `p2p/1`).
+  `vector_clocks` (same protocol versions: `api/1`, `ws/1`, `p2p/2`).
 - Consumers: client `sync.py`/`sync_state.py`/`arbitration.py`, server
   `versions.py`/`arbitration.py`, Android `Version.kt`/`Arbitration.kt`
   mirrors. `protocol/fixtures.py` generates `causal-resolution-scenarios.json`

@@ -11,7 +11,7 @@ unnecessarily concentrates network and disk load. A peer-assisted path must not
 give seeders write authority, weaken checksum verification, change election or
 presence, or turn file transfer into multi-source chunking.
 
-The capability must degrade safely for mixed `p2p/1` peers and for stale or
+The capability must degrade safely for mixed `p2p/2` peers and for stale or
 spoofed mDNS hints. Inventory publication also needs a bounded, sequenced
 contract: exposing a partial snapshot, accepting an ambiguous retry, or trusting
 an old connection after a CID reconnect would make source answers incorrect.
@@ -45,7 +45,7 @@ boundaries:
    slave can serve *now* is deliberately not a rendezvous fact: it is decided by
    its authenticated WSS session and the `serve_slots` capacity it advertises
    there (ADR-0030), so a stale TXT record can never exclude a live seeder.
-5. We will keep `p2p/1`. The WSS capability is authoritative after an
+5. We will keep `p2p/2`. The WSS capability is authoritative after an
    authenticated handshake; TXT and no-key hello values are availability hints.
    Missing support or any peer-source failure degrades to master-only download.
 6. Requesters batch at most 500 unique normalized paths in
@@ -102,7 +102,7 @@ download decision.
 
 - Large p2p downloads can use another exact-hash holder while preserving the
   master's authority and fallback availability.
-- Mixed `p2p/1` fleets remain interoperable through additive capability gates.
+- Mixed `p2p/2` fleets remain interoperable through additive capability gates.
 - The master gains a role-local SQLite holder index and sequencing/quota
   machinery; publishers gain snapshot/delta lifecycle and reconnect handling.
 - Every slave seeder adds a read-only network surface, certificate pin, bounded

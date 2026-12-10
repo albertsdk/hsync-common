@@ -15,7 +15,7 @@ crash-unsafe beyond the rename, and grows with peer count because each
 
 The wire protocol is not the problem. Upload, listing, tombstone gossip,
 WS/p2p events and the ``vector_clocks`` capability already carry JSON
-``vclock`` / ``version`` dicts (``api/1``, ``ws/1``, ``p2p/1``). Only local
+``vclock`` / ``version`` dicts (``api/1``, ``ws/1``, ``p2p/2``). Only local
 persistence is inadequate.
 
 Alternatives considered:

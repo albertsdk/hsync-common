@@ -88,6 +88,7 @@ consequences accepted. Code answers "how"; these records answer "why".
 | [0062](0062-role-transition-drain.md) | Role transitions drain the serving classification; overlapped plans fail closed | Accepted |
 | [0063](0063-coherent-file-metadata-snapshot.md) | File metadata is published as a coherent snapshot | Accepted |
 | [0064](0064-download-bounded-by-response-framing.md) | A download is bounded by the response framing and identified by its digest | Accepted |
+| [0065](0065-p2p-group-presence.md) | P2P group presence, comparison epochs, and live activity | Accepted |
 
 ## Related documents
 

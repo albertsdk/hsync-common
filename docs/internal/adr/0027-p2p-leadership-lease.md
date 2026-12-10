@@ -34,8 +34,8 @@ that stops being the elected master **yields immediately**:
    yield window and a handshake still in flight is not admitted — both observe
    the publish epoch,
 2. it revokes its incumbency — clears the local `server_ready` flag *and*
-   re-registers its mDNS record without `server_ready` (and without the
-   `connected` presence count),
+   re-registers its mDNS record without `server_ready`; group presence is the
+   authoritative `GroupPresence` roster, not a TXT scalar,
 3. it logs a parsable `[MASTER YIELD]` marker (mirrored in Android).
 
 The yield is driven by the rendezvous loop, which re-checks `is_master()` on

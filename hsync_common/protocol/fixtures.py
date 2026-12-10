@@ -122,7 +122,6 @@ def _p2p_txt_record() -> dict[str, Any]:
         "server_ready": "true",
         "epoch": "3",
         "inbound": "true",
-        "connected": "3",
         "heartbeat": "7",
     }
 

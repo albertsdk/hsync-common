@@ -18,7 +18,7 @@ That leaves a whole class of real deployments without sync: two home users on
 mobile links, a laptop tethered to a phone, a remote site on LTE. TCP hole
 punching does not solve it (symmetric NAT, and it would require simultaneous
 open), and moving the data plane to UDP/QUIC to make UDP hole punching possible
-means rewriting `p2p/1`. The one element that is always publicly reachable — and
+means rewriting `p2p/2`. The one element that is always publicly reachable — and
 already authenticated, authorized and rate-limited — is the rendezvous.
 
 ## Decision

@@ -109,7 +109,7 @@ ready, the client sends a **second `register`** that publishes `endpoints[]`
 ## Data relay
 
 The relay gets two peers that no inbound NAT mapping reaches (carrier-grade NAT,
-a hotspot behind a carrier) onto the `p2p/1` data plane. The node pairs them and
+a hotspot behind a carrier) onto the `p2p/2` data plane. The node pairs them and
 forwards their bytes, which stay **opaque**: it never terminates or inspects the
 payload, so it sees no content, file name or credential, and the peers keep
 authenticating each other by certificate pinning. Inside the paired stream the
@@ -152,7 +152,7 @@ produce it).
 
 ## See also
 
-- [p2p Protocol spec](p2p-protocol.md) — the data plane (`p2p/1`).
+- [p2p Protocol spec](p2p-protocol.md) — the data plane (`p2p/2`).
 - [`hsync-client` — Sync across networks (rendezvous)](https://github.com/albertsdk/hsync-client/blob/main/docs/p2p-rendezvous.md) — the operator how-to.
 - [`hsync-rendezvous` — Usage: Group keys](https://github.com/albertsdk/hsync-rendezvous/blob/main/docs/usage.md#group-keys---keys-fd----keys-file) — the node-side keys file (one `bucket=<hex-key>` line per bucket) and the `--protected-bucket`/`--private` flags.
 - [Protocol guide](protocol.md) — the versioned channels at a glance.

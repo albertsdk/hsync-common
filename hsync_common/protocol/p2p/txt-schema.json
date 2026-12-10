@@ -1,5 +1,5 @@
 {
-  "$id": "https://hsync.dev/protocol/p2p/1",
+  "$id": "https://hsync.dev/protocol/p2p/2",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Contract for the mDNS service TXT record. All values are strings (mDNS encoding). Generated from hsync_common.protocol.schemas.",
@@ -18,11 +18,6 @@
       "enum": [
         "true"
       ],
-      "type": "string"
-    },
-    "connected": {
-      "description": "Count of clients currently connected to this bucket's share (master included). Present only on a serving master; informational, never part of the election.",
-      "pattern": "^[0-9]+$",
       "type": "string"
     },
     "delta": {
@@ -76,7 +71,7 @@
       "type": "string"
     },
     "protocol": {
-      "const": "p2p/1"
+      "const": "p2p/2"
     },
     "readonly_permissions": {
       "description": "This node's local filesystem can represent only the owner-write bit (Windows): permission-only comparisons are projected to it.",
@@ -106,6 +101,6 @@
     "protocol",
     "sync_direction"
   ],
-  "title": "HSYNC p2p mDNS/TXT record (p2p/1)",
+  "title": "HSYNC p2p mDNS/TXT record (p2p/2)",
   "type": "object"
 }

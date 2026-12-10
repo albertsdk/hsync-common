@@ -78,7 +78,7 @@ strictly above everything the node has ever published.
 ### 7. Capability, not version bump
 
 A `Capability.vector_clocks` is advertised on the authenticated handshakes
-(WS auth, p2p WSS) within the same protocol version (`api/1`, `ws/1`, `p2p/1`).
+(WS auth, p2p WSS) within the same protocol version (`api/1`, `ws/1`, `p2p/2`).
 Version metadata is attached to file payloads (`FileDict.version`)
 unconditionally by new builds; old peers ignore unknown fields. Absent metadata
 ⇒ empty clock, handled natively by the same matrix.

@@ -30,12 +30,12 @@ lives in `P2P_TXT_KEYS`; do not introduce keys outside it.
 | `cid` | string | Unique client id; strictly alphanumeric (`[A-Za-z0-9]{21}`), so it always starts with a letter or digit; final election tiebreaker. |
 | `bucket` | string | Bucket served/synced. |
 | `version` | string | Semantic app version (informational only). |
-| `protocol` | string | p2p protocol version (`p2p/1`); mismatched peers are ignored. |
+| `protocol` | string | p2p protocol version (`p2p/2`); mismatched peers are ignored. |
 | `sync_direction` | string | `bidirectional` (preferred), `upload-only`, `download-only`. |
 
 **Optional keys** (present only when meaningful/true): `group`, `https`,
 `cert_fp`, `compression`, `delta`, `server_ready`, `prefer_master`,
-`never_master`, `inbound`, `epoch`, `connected`, `heartbeat`, `peer_download`,
+`never_master`, `inbound`, `epoch`, `heartbeat`, `peer_download`,
 `readonly_permissions`.
 
 `inbound` marks a node that confirms an externally dialable data-plane endpoint
@@ -187,23 +187,45 @@ HTTPS/WSS session inside it is unchanged.
   session: the peer is not reaped while it is up, and a path change drops it
   without touching the elector's view.
 
-## Presence counters
+## Group presence
 
-`connected` (a stringified non-negative integer, advertised only by a serving
-master) carries the number of slaves currently connected to the master's
-WebSocket. It is **diagnostic only**: it never participates in the election
-and is never trusted for gating decisions. Slaves use it to display the
-display-ready group presence pair
+The serving master is the single source of truth for the p2p roster. It records
+discovery hints, admitted WebSocket sessions and authenticated HTTPS requests in
+one coordinator (`hsync_common.models.presence.GroupPresence`) and publishes the
+snapshot on two lifecycle stages:
 
-- `connected = 1 + peers' connected` (the master itself always counts as
-  connected; clamped to `total` against stale records)
-- `total = 1 + alive mDNS peers`
+- **HTTPS bootstrap.** An admitted peer fetches `GET /api/v1/presence` during its
+  initial sync, before the steady-state WebSocket exists. The first request
+  issues a short-lived, CID/address-bound `session_token`; later polls present
+  it. The endpoint returns `protocol_version`, `presence` and the token. The
+  token only correlates the bootstrap: it grants no write access and never
+  bypasses the existing bucket/role/transport checks.
+- **WebSocket control frame.** On admission and after every roster change the
+  master broadcasts `{"type": "presence", "presence": {...}}`. A slave dispatches
+  this frame before file-event handling, applies the snapshot and stops its
+  HTTPS poll. The master also sends the current snapshot immediately after
+  admitting a slave. The frame is master→slave only and is codified in
+  `hsync_common/protocol/p2p/wss-schema.json` (`presence`/`groupPresence`
+  definitions, enums derived from `hsync_common/models/presence.py`).
 
-which mirrors the server-mode `presence` WebSocket frame shape
-(`hsync_common.protocol.handshake.build_ws_presence`,
-`{"type": "presence", "connected", "total"}`). The same pair is the payload of
-the `peers` structured UI event (schema v2), so desktop and mobile surfaces
-render one shared "connected/total" value across both transports.
+The snapshot has independent connection (`discovered`/`connected`/`offline`),
+activity (`unknown`/`idle`/`transferring`) and inventory
+(`unknown`/`pending`/`published`/`not_applicable`) axes, plus a bounded offline
+grace. The master derives `activity` from the data-plane serves it hands to a
+peer (counting concurrent serves) and attaches each device's `backlog` from the
+last completed comparison, clearing it when the latest pass cannot complete
+(awaiting a pending publisher, or no comparable device) so a stale verdict never
+survives. `up_to_date` is therefore a verified zero backlog rather than a
+connected link, a published index, or the device's inventory size. It does not
+carry transfer paths or per-file progress. A data-plane-only
+peer is connected from its first authenticated request, so it is visible during
+the initial sync; a non-publishing peer is `not_applicable` and never blocks a
+serving comparison. The `authority_cid`, opaque `authority_instance`,
+`generation` and `revision` identify the serving stint and invalidate stale
+snapshots. The observing device's own CID travels in the local `group_presence`
+UI event envelope (`self_cid`), never in the shared snapshot, so a front-end marks
+"this device" without trusting a broadcast field; server-mode account counts keep
+their separate `presence` frame and `peers` event.
 
 ## Time authority (`GET /api/v1/time`)
 
@@ -296,8 +318,8 @@ unauthenticated path. The frames are built by
 Android):
 
 1. The master greets first:
-   - **With a p2p key** — `{"type": "auth_required", "protocol_version": "p2p/1", "capabilities": [...]}`.
-   - **Without a p2p key** — `{"type": "hello", "protocol_version": "p2p/1", "capabilities": [...]}` (the slave replies with the same shape plus its `cid`).
+   - **With a p2p key** — `{"type": "auth_required", "protocol_version": "p2p/2", "capabilities": [...]}`.
+   - **Without a p2p key** — `{"type": "hello", "protocol_version": "p2p/2", "capabilities": [...]}` (the slave replies with the same shape plus its `cid`).
 2. On the auth path the slave replies
    `{"type": "auth", "token", "cid", "protocol_version", "capabilities"}`; the
    master validates the CID format **first**, then the `protocol_version` (hard
@@ -472,7 +494,7 @@ serving side holds one read chunk of memory and writes no temporary copy.
 
 ### Inventory frames
 
-Inventory extends `p2p/1`. Slave to master snapshot:
+Inventory extends `p2p/2`. Slave to master snapshot:
 
 ```json
 {
@@ -713,12 +735,12 @@ happens on **network-partition heal** (the two sides elected different masters,
 and a `prefer_master` peer wins at parity when they converge) — it **yields
 immediately**: it stops its HTTP/WSS servers, revokes its incumbency by
 clearing the local `server_ready` flag and updating its mDNS record in place
-without `server_ready`/`connected`, and logs `[MASTER YIELD]`. A yielded node is
+without `server_ready`, and logs `[MASTER YIELD]`. A yielded node is
 therefore no longer an incumbent in any peer's election, closing the *zombie
 incumbent* window (a node that had stopped serving but still advertised
 `server_ready=true`).
 
-A master's `server_ready`/`connected` TXT changes are always published
+A master's `server_ready` TXT changes are always published
 **in place** (`zeroconf.update_service`), never as an unregister+register cycle:
 an unregister broadcasts a goodbye that every slave would observe as a spurious
 `remove_service` for the master (a "Peer disconnected" + re-election churn) for

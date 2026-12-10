@@ -24,22 +24,25 @@ produce a verdict nobody verified.
 
 ## Decision
 
-A serving pass reports **one row per live device** and stamps every per-file row
-with its coverage.
+A serving pass reports **one row per expected or published device** and stamps
+every per-file row with its coverage.
 
 * ``device_status`` carries, per live device, ``held`` (identities it published),
   ``pending_here`` (its identities the share lacks) and ``pending_there`` (share
   identities it does not hold). It is emitted inside the
-  ``status_pass_start``/``status_pass_end`` bracket, before the per-file rows.
+  ``comparison_start``/``comparison_end`` bracket, before the per-file rows.
 * ``file_status`` carries ``holders`` and ``devices``: how many of the compared
   devices hold the identity. A row is plain *in sync* only when
   ``holders == devices``. It also carries ``synced_at``: the moment this device
   last agreed on the path's shared version, read from the causal state store
   (``0`` when it holds no agreement). The engine owns that timestamp, so every
   front-end dates the row the same way and a restart does not erase it.
-* ``sync_pending`` carries ``devices``/``expected``: a pass refuses to classify
-  while a live session has no committed snapshot, so the front-end shows the
-  waiting state with the count instead of a verdict on a partial group.
+* ``comparison_end(outcome=awaiting_inventory|no_comparable_devices)`` carries
+  ``expected``/``published``/``missing_cids``: a pass refuses to classify while
+  an expected inventory publisher has no committed snapshot, so the front-end
+  shows the waiting state and names the missing device instead of presenting a
+  partial group as verified. A connected device that does not publish an
+  inventory is ``not_applicable`` and never blocks the pass.
 
 A front-end renders the **worst device** (largest ``pending_here +
 pending_there``) in its aggregate and lists every device in the detail. With one
@@ -57,8 +60,8 @@ holder count and the per-device tallies come from the same read
 - The aggregate answers the group question: "all in sync" means every device is.
 - A lagging device is named with its own backlog instead of dissolving into a
   union count.
-- Partial inventories can no longer produce a verdict; the waiting state carries
-  how many devices published out of how many are connected.
+- A partial inventory produces the waiting outcome, never a verdict; the state
+  carries how many expected publishers published and which are missing.
 - Per-row coverage keeps the table honest without a new column (a numeric
   suffix, language-neutral).
 

@@ -7,7 +7,7 @@ constants in consumers.
 
 | Symbol | Location | Purpose |
 | ------ | -------- | ------- |
-| `PROTOCOL_VERSION_REST/WS/P2P` | `hsync_common/protocol/handshake.py::PROTOCOL_VERSION_REST` | `api/1`, `ws/1`, `p2p/1` |
+| `PROTOCOL_VERSION_REST/WS/P2P` | `hsync_common/protocol/handshake.py::PROTOCOL_VERSION_REST` | `api/1`, `ws/1`, `p2p/2` |
 | `Capability` (StrEnum) | `hsync_common/protocol/handshake.py::Capability` | feature tokens; `ALL_CAPABILITIES` `hsync_common/protocol/handshake.py::ALL_CAPABILITIES`; includes `delta`, `vector_clocks`, `index` (publishes a read-only inventory), p2p `peer_download`
 (serves blocks, ADR-0028) and `readonly_permissions` (lossy host: only the owner-write bit
 is representable, so permission-only comparisons project onto it) |
@@ -91,7 +91,7 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   client and consumed by desktop/android (incl. `sync_paused`,
   `transfer_failed`, `fingerprint_changed`, `auth_required`, `pairing_needed`,
   `duplicate_identity`, `security_rejected`, `rendezvous`, `no_master`, `no_peers`,
-  `sync_pending`, `folder_size`, `ready`).
+  `comparison_end(outcome=awaiting_inventory|no_comparable_devices)`, `folder_size`, `ready`).
 - `ConnectionErrorCode` StrEnum (`hsync_common/protocol/events.py::ConnectionErrorCode`) — the
   stable transport-failure cause attached to an `error` event with
   `reason="connection"` (`dns|refused|timeout|tls|unreachable|proxy|unknown`), optional
@@ -111,15 +111,15 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   error before exiting.
 - `no_peers` is emitted by the client when a p2p one-shot aborts because no peer
   was discovered (`P2P_NO_PEER`).
-- `sync_pending` is emitted by a serving master when it cannot classify its share
+- `comparison_end(outcome=awaiting_inventory|no_comparable_devices)` is emitted by a serving master when it cannot classify its share
   yet: `reason="no_device"` (nothing connected) or `reason="awaiting_inventory"`
   (a device is connected but has not published its inventory). It is never a
   verdict on the files, and a consumer shows a waiting/unknown state.
-- `preview_start` / `preview_end` (`hsync_common/protocol/events.py::UiEventName.preview_start`)
-  bracket the comparison **this front-end asked for**: only `preview_end`
+- `comparison_start` / `comparison_end` (`hsync_common/protocol/events.py::UiEventName.comparison_start`)
+  bracket the comparison **this front-end asked for**: only `comparison_end`
   satisfies the confirmation state that leads to a sync request.
-- `status_pass_start` / `status_pass_end`
-  (`hsync_common/protocol/events.py::UiEventName.status_pass_start`) bracket a **serving
+- `comparison_start` / `comparison_end`
+  (`hsync_common/protocol/events.py::UiEventName.comparison_start`) bracket a **serving
   device's** classification pass — emitted around every pass of
   `hsync-client/hsync_client/master_status.py::MasterSyncStatus.run_now`, whatever
   triggered the pass. They are the serving-side counterpart of the preview
@@ -146,7 +146,7 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   `hsync-client/hsync_client/sync_state.py::synced_at_for_relpath`. It is a
   required field of that event
   (`hsync_common/protocol/events.py::_REQUIRED_PAYLOAD`), so a front-end dates a
-  row from the engine instead of its own clock. `sync_pending` carries
+  row from the engine instead of its own clock. `comparison_end(outcome=awaiting_inventory|no_comparable_devices)` carries
   `devices` / `expected` while a connected device has not committed its inventory
   snapshot — a pass never classifies a partial group.
 - `dir_status` (`hsync_common/protocol/events.py::UiEventName.dir_status`) reports a
@@ -334,7 +334,7 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   to its transport as if they had arrived
   (`hsync_common/protocol/transfer_progress.py::build_p2p_file_progress`,
   `validate_p2p_file_progress`; keys `type`, `file`, `transferred`, `total`).
-- It is **bidirectional** on `p2p/1`: `masterToSlave` carries the master's stored
+- It is **bidirectional** on `p2p/2`: `masterToSlave` carries the master's stored
   bytes for a peer's upload, `slaveToMaster` the slave's received bytes for a file
   the master is serving (`hsync_common/protocol/schemas.py::build_p2p_wss_schema`).
   `file` is a canonical bucket-relative path; the counts are non-negative wire

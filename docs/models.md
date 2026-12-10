@@ -175,6 +175,19 @@ Wire models for rsync-style block-level sync:
 | `DeltaInstructions` | Ordered operations to rebuild the new file from base + literals |
 | `DeltaApplyMetadata` | Metadata for delta upload (cid, base/new SHA-256, block size, ops, …) |
 
+## GroupPresence
+
+`hsync_common/models/presence.py::GroupPresence` is the authoritative P2P roster
+produced by the serving master and rendered by every client. It carries an
+authority CID and opaque serving-stint instance, a `generation`/`revision`,
+and a list of `DevicePresence` entries with independent `connection`
+(`discovered`/`connected`/`offline`), `activity`
+(`unknown`/`idle`/`transferring`) and `inventory`
+(`unknown`/`pending`/`published`/`not_applicable`) axes, plus last-seen and an
+optional backlog. Counts and the display label derive from the roster; transfer
+paths and local rates do not travel in it. The same payload is the `group_presence`
+UI event and the P2P `presence` WebSocket frame.
+
 ## TimeSyncReply
 
 The body of `GET /api/v1/time`, answered identically by the sync server and the

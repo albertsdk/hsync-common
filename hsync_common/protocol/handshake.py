@@ -41,6 +41,7 @@ __all__ = [
     "P2PAuthFrame",
     "P2PAuthRequiredFrame",
     "P2PAuthResultFrame",
+    "P2PGroupPresenceFrame",
     "P2PHelloFrame",
     "WsAuthRequest",
     "WsAuthResponse",
@@ -49,6 +50,7 @@ __all__ = [
     "build_p2p_auth_failed",
     "build_p2p_auth_ok",
     "build_p2p_auth_required",
+    "build_p2p_group_presence",
     "build_p2p_hello",
     "build_ws_auth_error",
     "build_ws_auth_ok",
@@ -62,7 +64,7 @@ __all__ = [
 # to that channel's wire shape; the matching peer then hard-fails the handshake.
 PROTOCOL_VERSION_REST = "api/1"
 PROTOCOL_VERSION_WS = "ws/1"
-PROTOCOL_VERSION_P2P = "p2p/1"
+PROTOCOL_VERSION_P2P = "p2p/2"
 
 
 class Capability(StrEnum):
@@ -202,6 +204,23 @@ def build_ws_presence(*, connected: int, total: int) -> WsPresenceFrame:
         "connected": connected,
         "total": total,
     }
+
+
+class P2PGroupPresenceFrame(TypedDict):
+    """Master → slave structured roster frame on the P2P WebSocket.
+
+    The body is the serialized ``hsync_common.models.presence.GroupPresence``;
+    the shared model validates the shape. It is not the central server's scalar
+    bucket-account frame above.
+    """
+
+    type: str  # always "presence"
+    presence: dict
+
+
+def build_p2p_group_presence(presence: dict) -> P2PGroupPresenceFrame:
+    """Build the P2P master's authoritative roster frame."""
+    return {"type": "presence", "presence": presence}
 
 
 class P2PAuthRequiredFrame(TypedDict):

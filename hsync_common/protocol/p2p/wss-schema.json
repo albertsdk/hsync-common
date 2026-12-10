@@ -25,7 +25,7 @@
           "type": "string"
         },
         "protocol_version": {
-          "const": "p2p/1"
+          "const": "p2p/2"
         },
         "serve_slots": {
           "description": "Concurrent peer-download response bodies this seeder accepts; the requester uses it as its per-seeder admission limit (ADR-0028).",
@@ -54,7 +54,7 @@
       "additionalProperties": false,
       "properties": {
         "protocol_version": {
-          "const": "p2p/1"
+          "const": "p2p/2"
         },
         "reason": {
           "type": "string"
@@ -97,7 +97,7 @@
           "uniqueItems": true
         },
         "protocol_version": {
-          "const": "p2p/1"
+          "const": "p2p/2"
         },
         "status": {
           "const": "ok"
@@ -137,7 +137,7 @@
           "uniqueItems": true
         },
         "protocol_version": {
-          "const": "p2p/1"
+          "const": "p2p/2"
         },
         "type": {
           "const": "auth_required"
@@ -358,6 +358,142 @@
       "title": "P2PFileProgress",
       "type": "object"
     },
+    "groupBacklog": {
+      "additionalProperties": false,
+      "properties": {
+        "held": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pending_here": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pending_there": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pending_here",
+        "pending_there",
+        "held"
+      ],
+      "title": "P2PGroupBacklog",
+      "type": "object"
+    },
+    "groupDevice": {
+      "additionalProperties": false,
+      "properties": {
+        "activity": {
+          "enum": [
+            "unknown",
+            "idle",
+            "transferring"
+          ]
+        },
+        "backlog": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/groupBacklog"
+            }
+          ]
+        },
+        "cid": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "connection": {
+          "enum": [
+            "discovered",
+            "connected",
+            "offline"
+          ]
+        },
+        "inventory": {
+          "enum": [
+            "unknown",
+            "pending",
+            "published",
+            "not_applicable"
+          ]
+        },
+        "label": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "last_seen": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "role": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "cid",
+        "label",
+        "role",
+        "connection",
+        "activity",
+        "inventory",
+        "last_seen",
+        "backlog"
+      ],
+      "title": "P2PGroupDevice",
+      "type": "object"
+    },
+    "groupPresence": {
+      "additionalProperties": false,
+      "properties": {
+        "authority_cid": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "authority_instance": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "devices": {
+          "items": {
+            "$ref": "#/$defs/groupDevice"
+          },
+          "type": "array"
+        },
+        "generation": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "revision": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "updated_at": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "authority_cid",
+        "authority_instance",
+        "generation",
+        "revision",
+        "devices",
+        "updated_at"
+      ],
+      "title": "P2PGroupPresence",
+      "type": "object"
+    },
     "hello": {
       "additionalProperties": false,
       "properties": {
@@ -383,7 +519,7 @@
           "type": "string"
         },
         "protocol_version": {
-          "const": "p2p/1"
+          "const": "p2p/2"
         },
         "serve_slots": {
           "description": "Concurrent peer-download response bodies this seeder accepts; the requester uses it as its per-seeder admission limit (ADR-0028).",
@@ -691,6 +827,23 @@
       "title": "P2PInventoryUpsertEntry",
       "type": "object"
     },
+    "presence": {
+      "additionalProperties": false,
+      "properties": {
+        "presence": {
+          "$ref": "#/$defs/groupPresence"
+        },
+        "type": {
+          "const": "presence"
+        }
+      },
+      "required": [
+        "type",
+        "presence"
+      ],
+      "title": "P2PGroupPresenceFrame",
+      "type": "object"
+    },
     "symlink": {
       "additionalProperties": false,
       "properties": {
@@ -738,7 +891,7 @@
       "type": "object"
     }
   },
-  "$id": "https://hsync.dev/protocol/p2p/1/wss",
+  "$id": "https://hsync.dev/protocol/p2p/2/wss",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Wire contract for the p2p master⇄slave WebSocket handshake and peer inventory channel (ADR-0024, ADR-0028). Generated from hsync_common.protocol.schemas; do not hand-edit.",
   "masterToSlave": {
@@ -763,6 +916,9 @@
       },
       {
         "$ref": "#/$defs/fileProgress"
+      },
+      {
+        "$ref": "#/$defs/presence"
       }
     ]
   },
@@ -785,6 +941,6 @@
       }
     ]
   },
-  "title": "HSYNC p2p WebSocket protocol (p2p/1)",
+  "title": "HSYNC p2p WebSocket protocol (p2p/2)",
   "x-maxMessageBytes": 2097152
 }

@@ -25,6 +25,7 @@ from hsync_common.constants import CONTENT_TYPE_JSON
 from hsync_common.ids import CID_PATTERN
 from hsync_common.models.event import EventName
 from hsync_common.models.file import FileDict
+from hsync_common.models.presence import ActivityState, ConnectionState, InventoryState
 from hsync_common.path_validation import MAX_REMOTE_RELPATH_BYTES
 
 from .handshake import (
@@ -78,7 +79,6 @@ P2P_TXT_OPTIONAL_KEYS: tuple[str, ...] = (
     "never_master",
     "inbound",
     "epoch",
-    "connected",
     "heartbeat",
     "peer_download",
     "readonly_permissions",
@@ -703,6 +703,91 @@ def _p2p_file_progress() -> dict[str, Any]:
     }
 
 
+def _p2p_presence() -> dict[str, Any]:
+    """Master's authoritative group roster control frame.
+
+    ``slaveToMaster`` never carries it: membership is owned by the serving
+    authority (the model in :mod:`hsync_common.models.presence`). The enum values
+    are derived from that model so the wire contract cannot drift from it.
+    """
+    return {
+        "type": "object",
+        "title": "P2PGroupPresenceFrame",
+        "properties": {
+            "type": {"const": "presence"},
+            "presence": {"$ref": "#/$defs/groupPresence"},
+        },
+        "required": ["type", "presence"],
+        "additionalProperties": False,
+    }
+
+
+def _p2p_group_presence() -> dict[str, Any]:
+    return {
+        "type": "object",
+        "title": "P2PGroupPresence",
+        "properties": {
+            "authority_cid": {"type": "string", "minLength": 1},
+            "authority_instance": {"type": "string", "minLength": 1},
+            "generation": _p2p_wire_int(),
+            "revision": _p2p_wire_int(),
+            "updated_at": {"type": "number"},
+            "devices": {"type": "array", "items": {"$ref": "#/$defs/groupDevice"}},
+        },
+        "required": [
+            "authority_cid",
+            "authority_instance",
+            "generation",
+            "revision",
+            "devices",
+            "updated_at",
+        ],
+        "additionalProperties": False,
+    }
+
+
+def _p2p_group_device() -> dict[str, Any]:
+    return {
+        "type": "object",
+        "title": "P2PGroupDevice",
+        "properties": {
+            "cid": {"type": "string", "minLength": 1},
+            "label": {"type": "string", "minLength": 1},
+            "role": {"type": "string", "minLength": 1},
+            "connection": {"enum": [state.value for state in ConnectionState]},
+            "activity": {"enum": [state.value for state in ActivityState]},
+            "inventory": {"enum": [state.value for state in InventoryState]},
+            "last_seen": {"type": ["number", "null"]},
+            "backlog": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/groupBacklog"}]},
+        },
+        "required": [
+            "cid",
+            "label",
+            "role",
+            "connection",
+            "activity",
+            "inventory",
+            "last_seen",
+            "backlog",
+        ],
+        "additionalProperties": False,
+    }
+
+
+def _p2p_group_backlog() -> dict[str, Any]:
+    return {
+        "type": "object",
+        "title": "P2PGroupBacklog",
+        "properties": {
+            "pending_here": _p2p_wire_int(),
+            "pending_there": _p2p_wire_int(),
+            "held": _p2p_wire_int(),
+        },
+        "required": ["pending_here", "pending_there", "held"],
+        "additionalProperties": False,
+    }
+
+
 def build_p2p_wss_schema() -> dict[str, Any]:
     """Build the LAN WebSocket JSON Schema from the Python SSOT.
 
@@ -755,6 +840,10 @@ def build_p2p_wss_schema() -> dict[str, Any]:
                 ]
             },
             "fileProgress": _p2p_file_progress(),
+            "groupBacklog": _p2p_group_backlog(),
+            "groupDevice": _p2p_group_device(),
+            "groupPresence": _p2p_group_presence(),
+            "presence": _p2p_presence(),
         },
         "masterToSlave": {
             "oneOf": [
@@ -765,6 +854,7 @@ def build_p2p_wss_schema() -> dict[str, Any]:
                 {"$ref": "#/$defs/fileEvent"},
                 {"$ref": "#/$defs/inventoryAck"},
                 {"$ref": "#/$defs/fileProgress"},
+                {"$ref": "#/$defs/presence"},
             ]
         },
         "slaveToMaster": {
@@ -826,15 +916,6 @@ def build_p2p_txt_schema() -> dict[str, Any]:
             "description": (
                 "This node's local filesystem can represent only the owner-write "
                 "bit (Windows): permission-only comparisons are projected to it."
-            ),
-        },
-        "connected": {
-            "type": "string",
-            "pattern": r"^[0-9]+$",
-            "description": (
-                "Count of clients currently connected to this bucket's share "
-                "(master included). Present only on a serving master; "
-                "informational, never part of the election."
             ),
         },
         "heartbeat": {

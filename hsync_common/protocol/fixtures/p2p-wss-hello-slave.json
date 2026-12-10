@@ -5,6 +5,6 @@
     "publishes_index"
   ],
   "cid": "TestClientX1234567890",
-  "protocol_version": "p2p/1",
+  "protocol_version": "p2p/2",
   "type": "hello"
 }

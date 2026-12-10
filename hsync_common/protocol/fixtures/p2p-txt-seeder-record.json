@@ -7,7 +7,7 @@
   "https": "true",
   "inbound": "true",
   "peer_download": "true",
-  "protocol": "p2p/1",
+  "protocol": "p2p/2",
   "sync_direction": "download-only",
   "version": "1.0.0"
 }

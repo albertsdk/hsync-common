@@ -13,6 +13,7 @@ import pytest
 from hsync_common.ids import CID_PATTERN
 from hsync_common.models.event import Event, EventName
 from hsync_common.models.file import File, FileDict
+from hsync_common.models.presence import ActivityState, ConnectionState, InventoryState
 from hsync_common.protocol import (
     P2P_SOURCES_SCHEMA_PATH,
     P2P_TXT_SCHEMA_PATH,
@@ -158,6 +159,21 @@ class TestP2PWssSchemaSource:
         assert {"$ref": "#/$defs/inventory"} in schema["slaveToMaster"]["oneOf"]
         assert {"$ref": "#/$defs/inventoryAck"} in schema["masterToSlave"]["oneOf"]
         assert {"$ref": "#/$defs/fileEvent"} in schema["slaveToMaster"]["oneOf"]
+
+    def test_presence_is_a_master_only_roster_frame(self):
+        """The roster is a master → slave control frame with model-derived axes."""
+        schema = build_p2p_wss_schema()
+        defs = schema["$defs"]
+
+        assert {"$ref": "#/$defs/presence"} in schema["masterToSlave"]["oneOf"]
+        assert {"$ref": "#/$defs/presence"} not in schema["slaveToMaster"]["oneOf"]
+        assert defs["presence"]["properties"]["type"]["const"] == "presence"
+        assert set(defs["presence"]["required"]) == {"type", "presence"}
+
+        device = defs["groupDevice"]["properties"]
+        assert device["connection"]["enum"] == [state.value for state in ConnectionState]
+        assert device["activity"]["enum"] == [state.value for state in ActivityState]
+        assert device["inventory"]["enum"] == [state.value for state in InventoryState]
 
     def test_file_progress_is_a_bidirectional_frame(self):
         """The receiver publishes the delivery progress, in either direction."""

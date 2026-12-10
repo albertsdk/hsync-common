@@ -34,11 +34,13 @@ shared** peer state:
 2. Both plans run over **one** `PeerManager`: `RendezvousPlanState.create_peer_manager`
    is the single construction point, `start(peer_manager=...)` lets a plan adopt
    a shared instance, and the hybrid builds the manager once and injects it into
-   both. A peer seen through both sources is one entry, so the election sees one
-   candidate set and presence is never double-counted.
+   both. A peer seen through both sources is one candidate, so the election sees
+   one set; the authoritative device roster is produced separately by the serving
+   master (`GroupPresence`), never by summing discovery sources.
 3. `wait_for_rendezvous` blocks on the shared condition once. The mDNS child owns
-   the presence pair (extracted as `emit_rendezvous_status`), the rendezvous child
-   owns the rendezvous log, so the combined wait reports presence exactly once.
+   the diagnostic peer count, the rendezvous child owns the rendezvous log, and
+   neither is a p2p presence contract; the master publishes the roster over the
+   authenticated presence channel.
    A source that stops for good — the rendezvous refusing trust — is disabled on
    its own ([ADR-0045](0045-rendezvous-source-degradation.md)): the remaining
    sources keep the group discoverable, so a failure in one source is never a
@@ -67,8 +69,8 @@ through the rendezvous (the node is a registry, not a relay).
   (and, behind the same NAT, over the local candidate per
   [ADR-0038](0038-rendezvous-endpoint-candidate-list.md)) instead of by a hairpin
   route through the node.
-- Presence is emitted once and the election is single, because peer state is
-  shared rather than duplicated.
+- Discovery is merged once and the election is single, because peer state is
+  shared rather than duplicated; presence is the serving master's roster.
 - The rendezvous lease cadence (spec `rdv-1.md`: refresh every 30 s) is
   unchanged; mDNS adds only local broadcast, which does not consume the node's
   rate budget.

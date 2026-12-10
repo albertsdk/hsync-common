@@ -70,7 +70,7 @@ __all__ = [
 
 # The only accepted event schema version. A mismatching value is rejected
 # outright instead of being interpreted.
-EVENTS_SCHEMA_VERSION = 2
+EVENTS_SCHEMA_VERSION = 3
 
 
 class UiEventName(StrEnum):
@@ -118,16 +118,13 @@ class UiEventName(StrEnum):
     master_conflict = "master_conflict"  # master conflict / takeover
     no_master = "no_master"  # no master elected (all peers never-master)
     no_peers = "no_peers"  # a p2p one-shot aborted: no peer discovered
-    sync_pending = (
-        "sync_pending"  # classification not possible yet: reason=no_device|awaiting_inventory
-    )
-    preview_start = "preview_start"  # dry-run preview scan started
-    preview_end = "preview_end"  # dry-run preview scan ended
-    # The serving side's own pass: a p2p master compares the share it holds with
-    # the inventories the devices published. A distinct pair, so a classification
-    # never consumes the preview above (only preview_end may confirm a sync).
-    status_pass_start = "status_pass_start"  # serving-side classification started
-    status_pass_end = "status_pass_end"  # serving-side classification ended
+    # One comparison burst, tagged with an engine-local ``comparison_id`` and a
+    # ``producer`` (preview|serving). Replaces the old producer-less preview and
+    # status-pass pairs so a consumer can attribute or discard a whole burst.
+    comparison_start = "comparison_start"  # comparison burst started
+    comparison_end = "comparison_end"  # comparison burst ended (see outcome)
+    # Authoritative p2p roster. Server mode keeps the scalar ``peers`` event.
+    group_presence = "group_presence"
     # The transfer queue of an applied cycle, announced once the plan is final and
     # before the first transfer. Emitted by hsync-client for hsync-desktop, so a
     # cycle with no preview (periodic resync, reconnect catch-up, one-shot) still
@@ -312,6 +309,26 @@ class UiEventDict(TypedDict):
     conflict_copy: NotRequired[str]  # path of the preserved local copy (conflict_resolved)
     winner: NotRequired[str]  # which side won: "remote" (master) or "local"
     source_cid: NotRequired[str]  # verified peer source for a successful full-file transfer
+    # A transfer attempt identity; progress and its terminal event carry the same
+    # value so retries or parallel same-path attempts never overwrite each other.
+    transfer_id: NotRequired[str]
+    # comparison_start / comparison_end and every row emitted inside the burst.
+    comparison_id: NotRequired[str]
+    producer: NotRequired[str]  # comparison producer: preview|serving
+    group_generation: NotRequired[int]  # P2P roster generation at comparison start
+    authority_instance: NotRequired[str]  # P2P serving stint at comparison start
+    outcome: NotRequired[str]  # comparison_end: complete|awaiting_inventory|...
+    published: NotRequired[int]  # comparison_start/end: committed remote inventories
+    missing_cids: NotRequired[list[str]]  # comparison_start/end: expected publishers missing
+    # group_presence: the serialized GroupPresence payload and the observer's
+    # own CID (local identity, never part of the authoritative wire snapshot).
+    presence: NotRequired[dict]
+    self_cid: NotRequired[str]
+    # Applied-cycle transfer queue identity; rows emitted inside the queue carry it.
+    plan_id: NotRequired[str]
+    # device_status inventory axis.
+    inventory_state: NotRequired[str]
+    connection: NotRequired[str]
     # warning / warning_cleared: the subsystem that reported the condition (a
     # ``WarningSource`` member). The front-end keys its dedup, its notification
     # category and its retraction on it, so it is an identifier, never a
@@ -348,9 +365,10 @@ class UiEventDict(TypedDict):
     # Required on that event: a front-end dates the row with it, never with its
     # own clock.
     synced_at: NotRequired[int]
-    # device_status / file_status / sync_pending: live devices compared.
+    # device_status / file_status: live devices compared.
     devices: NotRequired[int]
-    # sync_pending: connected devices whose inventory has not been published yet.
+    # comparison_end (serving, awaiting_inventory): connected devices that must be
+    # compared and how many had published their inventory when the pass closed.
     expected: NotRequired[int]
     # preview_skipped: actions the plan dropped before emitting them.
     count: NotRequired[int]
@@ -386,6 +404,9 @@ class UiEventDict(TypedDict):
 # event and every consumer would have to guess what the silence means.
 _REQUIRED_PAYLOAD: dict[UiEventName, tuple[str, ...]] = {
     UiEventName.file_status: ("state", "file", "synced_at"),
+    UiEventName.comparison_start: ("comparison_id", "producer"),
+    UiEventName.comparison_end: ("comparison_id", "producer", "outcome"),
+    UiEventName.group_presence: ("presence",),
     # The guard's side decides the wording a front-end shows: a local pause and a
     # remote pause say different things, so the publisher must state it.
     UiEventName.sync_paused: ("reason", "deletes", "local", "side"),

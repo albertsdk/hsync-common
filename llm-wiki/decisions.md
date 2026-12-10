@@ -73,7 +73,7 @@ Path confinement for remote-supplied paths uses `hsync_common.path_validation.op
 
 ## Nomenclature and capabilities
 
-- **Nomenclature**: the data-plane contract carries the `p2p/1` version suffix
+- **Nomenclature**: the data-plane contract carries the `p2p/2` version suffix
   (`PROTOCOL_VERSION_P2P`), `ProtocolVersions.p2p`, `P2P_TXT_KEYS`,
   `p2p_write_requires_key`, `protocol/p2p/`, fixtures `p2p-*.json`,
   `docs/p2p-protocol.md`, `P2P*` protocol classes and `P2P_*` bounds. `LAN`
