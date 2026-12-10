@@ -64,10 +64,10 @@ wire shape. Re-exported from `hsync_common/models/__init__.py`.
   (`hsync_common/models/file.py::_SNAPSHOT_MAX_ATTEMPTS`) and then reported as
   `None`, like a vanished file: the next scan/watcher event retries once the
   writer settles. A torn `(size, sha256sum)` pair is never published or cached —
-  readers bound a download at the declared size, so a torn pair failed every
-  transfer of the entry (`DeclaredSizeMismatchError` in `hsync-client`). An
-  atomic replace is not an incoherence: the descriptor pins the inode, so the
-  published pair is the previous complete version.
+  it would describe an entry that never existed on disk, which a consumer
+  refuses as a version it cannot serve (`RemoteVersionChangedError` in
+  `hsync-client`). An atomic replace is not an incoherence: the descriptor pins
+  the inode, so the published pair is the previous complete version.
 - `File.get` / `Dir.get` are **race-safe**: any `OSError` from
   open/hash/`fstat`/permission reads (file vanished mid-scan) degrades to `None`
   instead of aborting the sync cycle.

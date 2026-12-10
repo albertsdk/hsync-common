@@ -89,9 +89,17 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   rejects any other outright.
 - `UiEventName` StrEnum (`hsync_common/protocol/events.py::UiEventName`) — the structured events emitted by the
   client and consumed by desktop/android (incl. `sync_paused`,
-  `transfer_failed`, `fingerprint_changed`, `auth_required`, `pairing_needed`,
-  `duplicate_identity`, `security_rejected`, `rendezvous`, `no_master`, `no_peers`,
-  `sync_pending`, `folder_size`, `ready`).
+  `transfer_failed`, `transfer_deferred`, `fingerprint_changed`, `auth_required`,
+  `pairing_needed`, `duplicate_identity`, `security_rejected`, `rendezvous`,
+  `no_master`, `no_peers`, `sync_pending`, `folder_size`, `ready`).
+- A transfer attempt has three terminal outcomes, and the event names the one that
+  happened: `transfer` (committed), `transfer_failed` (gave up) and
+  `transfer_deferred` (the source no longer holds the version its listing
+  described, so the path is retried in a scheduled window). `transfer_deferred`
+  carries `attempts` and `retry_in` (seconds) as required fields
+  (`hsync_common/protocol/events.py::_REQUIRED_PAYLOAD`), because the streak and
+  the wait are the client's facts — a front-end states them instead of inferring
+  them from the clock.
 - `ConnectionErrorCode` StrEnum (`hsync_common/protocol/events.py::ConnectionErrorCode`) — the
   stable transport-failure cause attached to an `error` event with
   `reason="connection"` (`dns|refused|timeout|tls|unreachable|proxy|unknown`), optional

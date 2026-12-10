@@ -154,6 +154,10 @@ class UiEventName(StrEnum):
     duplicate_identity = "duplicate_identity"  # two live hosts present the same device ID
     # ── Transfer resilience ─────────────────────────────────────────
     transfer_failed = "transfer_failed"  # a file transfer gave up after retries
+    # An attempt that ended because the source no longer holds the version its
+    # listing described. The path is retried once the writer settles, so the
+    # row ends here without becoming a failure.
+    transfer_deferred = "transfer_deferred"
     # ── Mass-deletion guard ─────────────────────────────────────────
     sync_paused = "sync_paused"  # a safety guard paused part of a sync cycle
     # ── Conflict resolution ─────────────────────────────────────────
@@ -285,6 +289,11 @@ class UiEventDict(TypedDict):
     op: NotRequired[str]  # transfer/progress direction: download|upload|...
     file: NotRequired[str]
     size: NotRequired[int]
+    # transfer_deferred: how many deferrals the path is in a row, and the window
+    # (seconds) it is parked for. Both are the client's own facts, so a
+    # front-end states the wait instead of inferring it.
+    attempts: NotRequired[int]
+    retry_in: NotRequired[float]
     src: NotRequired[str]
     dst: NotRequired[str]
     # dir_created (absolute local directory), dir_status (bucket-relative
@@ -393,6 +402,9 @@ _REQUIRED_PAYLOAD: dict[UiEventName, tuple[str, ...]] = {
     # A warning without its cause cannot be localized: the front-end would have
     # to read the English sentence, which is exactly what the reason replaces.
     UiEventName.warning: ("source", "reason"),
+    # A deferral names the file it will retry and the wait it was parked for, so
+    # a front-end neither guesses the row's outcome nor derives the window.
+    UiEventName.transfer_deferred: ("op", "file", "attempts", "retry_in"),
 }
 
 # The accepted warning vocabulary as plain values, so a payload that carries the
