@@ -351,11 +351,12 @@ class File:
         The returned ``size``/``sha256sum`` always describe the *same* content
         version: a cached digest was stored under the identity of the content it
         describes, and a fresh one is read from the descriptor that is
-        ``fstat``-ed both before and after the read. Readers bound a download at
-        the declared size, so a torn pair would fail every transfer of the entry
-        (``DeclaredSizeMismatchError`` in ``hsync-client``). A file that keeps
-        changing under the read is therefore reported as unavailable (``None``)
-        and picked up by the next scan or watcher event once the writer settles.
+        ``fstat``-ed both before and after the read. A consumer identifies the
+        version by that pair, so a torn one would describe an entry that never
+        existed on disk (``RemoteVersionChangedError`` in ``hsync-client``). A
+        file that keeps changing under the read is therefore reported as
+        unavailable (``None``) and picked up by the next scan or watcher event
+        once the writer settles.
 
         Any :class:`OSError` from ``stat``/``open``/hash/``fstat`` (the file
         vanished or became unreadable mid-scan) degrades to ``None`` instead of

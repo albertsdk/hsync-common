@@ -353,11 +353,12 @@ class TestFileGet:
 class TestFileGetCoherentSnapshot:
     """``File.get`` never publishes a size and a digest of different versions.
 
-    A file written in place is the case that used to produce a torn pair: the
-    size was read first and the digest afterwards, so a writer appending in
-    between published a ``size`` smaller than the content its ``sha256sum``
-    described. Downloaders bound the received body at that declared size, so
-    every transfer of such an entry failed with ``DeclaredSizeMismatchError``.
+    A file written in place is where a torn pair would come from: read the size
+    first and the digest afterwards, and a writer appending in between publishes
+    a ``size`` smaller than the content its ``sha256sum`` describes. The pair is
+    what a consumer identifies the version by, so such an entry describes
+    something that never existed on disk and can never be transferred
+    (``RemoteVersionChangedError`` in ``hsync-client``).
     """
 
     def test_a_stable_file_publishes_matching_size_and_digest(self, tmp_path):

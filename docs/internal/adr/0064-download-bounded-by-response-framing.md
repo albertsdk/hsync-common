@@ -10,8 +10,8 @@ conflated two different things: *how many bytes may be written* (a transfer
 bound, whose real ceiling is the policy limit `MAX_INBOUND_SIZE`) and *which
 version the bytes are* (the content digest). A listing whose size no longer
 matched the stored version — one taken before the last write, or a torn entry —
-therefore failed every transfer mid-body with `DeclaredSizeMismatchError`, and a
-file being appended re-fired the same failure on every `modified` event.
+therefore failed every transfer mid-body, and a file being appended re-fired the
+same failure on every `modified` event.
 
 The response knows better than the listing what it is sending: an identity body
 is framed by `Content-Length`, and a chunked zstd body has no length at all
@@ -34,23 +34,35 @@ whatever version the producer last observed.
    that contradicts its own framing is a malformed source, and a canonical-server
    response whose `X-Checksum-SHA256` already names another version is refused
    before the body is read (`hsync_client/transfer.py::_validate_download_headers`).
-4. Both conditions surface as `DeclaredSizeMismatchError` and are **deferred with
-   a scheduled retry**: a per-path doubling, capped window
+4. Both conditions raise `RemoteVersionChangedError` and are **deferred with a
+   scheduled retry**: a per-path doubling, capped window
    (`hsync_client/sync.py::_defer_download`) that is coalesced while it lasts and
    cleared by a successful download. The path never enters the per-cycle
-   skip-set, and the retry is no longer driven by event arrival.
+   skip-set, and the retry is no longer driven by event arrival. The deferral is
+   its own outcome on the wire (`UiEventName.transfer_deferred`, published with
+   the streak and the window by
+   `hsync_client/sync.py::_record_download_deferral`): the row closes as a wait,
+   never as a failure. Only a streak whose window can no longer grow — the whole
+   retry budget spent — escalates to `transfer_failed` and enters the skip-set
+   for the rest of the cycle.
 
 Rejected alternatives: keeping the declared size as the bound (the defect being
 fixed); trusting the framed length without the ceiling (a hostile header could
 raise the anti-bomb bound); retrying on every `modified` event (amplification —
 one failed attempt per append); skipping the path for the cycle (hides a file
-that is converging).
+that is converging); reporting the deferral as a failure (a condition the client
+repairs by itself is not something an operator can act on).
 
 ## Consequences
 
 - A stale or torn listing no longer fails a transfer whose digest proves the
   version, and a growing file costs at most one attempt per deferral window
   instead of one per write.
+- The deferral reaches the Desktop as `transfer_deferred`: a `WARNING` log line
+  and a *waiting* row, with no problem in the badge and no system notification.
+  Verbosity is unchanged without hiding a real defect — a path that never settles
+  escalates to `transfer_failed`, which is the only outcome carrying an operator
+  action.
 - `MAX_INBOUND_SIZE` stays the only denial-of-service bound, and a test pins that
   a hostile framing header cannot raise it.
 - `X-Uncompressed-Size` is additive on the wire: a sender that omits it falls back
