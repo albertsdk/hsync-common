@@ -1,6 +1,7 @@
 {
   "file": "docs/report.bin",
   "total": 4194304,
+  "transfer_id": "fixture-transfer",
   "transferred": 1048576,
   "type": "file_progress"
 }

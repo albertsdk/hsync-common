@@ -1,0 +1,57 @@
+{
+  "presence": {
+    "authority_cid": "AlphaMaster1234567890",
+    "authority_instance": "fixture-stint",
+    "devices": [
+      {
+        "activity": "idle",
+        "backlog": null,
+        "cid": "AlphaMaster1234567890",
+        "connection": "connected",
+        "inventory": "not_applicable",
+        "label": "alpha",
+        "last_seen": null,
+        "role": "master"
+      },
+      {
+        "activity": "idle",
+        "backlog": {
+          "held": 12,
+          "pending_here": 2,
+          "pending_there": 1
+        },
+        "cid": "BravoMember1234567890",
+        "connection": "connected",
+        "inventory": "published",
+        "label": "bravo",
+        "last_seen": 1700000001.0,
+        "role": "member"
+      },
+      {
+        "activity": "transferring",
+        "backlog": null,
+        "cid": "CharlieMember12345678",
+        "connection": "connected",
+        "inventory": "pending",
+        "label": "charlie",
+        "last_seen": 1700000002.0,
+        "role": "member"
+      },
+      {
+        "activity": "unknown",
+        "backlog": null,
+        "cid": "DeltaMember1234567890",
+        "connection": "offline",
+        "inventory": "unknown",
+        "label": "delta",
+        "last_seen": 1699999900.0,
+        "role": "member"
+      }
+    ],
+    "generation": 3,
+    "revision": 7,
+    "updated_at": 1700000000.0
+  },
+  "protocol_version": "p2p/2",
+  "session_token": "example-api-token"
+}

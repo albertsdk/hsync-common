@@ -48,7 +48,7 @@ directories are applied inline with their own immediate events (`dir_status`,
 `file_transferred`, `file_renamed`), and the complete action plan remains the
 preview contract. The names are SSOT in `hsync_common/protocol/events.py::UiEventName`.
 
-`EVENTS_SCHEMA_VERSION` is 3. A row carries exactly one of `comparison_id`
+`EVENTS_SCHEMA_VERSION` is 4. A row carries exactly one of `comparison_id`
 (preview/serving comparison) or `plan_id` (applied cycle); the desktop accepts
 only the burst that belongs to its active context.
 

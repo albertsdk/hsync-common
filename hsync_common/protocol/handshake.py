@@ -43,6 +43,7 @@ __all__ = [
     "P2PAuthResultFrame",
     "P2PGroupPresenceFrame",
     "P2PHelloFrame",
+    "P2PPresenceBootstrapFrame",
     "WsAuthRequest",
     "WsAuthResponse",
     "WsPresenceFrame",
@@ -52,6 +53,7 @@ __all__ = [
     "build_p2p_auth_required",
     "build_p2p_group_presence",
     "build_p2p_hello",
+    "build_p2p_presence_bootstrap",
     "build_ws_auth_error",
     "build_ws_auth_ok",
     "build_ws_auth_request",
@@ -221,6 +223,31 @@ class P2PGroupPresenceFrame(TypedDict):
 def build_p2p_group_presence(presence: dict) -> P2PGroupPresenceFrame:
     """Build the P2P master's authoritative roster frame."""
     return {"type": "presence", "presence": presence}
+
+
+class P2PPresenceBootstrapFrame(TypedDict):
+    """HTTPS bootstrap response for a peer joining before its WebSocket exists.
+
+    ``protocol_version`` is mandatory on the P2P channel; ``session_token`` is
+    the short-lived handle later bootstrap polls present, and ``presence`` is the
+    same authoritative roster the WebSocket broadcasts. Consumers: hsync-client
+    bootstrap client, hsync-android mirror, shared fixtures/tests.
+    """
+
+    protocol_version: str
+    session_token: str
+    presence: dict
+
+
+def build_p2p_presence_bootstrap(
+    *, session_token: str, presence: dict
+) -> P2PPresenceBootstrapFrame:
+    """Build the P2P HTTPS presence bootstrap response."""
+    return {
+        "protocol_version": PROTOCOL_VERSION_P2P,
+        "session_token": session_token,
+        "presence": presence,
+    }
 
 
 class P2PAuthRequiredFrame(TypedDict):
