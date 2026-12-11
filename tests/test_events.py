@@ -142,6 +142,23 @@ class TestBuildEvent:
                 reason="inotify_watches",
             )
 
+    def test_deferred_transfer_carries_its_streak_and_window(self):
+        ev = build_event(
+            UiEventName.transfer_deferred,
+            op="download",
+            file="docs/report.pdf",
+            attempts=3,
+            retry_in=4.0,
+        )
+        assert ev["event"] == "transfer_deferred"
+        assert ev["attempts"] == 3  # type: ignore[reportTypedDictNotRequiredAccess]
+        assert ev["retry_in"] == 4.0  # type: ignore[reportTypedDictNotRequiredAccess]
+
+    def test_deferred_transfer_requires_its_numbers(self):
+        """The wait and the streak are the client's facts, never the reader's guess."""
+        with pytest.raises(ValueError, match="attempts"):
+            build_event(UiEventName.transfer_deferred, op="download", file="a.bin", retry_in=1.0)
+
 
 class TestSerializeEvent:
     def test_round_trips_through_json(self):
@@ -286,6 +303,7 @@ class TestEventNameCoverage:
             "master_conflict",
             "no_master",
             "no_peers",
+            "sync_pending",
             "group_presence",
             "comparison_start",
             "comparison_end",
@@ -301,6 +319,7 @@ class TestEventNameCoverage:
             "pairing_needed",
             "duplicate_identity",
             "transfer_failed",
+            "transfer_deferred",
             "sync_paused",
             "conflict_resolved",
             "security_rejected",

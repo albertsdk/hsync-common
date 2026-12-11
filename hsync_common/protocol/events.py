@@ -118,6 +118,9 @@ class UiEventName(StrEnum):
     master_conflict = "master_conflict"  # master conflict / takeover
     no_master = "no_master"  # no master elected (all peers never-master)
     no_peers = "no_peers"  # a p2p one-shot aborted: no peer discovered
+    sync_pending = (
+        "sync_pending"  # classification not possible yet: reason=no_device|awaiting_inventory
+    )
     # One comparison burst, tagged with an engine-local ``comparison_id`` and a
     # ``producer`` (preview|serving). Replaces the old producer-less preview and
     # status-pass pairs so a consumer can attribute or discard a whole burst.
@@ -151,6 +154,10 @@ class UiEventName(StrEnum):
     duplicate_identity = "duplicate_identity"  # two live hosts present the same device ID
     # ── Transfer resilience ─────────────────────────────────────────
     transfer_failed = "transfer_failed"  # a file transfer gave up after retries
+    # An attempt that ended because the source no longer holds the version its
+    # listing described. The path is retried once the writer settles, so the
+    # row ends here without becoming a failure.
+    transfer_deferred = "transfer_deferred"
     # ── Mass-deletion guard ─────────────────────────────────────────
     sync_paused = "sync_paused"  # a safety guard paused part of a sync cycle
     # ── Conflict resolution ─────────────────────────────────────────
@@ -282,6 +289,11 @@ class UiEventDict(TypedDict):
     op: NotRequired[str]  # transfer/progress direction: download|upload|...
     file: NotRequired[str]
     size: NotRequired[int]
+    # transfer_deferred: how many deferrals the path is in a row, and the window
+    # (seconds) it is parked for. Both are the client's own facts, so a
+    # front-end states the wait instead of inferring it.
+    attempts: NotRequired[int]
+    retry_in: NotRequired[float]
     src: NotRequired[str]
     dst: NotRequired[str]
     # dir_created (absolute local directory), dir_status (bucket-relative
@@ -365,8 +377,9 @@ class UiEventDict(TypedDict):
     # Required on that event: a front-end dates the row with it, never with its
     # own clock.
     synced_at: NotRequired[int]
-    # device_status / file_status: live devices compared.
+    # device_status / file_status / sync_pending: live devices compared.
     devices: NotRequired[int]
+    # sync_pending: connected devices whose inventory has not been published yet.
     # comparison_end (serving, awaiting_inventory): connected devices that must be
     # compared and how many had published their inventory when the pass closed.
     expected: NotRequired[int]
@@ -414,6 +427,9 @@ _REQUIRED_PAYLOAD: dict[UiEventName, tuple[str, ...]] = {
     # A warning without its cause cannot be localized: the front-end would have
     # to read the English sentence, which is exactly what the reason replaces.
     UiEventName.warning: ("source", "reason"),
+    # A deferral names the file it will retry and the wait it was parked for, so
+    # a front-end neither guesses the row's outcome nor derives the window.
+    UiEventName.transfer_deferred: ("op", "file", "attempts", "retry_in"),
 }
 
 # The accepted warning vocabulary as plain values, so a payload that carries the

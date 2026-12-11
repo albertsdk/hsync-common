@@ -13,9 +13,9 @@ Computing the two fields with two independent reads of the path
 appends in place between them: the published `size` then describes an older
 version than the digest.
 
-The failure surfaces far from the defect. A downloader caps the received body at
-the declared size, so the entry's content is rejected mid-transfer with
-`DeclaredSizeMismatchError`, the download is deferred, and the next event
+The failure surfaces far from the defect. A downloader cannot prove that the
+body it receives is the listed version, so the entry's content is rejected with
+`RemoteVersionChangedError`, the download is deferred, and the next event
 re-produces the same pair for as long as the writer keeps appending. Nothing in
 the reporting points at the metadata producer.
 
