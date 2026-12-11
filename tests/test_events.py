@@ -282,6 +282,7 @@ class TestEventNameCoverage:
             "status",
             "activity",
             "ready",
+            "temporary_host_ready",
             "peers",
             "role",
             "bucket",
@@ -303,7 +304,6 @@ class TestEventNameCoverage:
             "master_conflict",
             "no_master",
             "no_peers",
-            "sync_pending",
             "group_presence",
             "comparison_start",
             "comparison_end",
@@ -326,3 +326,21 @@ class TestEventNameCoverage:
             "folder_size",
         }
         assert expected == names
+
+
+class TestTemporaryHostReady:
+    def test_carries_the_serving_identity(self):
+        ev = build_event(
+            UiEventName.temporary_host_ready,
+            cid="TestClientA1234567890",
+            fingerprint="a" * 64,
+        )
+        assert ev["event"] == "temporary_host_ready"
+        assert ev["cid"] == "TestClientA1234567890"
+        assert ev["fingerprint"] == "a" * 64
+
+    def test_requires_both_coordinates(self):
+        with pytest.raises(ValueError):
+            build_event(UiEventName.temporary_host_ready, cid="TestClientA1234567890")
+        with pytest.raises(ValueError):
+            build_event(UiEventName.temporary_host_ready, fingerprint="a" * 64)

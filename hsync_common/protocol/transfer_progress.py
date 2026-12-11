@@ -22,13 +22,14 @@ Schema and golden fixtures, and the shared protocol contract tests.
 
 from __future__ import annotations
 
-from typing import Final, Literal, TypedDict, cast
+from typing import Final, Literal, NotRequired, TypedDict, cast
 
 from hsync_common.path_validation import validate_remote_relpath
 from hsync_common.protocol.peer_download import P2P_WIRE_INT_MAX
 
 __all__ = [
     "P2P_FILE_PROGRESS_TYPE",
+    "P2P_TRANSFER_ID_HEADER",
     "P2PFileProgressFrame",
     "build_p2p_file_progress",
     "validate_p2p_file_progress",
@@ -36,8 +37,13 @@ __all__ = [
 
 # Frame discriminator on the master⇄slave WebSocket control plane.
 P2P_FILE_PROGRESS_TYPE: Final[Literal["file_progress"]] = "file_progress"
+# HTTP header carrying the serving attempt id on a served download, so the
+# receiver can echo it back in ``file_progress`` and both sides address the same
+# activity row.
+P2P_TRANSFER_ID_HEADER: Final[str] = "X-Hsync-Transfer-Id"
 
-_FILE_PROGRESS_KEYS = frozenset({"type", "file", "transferred", "total"})
+_FILE_PROGRESS_KEYS = frozenset({"type", "file", "transferred", "total", "transfer_id"})
+_TRANSFER_ID_MAX = 64
 
 
 class P2PFileProgressFrame(TypedDict):
@@ -52,6 +58,7 @@ class P2PFileProgressFrame(TypedDict):
     file: str
     transferred: int
     total: int
+    transfer_id: NotRequired[str]
 
 
 def _is_byte_count(value: object) -> bool:
@@ -66,9 +73,21 @@ def validate_p2p_file_progress(value: object) -> P2PFileProgressFrame | None:
     any other peer-supplied path; the byte counts are non-negative wire
     integers, and a known ``total`` must bound ``transferred``.
     """
-    if not isinstance(value, dict) or set(value) != _FILE_PROGRESS_KEYS:
+    if not isinstance(value, dict) or not set(value).issubset(_FILE_PROGRESS_KEYS):
+        return None
+    if "transfer_id" not in value and set(value) != _FILE_PROGRESS_KEYS - {"transfer_id"}:
+        return None
+    if "transfer_id" in value and set(value) != _FILE_PROGRESS_KEYS:
         return None
     if value.get("type") != P2P_FILE_PROGRESS_TYPE:
+        return None
+    transfer_id = value.get("transfer_id")
+    if transfer_id is not None and (
+        not isinstance(transfer_id, str)
+        or not transfer_id
+        or len(transfer_id) > _TRANSFER_ID_MAX
+        or not transfer_id.isascii()
+    ):
         return None
     raw_file = value.get("file")
     if not isinstance(raw_file, str):
@@ -82,19 +101,35 @@ def validate_p2p_file_progress(value: object) -> P2PFileProgressFrame | None:
         return None
     if total and transferred > total:
         return None
-    return P2PFileProgressFrame(
+    frame: P2PFileProgressFrame = P2PFileProgressFrame(
         type=P2P_FILE_PROGRESS_TYPE,
         file=file,
         transferred=cast(int, transferred),
         total=cast(int, total),
     )
+    if transfer_id is not None:
+        frame["transfer_id"] = cast(str, transfer_id)
+    return frame
 
 
-def build_p2p_file_progress(*, file: str, transferred: int, total: int = 0) -> P2PFileProgressFrame:
-    """Build a canonical ``file_progress`` frame or raise ``ValueError``."""
-    frame = validate_p2p_file_progress(
-        {"type": P2P_FILE_PROGRESS_TYPE, "file": file, "transferred": transferred, "total": total}
-    )
+def build_p2p_file_progress(
+    *, file: str, transferred: int, total: int = 0, transfer_id: str | None = None
+) -> P2PFileProgressFrame:
+    """Build a canonical ``file_progress`` frame or raise ``ValueError``.
+
+    ``transfer_id`` is the reported attempt's stable id: the uploader's id on an
+    upload echo, the serving attempt's id on a served-download echo. It lets the
+    front-end close the exact attempt row instead of a path.
+    """
+    payload: dict[str, object] = {
+        "type": P2P_FILE_PROGRESS_TYPE,
+        "file": file,
+        "transferred": transferred,
+        "total": total,
+    }
+    if transfer_id is not None:
+        payload["transfer_id"] = transfer_id
+    frame = validate_p2p_file_progress(payload)
     if frame is None:
         raise ValueError("invalid p2p file progress frame")
     return frame

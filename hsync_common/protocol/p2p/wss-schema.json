@@ -340,6 +340,11 @@
           "minimum": 0,
           "type": "integer"
         },
+        "transfer_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
         "transferred": {
           "maximum": 9223372036854775807,
           "minimum": 0,

@@ -39,6 +39,14 @@ class TestBuild:
         """A streamed body carries no per-part length: the sender keeps its own."""
         assert build_p2p_file_progress(file="a.bin", transferred=10)["total"] == 0
 
+    def test_the_attempt_id_is_optional_and_round_trips(self):
+        frame = build_p2p_file_progress(
+            file="a.bin", transferred=1, total=2, transfer_id="attempt-1"
+        )
+
+        assert frame["transfer_id"] == "attempt-1"
+        assert validate_p2p_file_progress(dict(frame)) == frame
+
     @pytest.mark.parametrize(
         "file",
         ["", "../escape", "/etc/passwd", "a//b.bin", "a\\b"],
@@ -59,6 +67,35 @@ class TestValidate:
             "file_progress",
             {"type": "file_progress", "file": "a.bin", "transferred": 1},
             {"type": "file_progress", "file": "a.bin", "transferred": 1, "total": 2, "extra": 1},
+            {
+                "type": "file_progress",
+                "file": "a.bin",
+                "transferred": 1,
+                "total": 2,
+                "transfer_id": "x",
+                "extra": 1,
+            },
+            {
+                "type": "file_progress",
+                "file": "a.bin",
+                "transferred": 1,
+                "total": 2,
+                "transfer_id": 7,
+            },
+            {
+                "type": "file_progress",
+                "file": "a.bin",
+                "transferred": 1,
+                "total": 2,
+                "transfer_id": "",
+            },
+            {
+                "type": "file_progress",
+                "file": "a.bin",
+                "transferred": 1,
+                "total": 2,
+                "transfer_id": "x" * 65,
+            },
             {"type": "progress", "file": "a.bin", "transferred": 1, "total": 2},
             {"type": "file_progress", "file": "a.bin", "transferred": -1, "total": 2},
             {"type": "file_progress", "file": "a.bin", "transferred": 1.5, "total": 2},

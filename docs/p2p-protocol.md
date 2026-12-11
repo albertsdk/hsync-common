@@ -190,20 +190,30 @@ HTTPS/WSS session inside it is unchanged.
 ## Group presence
 
 The serving master is the single source of truth for the p2p roster. It records
-discovery hints, admitted WebSocket sessions and authenticated HTTPS requests in
-one coordinator (`hsync_common.models.presence.GroupPresence`) and publishes the
+discovery hints, admitted WebSocket sessions and admitted HTTPS bootstrap
+sessions in one coordinator (`hsync_common.models.presence.GroupPresence`) and publishes the
 snapshot on two lifecycle stages:
 
 - **HTTPS bootstrap.** An admitted peer fetches `GET /api/v1/presence` during its
-  initial sync, before the steady-state WebSocket exists. The first request
-  issues a short-lived, CID/address-bound `session_token`; later polls present
-  it. The endpoint returns `protocol_version`, `presence` and the token. The
-  token only correlates the bootstrap: it grants no write access and never
-  bypasses the existing bucket/role/transport checks.
+  initial sync, before the steady-state WebSocket exists. The request must name
+  `protocol_version=p2p/2`; it may declare `publishes_index` (absence means the
+  capability is unknown and the peer is not expected to block a comparison); the
+  first request for a CID issues a short-lived token bound to the caller address
+  and the current serving stint, and later polls present it. A rejected request
+  (wrong protocol, stale token) changes neither the roster nor the lease. The
+  endpoint returns `protocol_version`, `presence` and the token. The token only
+  correlates the bootstrap: it grants no write access and never bypasses the
+  existing bucket/role/transport checks. Only the serving master answers; a
+  non-serving device returns `503` instead of publishing a replica's roster.
+  Each accepted poll renews a bounded lease, authenticated data-plane requests
+  renew it too, and an active served transfer keeps the peer live even if its
+  control socket closes. A peer that stops polling and has no transfer reaches
+  `offline` without a WebSocket close.
 - **WebSocket control frame.** On admission and after every roster change the
   master broadcasts `{"type": "presence", "presence": {...}}`. A slave dispatches
-  this frame before file-event handling, applies the snapshot and stops its
-  HTTPS poll. The master also sends the current snapshot immediately after
+  this frame before file-event handling and applies the snapshot; the slave's
+  HTTPS poll stops when the initial sync ends and this channel takes over. The
+  master also sends the current snapshot immediately after
   admitting a slave. The frame is master→slave only and is codified in
   `hsync_common/protocol/p2p/wss-schema.json` (`presence`/`groupPresence`
   definitions, enums derived from `hsync_common/models/presence.py`).
@@ -217,10 +227,12 @@ last completed comparison, clearing it when the latest pass cannot complete
 (awaiting a pending publisher, or no comparable device) so a stale verdict never
 survives. `up_to_date` is therefore a verified zero backlog rather than a
 connected link, a published index, or the device's inventory size. It does not
-carry transfer paths or per-file progress. A data-plane-only
-peer is connected from its first authenticated request, so it is visible during
-the initial sync; a non-publishing peer is `not_applicable` and never blocks a
-serving comparison. The `authority_cid`, opaque `authority_instance`,
+carry transfer paths or per-file progress. A bootstrap-admitted peer is
+connected from its first accepted presence request and carries the declared
+`publishes_index`, so it is visible during the initial sync and a publishing one
+is `pending` (blocking a certified comparison) until it commits its inventory;
+a non-publishing peer is `not_applicable`. Arbitrary authenticated data-plane
+requests never add roster members. The `authority_cid`, opaque `authority_instance`,
 `generation` and `revision` identify the serving stint and invalidate stale
 snapshots. The observing device's own CID travels in the local `group_presence`
 UI event envelope (`self_cid`), never in the shared snapshot, so a front-end marks
@@ -590,14 +602,18 @@ bytes on **that peer's own session** — unicast, never broadcast, since no othe
 slave is part of that transfer:
 
 ```json
-{"type":"file_progress","file":"docs/report.bin","transferred":1048576,"total":4194304}
+{"type":"file_progress","file":"docs/report.bin","transferred":1048576,"total":4194304,"transfer_id":"8f14e45fceea167a5a36dedd4bea2543"}
 ```
 
 `file` is the bucket-relative path the peer declared, `transferred` the bytes the
 master has written (the decompressed bytes when the peer sent zstd) and `total`
 the file size the peer declared, or `0` when it declared none — the sender keeps
 its own total then. Counts are non-boolean integers in `0..2^63-1` and a known
-`total` bounds `transferred`. The frame is informational: a sender renders the
+`total` bounds `transferred`. `transfer_id` is optional: the uploader sends its
+attempt id as an upload form field and the master echoes it; a served download
+returns the serving attempt id in `X-Hsync-Transfer-Id` and the receiver echoes
+it back. It lets a front-end close the exact attempt row instead of a path. The
+frame is informational: a sender renders the
 samples it receives and falls back to its own counter when none arrive, so a
 master that never sends it changes nothing else.
 

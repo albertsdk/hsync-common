@@ -697,6 +697,7 @@ def _p2p_file_progress() -> dict[str, Any]:
             "file": {"type": "string"},
             "transferred": _p2p_wire_int(),
             "total": _p2p_wire_int(),
+            "transfer_id": {"type": "string", "minLength": 1, "maxLength": 64},
         },
         "required": ["type", "file", "transferred", "total"],
         "additionalProperties": False,

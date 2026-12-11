@@ -14,16 +14,19 @@ The mapping is 1:1 with the signals the Desktop ``engine`` exposes, so the GUI
 consumes structured events instead of matching log wording. The text log stays
 purely diagnostic.
 
-Each per-file status burst is bracketed by one of three marker pairs:
-``preview_start`` / ``preview_end`` around the comparison a front-end requested,
-``status_pass_start`` / ``status_pass_end`` around the classification pass of the
-device that serves the share, and ``sync_plan_start`` / ``sync_plan_end`` around
-the transfer queue of an applied cycle. A consumer therefore never has to infer
-the end of a burst, and neither a serving pass nor an applied queue can confirm a
-pending sync (only ``preview_end`` does). A serving pass also
-carries one ``device_status`` row per live device, so a consumer reports a
-per-device verdict (worst case plus attribution) instead of a union that hides
-which device lags.
+Each per-file status burst is bracketed by one of two marker pairs:
+``comparison_start`` / ``comparison_end`` around a comparison (``producer`` is
+``preview`` for the comparison a front-end requested or ``serving`` for the
+classification pass of the device that serves the share), and
+``sync_plan_start`` / ``sync_plan_end`` around the transfer queue of an applied
+cycle. A consumer therefore never has to infer the end of a burst, and neither a
+serving pass nor an applied queue can confirm a pending sync (only a preview
+comparison does). Every row emitted inside a comparison carries its
+``comparison_id`` (and applied-queue rows carry ``plan_id``), so a consumer
+attributes or discards a row by identity instead of by the current mode. A
+serving pass also carries one ``device_status`` row per live device, so a
+consumer reports a per-device verdict (worst case plus attribution) instead of a
+union that hides which device lags.
 
 One fact per event: the link state (``status``) and the data-movement phase
 (``activity``) are independent axes, published by independent transitions. A
@@ -70,7 +73,7 @@ __all__ = [
 
 # The only accepted event schema version. A mismatching value is rejected
 # outright instead of being interpreted.
-EVENTS_SCHEMA_VERSION = 3
+EVENTS_SCHEMA_VERSION = 4
 
 
 class UiEventName(StrEnum):
@@ -81,6 +84,11 @@ class UiEventName(StrEnum):
     # every mode (remote, p2p lan, p2p rendezvous) and orthogonal to ``status``.
     activity = "activity"
     ready = "ready"  # startup validation passed; the engine is entering its run loop
+    # A temporary-sharing creator has finished starting its serving stack: the
+    # listener, watcher and discovery are ready, so the advertised invite
+    # coordinates (CID + serving certificate fingerprint) are live. Distinct from
+    # ``ready``, which only says startup validation passed.
+    temporary_host_ready = "temporary_host_ready"
     peers = "peers"  # client presence changed (connected / total clients in the share)
     role = "role"  # this client became master / client
     bucket = "bucket"  # bucket name detected
@@ -118,9 +126,6 @@ class UiEventName(StrEnum):
     master_conflict = "master_conflict"  # master conflict / takeover
     no_master = "no_master"  # no master elected (all peers never-master)
     no_peers = "no_peers"  # a p2p one-shot aborted: no peer discovered
-    sync_pending = (
-        "sync_pending"  # classification not possible yet: reason=no_device|awaiting_inventory
-    )
     # One comparison burst, tagged with an engine-local ``comparison_id`` and a
     # ``producer`` (preview|serving). Replaces the old producer-less preview and
     # status-pass pairs so a consumer can attribute or discard a whole burst.
@@ -377,9 +382,8 @@ class UiEventDict(TypedDict):
     # Required on that event: a front-end dates the row with it, never with its
     # own clock.
     synced_at: NotRequired[int]
-    # device_status / file_status / sync_pending: live devices compared.
+    # device_status / file_status: live devices compared.
     devices: NotRequired[int]
-    # sync_pending: connected devices whose inventory has not been published yet.
     # comparison_end (serving, awaiting_inventory): connected devices that must be
     # compared and how many had published their inventory when the pass closed.
     expected: NotRequired[int]
@@ -420,6 +424,9 @@ _REQUIRED_PAYLOAD: dict[UiEventName, tuple[str, ...]] = {
     UiEventName.comparison_start: ("comparison_id", "producer"),
     UiEventName.comparison_end: ("comparison_id", "producer", "outcome"),
     UiEventName.group_presence: ("presence",),
+    # The invite must name the exact serving identity: without both coordinates a
+    # front-end could publish an invite that does not match the live certificate.
+    UiEventName.temporary_host_ready: ("cid", "fingerprint"),
     # The guard's side decides the wording a front-end shows: a local pause and a
     # remote pause say different things, so the publisher must state it.
     UiEventName.sync_paused: ("reason", "deletes", "local", "side"),

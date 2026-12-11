@@ -26,6 +26,14 @@ from hsync_common.delta import find_matches, signatures_for_data
 from hsync_common.models.delta import DeltaApplyMetadata, DeltaInstructions
 from hsync_common.models.event import Event, EventName
 from hsync_common.models.file import File
+from hsync_common.models.presence import (
+    ActivityState,
+    Backlog,
+    ConnectionState,
+    DevicePresence,
+    GroupPresence,
+    InventoryState,
+)
 from hsync_common.models.tombstone import TombstoneEntry, tombstone_merge_decision
 from hsync_common.models.trash import build_trash_contract
 from hsync_common.models.version import VersionInfo, resolve_three_way
@@ -37,7 +45,9 @@ from .handshake import (
     build_p2p_auth_failed,
     build_p2p_auth_ok,
     build_p2p_auth_required,
+    build_p2p_group_presence,
     build_p2p_hello,
+    build_p2p_presence_bootstrap,
     build_ws_auth_error,
     build_ws_auth_ok,
     build_ws_auth_request,
@@ -178,7 +188,12 @@ def _p2p_sources_response() -> dict[str, Any]:
 def _p2p_file_progress() -> dict[str, Any]:
     """The master's report for a file a peer is part-way through uploading."""
     return dict(
-        build_p2p_file_progress(file="docs/report.bin", transferred=1_048_576, total=4_194_304)
+        build_p2p_file_progress(
+            file="docs/report.bin",
+            transferred=1_048_576,
+            total=4_194_304,
+            transfer_id="fixture-transfer",
+        )
     )
 
 
@@ -767,6 +782,55 @@ def _ntp_targets_scenarios() -> dict[str, Any]:
     return {"scenarios": scenarios}
 
 
+def _p2p_group_presence_payload() -> dict[str, Any]:
+    """A deterministic roster covering every connection/inventory/activity axis."""
+    return GroupPresence(
+        authority_cid="AlphaMaster1234567890",
+        authority_instance="fixture-stint",
+        generation=3,
+        revision=7,
+        updated_at=1_700_000_000.0,
+        devices=(
+            DevicePresence(
+                cid="AlphaMaster1234567890",
+                label="alpha",
+                role="master",
+                connection=ConnectionState.CONNECTED,
+                activity=ActivityState.IDLE,
+                inventory=InventoryState.NOT_APPLICABLE,
+            ),
+            DevicePresence(
+                cid="BravoMember1234567890",
+                label="bravo",
+                role="member",
+                connection=ConnectionState.CONNECTED,
+                activity=ActivityState.IDLE,
+                inventory=InventoryState.PUBLISHED,
+                last_seen=1_700_000_001.0,
+                backlog=Backlog(pending_here=2, pending_there=1, held=12),
+            ),
+            DevicePresence(
+                cid="CharlieMember12345678",
+                label="charlie",
+                role="member",
+                connection=ConnectionState.CONNECTED,
+                activity=ActivityState.TRANSFERRING,
+                inventory=InventoryState.PENDING,
+                last_seen=1_700_000_002.0,
+            ),
+            DevicePresence(
+                cid="DeltaMember1234567890",
+                label="delta",
+                role="member",
+                connection=ConnectionState.OFFLINE,
+                activity=ActivityState.UNKNOWN,
+                inventory=InventoryState.UNKNOWN,
+                last_seen=1_699_999_900.0,
+            ),
+        ),
+    ).to_payload()
+
+
 def build_fixtures() -> dict[str, dict[str, Any]]:
     """Build every golden fixture, keyed by its snapshot file stem.
 
@@ -821,6 +885,13 @@ def build_fixtures() -> dict[str, dict[str, Any]]:
             build_p2p_inventory_ack(gen=1, seq=1, status="rejected", reason="quota")
         ),
         "p2p-wss-file-progress": _p2p_file_progress(),
+        "p2p-wss-presence": dict(build_p2p_group_presence(_p2p_group_presence_payload())),
+        "p2p-presence-bootstrap": dict(
+            build_p2p_presence_bootstrap(
+                session_token=FIXTURE_TOKEN,
+                presence=_p2p_group_presence_payload(),
+            )
+        ),
         "p2p-election-scenarios": _election_scenarios(),
         "p2p-pairing-scenarios": _pairing_scenarios(),
         "p2p-rendezvous-trust-scenarios": _rendezvous_trust_scenarios(),

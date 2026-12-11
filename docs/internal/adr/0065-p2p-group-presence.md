@@ -45,9 +45,11 @@ incorrect.
 
 ## Consequences
 
-- A data-plane-only newcomer is visible from its first authenticated request.
-- An idle connected device stays counted; a lost device is explicitly `offline`
-  before retirement.
+- An HTTPS-only newcomer is visible from its first accepted presence bootstrap
+  and is expected (`pending`) when it declares inventory publishing; arbitrary
+  authenticated data-plane requests never invent roster members.
+- An idle connected device stays counted; a socket-less peer keeps a bounded
+  HTTPS lease, and a lost device is explicitly `offline` before retirement.
 - A waiting serving pass cannot masquerade as a completed verification.
 - Python and Android P2P peers share the `p2p/2` frame contract; mixed versions
   are rejected.
