@@ -416,7 +416,7 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   checksum match, `resume_disabled` (receive-only share), a `.part` at/over the
   expected size (removed), a resumable offset, or a fresh start. The server passes
   its freshness-cached `get_sha256_hash`, the LAN master `compute_sha256`.
-  Consumers: `hsync-server` (`api/files/list.py::get_upload_status`) and
+  Consumers: `hsync-server` (`hsync-server/hsync_server/api/files/list.py::get_upload_status`) and
   `hsync-client` (`p2p_server._handle_upload_status`).
 
 ## symlink_fs.py (symlink materialisation)
@@ -428,7 +428,7 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   (`hsync_common/symlink_fs.py::SymlinkResult`). Callers keep transport-specific
   echo marking and HTTP mapping. Consumers: `hsync-client` (`transfer`,
   `event_dispatch`, `p2p_server`) and `hsync-server`
-  (`api/files/symlinks.py::create_symlink`).
+  (`hsync-server/hsync_server/api/files/symlinks.py::create_symlink`).
 
 ## ignore.py (.hsyncignore matcher)
 
