@@ -12,6 +12,8 @@ from hsync_common.models.version import (
     parse_version_info,
     resolve_three_way,
     tick_vclock,
+    version_info_from_entry,
+    version_info_from_mapping,
 )
 
 # Well-formed 21-char cids used across scenarios (is_valid_cid-compliant).
@@ -154,6 +156,38 @@ class TestParseVersionInfo:
     def test_bool_corrected_mtime_rejected_as_unknown(self):
         info = parse_version_info({"vclock": {}, "ts": 7, "corrected_mtime": True})
         assert info is not None and info["corrected_mtime"] == 0
+
+
+class TestVersionInfoBuilders:
+    def test_entry_builder_drops_the_internal_base_hash(self):
+        entry = FileVersion(
+            base_hash="a" * 64,
+            version_id="0123456789abcdef0123456789abcdef",
+            origin_cid=CID_A,
+            ts=123,
+            vclock={CID_A: 2},
+            corrected_mtime=456,
+        )
+        assert version_info_from_entry(entry) == {
+            "vclock": {CID_A: 2},
+            "version_id": "0123456789abcdef0123456789abcdef",
+            "origin_cid": CID_A,
+            "ts": 123,
+            "corrected_mtime": 456,
+        }
+
+    def test_mapping_builder_normalizes_optional_fields(self):
+        assert version_info_from_mapping({"vclock": {CID_A: 1}}) == {
+            "vclock": {CID_A: 1},
+            "version_id": "",
+            "origin_cid": None,
+            "ts": 0,
+            "corrected_mtime": 0,
+        }
+
+    def test_invalid_mapping_is_absent(self):
+        assert version_info_from_entry(None) is None
+        assert version_info_from_mapping({"vclock": "not-a-clock"}) is None
 
 
 class TestResolveThreeWay:

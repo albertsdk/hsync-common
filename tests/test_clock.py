@@ -24,6 +24,7 @@ from hsync_common.clock import (
     measure_clock_offset_ntp_multi,
     now_corrected,
     offset_store,
+    parse_incoming_corrected_mtime,
     parse_ntp_hosts,
     parse_ntp_targets,
     uncorrect_mtime,
@@ -526,6 +527,37 @@ class TestClampIncomingCorrectedMtime:
             now = now_corrected()
             clamped = clamp_incoming_corrected_mtime(now + 10_000)
             assert clamped == pytest.approx(now + 300)
+        finally:
+            offset_store.clear()
+
+
+class TestParseIncomingCorrectedMtime:
+    """The shared decode+clamp seam used by every wire consumer."""
+
+    def test_absent_and_malformed_values_mean_unknown(self):
+        assert parse_incoming_corrected_mtime(None) == 0
+        assert parse_incoming_corrected_mtime(True) == 0
+        assert parse_incoming_corrected_mtime("") == 0
+        assert parse_incoming_corrected_mtime("not-a-number") == 0
+        assert parse_incoming_corrected_mtime(-5) == 0
+        assert parse_incoming_corrected_mtime(float("nan")) == 0
+
+    def test_accepts_int_float_and_numeric_string(self):
+        offset_store.clear()
+        offset_store.record_measured(0.0, source=ClockSource.NTP)
+        try:
+            assert parse_incoming_corrected_mtime(123) == 123
+            assert parse_incoming_corrected_mtime(123.9) == 123
+            assert parse_incoming_corrected_mtime("123") == 123
+        finally:
+            offset_store.clear()
+
+    def test_far_future_is_clamped_like_the_raw_helper(self):
+        offset_store.clear()
+        offset_store.record_measured(0.0, source=ClockSource.NTP)
+        try:
+            now = int(now_corrected())
+            assert parse_incoming_corrected_mtime(now + 10_000) == now + 300
         finally:
             offset_store.clear()
 

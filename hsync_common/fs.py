@@ -38,7 +38,8 @@ import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from hsync_common.constants import PARTIAL_DOWNLOAD_SUFFIX
+from .constants import PARTIAL_DOWNLOAD_SUFFIX
+from .labels import ActionLabel
 
 __all__ = [
     "DEFAULT_FILE_MODE",
@@ -215,6 +216,51 @@ def remove_with_retry(path: str) -> None:
                 raise
             clear_read_only(path)
             time.sleep(_RETRY_DELAY_S)
+
+
+_SYMLINK_UNSUPPORTED_ERRNOS = (errno.EPERM, errno.EACCES, errno.ENOTSUP)
+_SYMLINK_UNSUPPORTED_POSIX_ERRNOS = (errno.ENOTSUP,)
+_SYMLINK_UNSUPPORTED_WINERRORS = (1314,)  # ERROR_PRIVILEGE_NOT_HELD
+_SYMLINK_WARNED: set[str] = set()
+_SYMLINK_WARNED_CAP = 4096
+
+
+def _symlink_unsupported(exc: OSError) -> bool:
+    """Whether *exc* means the host cannot create a symlink at all."""
+    if getattr(exc, "winerror", None) in _SYMLINK_UNSUPPORTED_WINERRORS:
+        return True
+    if _IS_WINDOWS:
+        return exc.errno in _SYMLINK_UNSUPPORTED_ERRNOS
+    return exc.errno in _SYMLINK_UNSUPPORTED_POSIX_ERRNOS
+
+
+def create_symlink_or_skip(target: str, link_path: str) -> bool:
+    """Create a symlink, or log once and skip when the host cannot.
+
+    Windows only creates symlinks with Developer Mode (or elevation); a synced
+    symlink is then skipped with one warning per path (bounded set) instead of
+    failing the cycle. Returns True when the link exists.
+
+    Consumers: ``hsync-client`` (event apply, transfer, LAN master) and
+    ``hsync-server`` (symlink endpoint).
+    """
+    try:
+        os.symlink(target, link_path)
+        return True
+    except OSError as exc:
+        if not _symlink_unsupported(exc):
+            raise
+        if link_path not in _SYMLINK_WARNED:
+            if len(_SYMLINK_WARNED) >= _SYMLINK_WARNED_CAP:
+                _SYMLINK_WARNED.clear()
+            _SYMLINK_WARNED.add(link_path)
+            from loguru import logger as log
+
+            log.warning(
+                f"{ActionLabel.SYMLINK} {ActionLabel.SKIP} Cannot create symlink "
+                f'"{link_path}" ({exc}); enable Windows Developer Mode to sync symlinks'
+            )
+        return False
 
 
 def atomic_copy(src: str | Path, dst: str | Path, *, fsync: bool = True) -> None:

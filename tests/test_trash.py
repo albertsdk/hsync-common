@@ -30,6 +30,7 @@ from hsync_common.models.trash import (
     TREE_TRASH_MAX_BYTES,
     TREE_TRASH_MAX_FILES,
     TrashEntry,
+    TrashSettings,
     TrashSweepEntry,
     build_trash_contract,
     entry_dir,
@@ -38,6 +39,7 @@ from hsync_common.models.trash import (
     is_safe_relpath,
     parse_trash_entry,
     plan_trash_sweep,
+    resolve_trash_settings,
     trash_folder_dir,
     trash_root,
     trash_root_inside_folder,
@@ -123,6 +125,43 @@ class TestLayout:
         entry = entry_dir(trash_root(tmp_path), _FOLDER_ID, _ENTRY_ID)
         with pytest.raises(ValueError):
             entry_payload_path(entry, "../escape.txt")
+
+
+class TestTrashSettingsResolver:
+    def test_defaults_follow_the_shared_policy(self, tmp_path):
+        settings = resolve_trash_settings(directory=tmp_path)
+        assert isinstance(settings, TrashSettings)
+        assert settings.enabled is True
+        assert settings.retention_days == 30
+        assert settings.max_size == 0
+        assert settings.root == tmp_path
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("false", False),
+            ("0", False),
+            ("no", False),
+            ("true", True),
+            ("1", True),
+            ("yes", True),
+            ("", True),
+            ("banana", True),
+        ],
+    )
+    def test_enabled_uses_the_shared_vocabulary(self, raw, expected):
+        assert resolve_trash_settings(enabled=raw).enabled is expected
+
+    def test_numeric_values_are_clamped(self):
+        assert resolve_trash_settings(retention_days=-5).retention_days == 0
+        assert resolve_trash_settings(retention_days=99999).retention_days == 3650
+        assert resolve_trash_settings(retention_days="bad").retention_days == 30
+        assert resolve_trash_settings(max_size=-1).max_size == 0
+        assert resolve_trash_settings(max_size="bad").max_size == 0
+
+    def test_directory_resolves_through_the_shared_root(self, tmp_path):
+        settings = resolve_trash_settings(directory=tmp_path)
+        assert settings.root == tmp_path
 
 
 class TestTrashRoot:

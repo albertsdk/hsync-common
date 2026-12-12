@@ -23,10 +23,14 @@ from hsync_common.protocol.rest import (
     REST_METRICS_PATH,
     REST_PATH_TEMPLATES,
     REST_TIME_PATH,
+    http_to_ws,
     rest_bucket_base,
     rest_bucket_path,
     rest_bucket_template,
+    rest_buckets_url,
     rest_delta_data_path,
+    rest_health_url,
+    rest_time_url,
 )
 
 
@@ -49,6 +53,15 @@ class TestRestSurface:
             rest_delta_data_path("b1", "tok")
             == "/api/v1/buckets/b1" + REST_DELTA_DATA_SUFFIX + "tok"
         )
+
+    def test_url_builders_use_the_canonical_paths(self):
+        assert rest_health_url("https://example.test") == "https://example.test/health"
+        assert rest_health_url("https://example.test/") == "https://example.test/health"
+        assert rest_time_url("https://example.test") == "https://example.test/api/v1/time"
+        assert rest_buckets_url("https://example.test/") == "https://example.test/api/v1/buckets"
+        assert http_to_ws("https://example.test") == "wss://example.test"
+        assert http_to_ws("http://example.test") == "ws://example.test"
+        assert http_to_ws("ws://example.test") == "ws://example.test"
 
 
 class TestRestPathSnapshotAlignment:

@@ -44,6 +44,7 @@ from hsync_common.defaults import (
     TRASH_RETENTION_DAYS_DEFAULT,
     TRASH_RETENTION_DAYS_MAX,
 )
+from hsync_common.disk import share_of_volume_bytes
 from hsync_common.hashing import is_lower_sha256_hex
 from hsync_common.state_paths import state_path
 
@@ -63,6 +64,7 @@ __all__ = [
     "TREE_TRASH_MAX_BYTES",
     "TREE_TRASH_MAX_FILES",
     "TrashEntry",
+    "TrashSettings",
     "TrashSweepEntry",
     "TrashSweepPlan",
     "build_trash_contract",
@@ -73,6 +75,7 @@ __all__ = [
     "is_safe_relpath",
     "parse_trash_entry",
     "plan_trash_sweep",
+    "resolve_trash_settings",
     "trash_folder_dir",
     "trash_root",
     "trash_root_inside_folder",
@@ -155,6 +158,96 @@ def is_safe_folder_id(folder_id: object) -> bool:
 def is_safe_entry_id(entry_id: object) -> bool:
     """True when *entry_id* looks like an id this store minted."""
     return isinstance(entry_id, str) and _ENTRY_ID_RE.match(entry_id) is not None
+
+
+_TRUE_VALUES = frozenset({"1", "true", "t", "yes", "y", "on"})
+_FALSE_VALUES = frozenset({"0", "false", "f", "no", "n", "off"})
+
+
+@dataclass(frozen=True)
+class TrashSettings:
+    """Resolved trash configuration for one process (ADR-0056).
+
+    Consumers: ``hsync-client`` (store write path) and ``hsync-desktop``
+    (settings/plan promise); the resolver is the single place that normalizes
+    the ``HSYNC_TRASH_*`` vocabulary and clamps the numeric bounds.
+    """
+
+    enabled: bool = True
+    root: Path = Path()
+    retention_days: int = TRASH_RETENTION_DAYS_DEFAULT
+    # Explicit byte budget; 0 means "derive it from the hosting filesystem".
+    max_size: int = 0
+
+    def budget(self) -> int:
+        """Return the effective size budget in bytes.
+
+        An explicit ``--trash-max-size``/``HSYNC_TRASH_MAX_SIZE`` wins. Otherwise
+        the store may use a share of the filesystem that hosts it (the
+        recycle-bin model), never less than the floor, so a small volume still
+        holds a few files.
+        """
+        if self.max_size > 0:
+            return self.max_size
+        return share_of_volume_bytes(
+            self.root,
+            percent=TRASH_QUOTA_PERCENT_DEFAULT,
+            floor_mb=TRASH_QUOTA_FLOOR_MB_DEFAULT,
+        )
+
+
+def _coerce_bool(value: object, *, default: bool) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if not normalized:
+            return default
+        if normalized in _TRUE_VALUES:
+            return True
+        if normalized in _FALSE_VALUES:
+            return False
+    return default
+
+
+def _coerce_non_negative_int(value: object, *, default: int, maximum: int | None = None) -> int:
+    try:
+        parsed = int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+    if parsed < 0:
+        return 0
+    if maximum is not None and parsed > maximum:
+        return maximum
+    return parsed
+
+
+def resolve_trash_settings(
+    *,
+    enabled: object = True,
+    retention_days: object = TRASH_RETENTION_DAYS_DEFAULT,
+    max_size: object = 0,
+    directory: str | Path | None = None,
+) -> TrashSettings:
+    """Build :class:`TrashSettings` from raw config/env values.
+
+    Consumers: ``hsync_client.trash.trash_settings`` (mapping adapter) and
+    ``hsync_desktop.settings.cli_args`` (QSettings/env adapter). Empty strings
+    mean "unset"; an invalid boolean falls back to *default* rather than
+    inventing a policy.
+    """
+    return TrashSettings(
+        enabled=_coerce_bool(enabled, default=True),
+        root=trash_root(directory),
+        retention_days=_coerce_non_negative_int(
+            retention_days,
+            default=TRASH_RETENTION_DAYS_DEFAULT,
+            maximum=TRASH_RETENTION_DAYS_MAX,
+        ),
+        max_size=_coerce_non_negative_int(max_size, default=0),
+    )
 
 
 def trash_root(directory: str | Path | None = None) -> Path:

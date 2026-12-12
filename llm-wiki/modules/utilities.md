@@ -403,6 +403,33 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   last attempt's error propagate. Consumers: `hsync-client`
   (`p2p_server._handle_delete`) and `hsync-server` (`handle_deleted_event`).
 
+- `create_symlink_or_skip` (`hsync_common/fs.py::create_symlink_or_skip`) — creates
+  a symlink, or logs once per path and returns `False` when the host cannot
+  (Windows without Developer Mode, `ENOTSUP` filesystem); ordinary POSIX
+  permission errors still propagate. Consumers: `hsync-client` (`event_dispatch`,
+  `transfer`, `p2p_server`) and `hsync-server` (`api/files/symlinks.py`).
+
+## upload_status.py (resumable-upload decision)
+
+- `probe_resumable_upload` (`hsync_common/upload_status.py::probe_resumable_upload`)
+  owns the order and exact messages of the upload-status endpoint: complete-file
+  checksum match, `resume_disabled` (receive-only share), a `.part` at/over the
+  expected size (removed), a resumable offset, or a fresh start. The server passes
+  its freshness-cached `get_sha256_hash`, the LAN master `compute_sha256`.
+  Consumers: `hsync-server` (`api/files/list.py::get_upload_status`) and
+  `hsync-client` (`p2p_server._handle_upload_status`).
+
+## symlink_fs.py (symlink materialisation)
+
+- `materialize_symlink` (`hsync_common/symlink_fs.py::materialize_symlink`):
+  target confinement through `is_safe_symlink_target`, same-target idempotency,
+  file/link replacement, empty-directory removal, non-empty-directory refusal and
+  host-without-symlink-support skip, returning a `SymlinkResult`
+  (`hsync_common/symlink_fs.py::SymlinkResult`). Callers keep transport-specific
+  echo marking and HTTP mapping. Consumers: `hsync-client` (`transfer`,
+  `event_dispatch`, `p2p_server`) and `hsync-server`
+  (`api/files/symlinks.py::create_symlink`).
+
 ## ignore.py (.hsyncignore matcher)
 
 - `IgnoreMatcher` (`hsync_common/ignore.py::IgnoreMatcher`, pathspec-backed). Process-global active
@@ -710,10 +737,11 @@ reconciliation, transfers, previews and server lines.
   `TRASH_QUOTA_PERCENT_DEFAULT`, `TRASH_QUOTA_FLOOR_MB_DEFAULT`,
   `TRASH_MAX_SIZE_MB_DEFAULT`.
 - The **trash bounds** (`TRASH_*`) are read by `hsync-client`
-  (`hsync-client/hsync_client/config.py::get_trash_retention_days` and
-  `hsync-client/hsync_client/trash.py::TrashSettings.budget`) and re-exported by
-  `hsync-desktop/hsync_desktop/config.py` for the settings spin boxes, so a value
-  the GUI emits is one the CLI accepts. The budget is a **share of the filesystem
+  (`hsync-client/hsync_client/trash.py::trash_settings` and
+  `hsync_common/models/trash.py::TrashSettings.budget`) and by `hsync-desktop`
+  (`hsync-desktop/hsync_desktop/settings/cli_args.py::get_trash_retention_days`);
+  the defaults are re-exported by `hsync-desktop/hsync_desktop/config.py` for the
+  settings spin boxes, so a value the GUI emits is one the CLI accepts. The budget is a **share of the filesystem
   hosting the trash** with a floor (the recycle-bin model); an explicit
   `--trash-max-size` overrides both and `0` means "derive it".
 - `DELETION_POLICIES` (`propagate`/`keep`) is the deletion-policy vocabulary
@@ -916,7 +944,7 @@ bucket-relative paths, deterministic order, streamed JSON array body:
   budget of a **recovery store**: `percent` of the hosting volume's total, never
   below `floor_mb`. Probes the nearest existing ancestor of the store root, and
   falls back to the floor when the probe fails. Consumers: the client trash
-  budget (`hsync-client/hsync_client/trash.py::TrashSettings.budget`) and the
+  budget (`hsync_common/models/trash.py::TrashSettings.budget`) and the
   server history retention (`hsync-server/hsync_server/history_maintenance.py::default_bounds`).
 
 ## ratelimit.py (shared token bucket)
