@@ -18,6 +18,7 @@ from hsync_common.hashing import (
     compute_sha256,
     compute_sha256_async,
     compute_sha256_stream,
+    digest_of_descriptor,
     is_sha256_hex,
 )
 
@@ -104,3 +105,21 @@ class TestComputeSha256Stream:
         with f.open("rb") as stream:
             stream.seek(5)
             assert compute_sha256_stream(stream) == sha256(b"body").hexdigest()
+
+
+class TestDigestOfDescriptor:
+    def test_bounded_read_rewinds_and_hashes_only_the_prefix(self, tmp_path):
+        f = tmp_path / "bounded.bin"
+        f.write_bytes(b"prefix-tail")
+        with f.open("rb") as stream:
+            digest = digest_of_descriptor(stream, length=6)
+            assert digest == sha256(b"prefix").hexdigest()
+            assert stream.tell() == 0
+
+    def test_to_eof_reads_from_the_current_position(self, tmp_path):
+        f = tmp_path / "tail.bin"
+        f.write_bytes(b"head-body")
+        with f.open("rb") as stream:
+            stream.seek(5)
+            assert digest_of_descriptor(stream) == sha256(b"body").hexdigest()
+            assert stream.tell() == 0

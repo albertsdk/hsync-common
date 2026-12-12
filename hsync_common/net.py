@@ -19,7 +19,28 @@ from __future__ import annotations
 
 from ipaddress import ip_address
 
-__all__ = ["normalize_peer_ip"]
+__all__ = ["is_loopback_host", "normalize_peer_ip"]
+
+
+def is_loopback_host(host: str) -> bool:
+    """True when *host* names a loopback endpoint.
+
+    Accepts ``localhost`` (case-insensitive), IPv4 loopback (``127.0.0.0/8``)
+    and IPv6 loopback (``::1``, optionally bracketed or scoped). A hostname is
+    treated as non-loopback because it can resolve to a routable address.
+
+    Consumers: ``hsync-server`` (cleartext-bind guard) and
+    ``hsync-rendezvous`` (plaintext metrics bind guard).
+    """
+    candidate = host.strip().strip("[]").split("%", 1)[0].strip()
+    if not candidate:
+        return False
+    if candidate.lower() == "localhost":
+        return True
+    try:
+        return ip_address(candidate).is_loopback
+    except ValueError:
+        return False
 
 
 def normalize_peer_ip(value: str) -> str:

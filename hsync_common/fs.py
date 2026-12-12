@@ -48,6 +48,7 @@ __all__ = [
     "atomic_write_text",
     "clear_read_only",
     "file_signature",
+    "move_with_cross_device_fallback",
     "read_json_record",
     "remove_with_retry",
     "replace_with_retry",
@@ -250,6 +251,55 @@ def atomic_copy(src: str | Path, dst: str | Path, *, fsync: bool = True) -> None
         except OSError:
             pass
         raise
+
+
+def move_with_cross_device_fallback(
+    src: str | Path,
+    dst: str | Path,
+    *,
+    partial_suffix: str = PARTIAL_DOWNLOAD_SUFFIX,
+) -> None:
+    """Move *src* to *dst*, copying through a temporary sibling across devices.
+
+    ``os.replace`` is atomic but cannot cross filesystems (``EXDEV``). The
+    fallback copies the bytes to ``<dst><partial_suffix>``, flushes them, and
+    renames the staged file over *dst*, so a reader never observes a partial
+    destination. The source is removed only after the destination is in place.
+
+    Args:
+        src: Existing file to move.
+        dst: Destination path.
+        partial_suffix: Suffix of the staged file (defaults to the shared
+            ``.part`` suffix; the client trash uses its own restore suffix).
+
+    Consumers: ``hsync-client`` (trash move/restore).
+    """
+    source = Path(src)
+    target = Path(dst)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        replace_with_retry(str(source), str(target))
+        return
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+
+    partial = target.with_name(target.name + partial_suffix)
+    try:
+        with source.open("rb") as reader, partial.open("wb") as writer:
+            shutil.copyfileobj(reader, writer, 1024 * 1024)
+            writer.flush()
+            os.fsync(writer.fileno())
+        replace_with_retry(str(partial), str(target))
+    except BaseException:
+        try:
+            os.unlink(partial)
+        except OSError:
+            pass
+        raise
+
+    clear_read_only(str(source))
+    source.unlink()
 
 
 # =============================================================================

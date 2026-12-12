@@ -5,7 +5,14 @@
 
 import pytest
 
-from hsync_common.format import format_bytes, format_duration, parse_size
+from hsync_common.defaults import BANDWIDTH_MAX_BPS, BANDWIDTH_MIN_BPS
+from hsync_common.format import (
+    bps_to_mbps,
+    format_bytes,
+    format_duration,
+    mbps_to_bps,
+    parse_size,
+)
 
 
 class TestFormatBytes:
@@ -146,3 +153,16 @@ class TestParseSize:
     def test_roundtrips_with_format_bytes(self):
         for value in (0, 1024, 500 * 1024**2, 3 * 1024**3):
             assert parse_size(format_bytes(value)) == value
+
+
+class TestBandwidthConversion:
+    def test_unlimited_values(self):
+        assert mbps_to_bps(None) is None
+        assert mbps_to_bps(0) is None
+        assert bps_to_mbps(None) == 0.0
+
+    def test_converts_and_clamps(self):
+        assert mbps_to_bps(1) == 1024 * 1024
+        assert mbps_to_bps(0.000001) == BANDWIDTH_MIN_BPS
+        assert mbps_to_bps(10**9) == BANDWIDTH_MAX_BPS
+        assert bps_to_mbps(2 * 1024 * 1024) == 2.0

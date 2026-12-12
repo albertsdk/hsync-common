@@ -74,6 +74,25 @@ def to_iso(t: int | float | datetime, *, timespec: str = "milliseconds") -> str:
     return dt.isoformat(timespec=timespec).replace("+00:00", "Z")
 
 
+def format_local_minutes(t: int | float | None) -> str:
+    """Format an epoch timestamp as local ``YYYY-MM-DD HH:MM`` for display.
+
+    This is the one local-time display format shared by the client CLI, the
+    server admin CLI and the desktop trash dialog. An empty, non-positive or
+    out-of-range value renders as an empty string, so callers can show a blank
+    cell instead of raising while rendering a list.
+
+    Consumers: ``hsync-client`` (``hsync trash list``), ``hsync-server``
+    (``admin history list``), ``hsync-desktop`` (trash dialog).
+    """
+    if t is None or t <= 0:
+        return ""
+    try:
+        return datetime.fromtimestamp(float(t)).strftime("%Y-%m-%d %H:%M")
+    except (OSError, OverflowError, ValueError):
+        return ""
+
+
 def to_epoch(t: str | int | float | datetime | None) -> int | None:
     """Parse various time representations into integer Unix epoch seconds.
 

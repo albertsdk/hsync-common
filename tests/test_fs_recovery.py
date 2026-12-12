@@ -141,3 +141,25 @@ class TestRmtreeConverging:
 
     def test_a_missing_tree_is_a_noop(self, tmp_path):
         fs_mod.rmtree_converging(str(tmp_path / "absent"))
+
+
+class TestMoveWithCrossDeviceFallback:
+    def test_copies_then_removes_when_replace_raises_exdev(self, tmp_path, monkeypatch):
+        source = tmp_path / "source.bin"
+        source.write_bytes(b"payload")
+        target = tmp_path / "out" / "target.bin"
+        real_replace = fs_mod.replace_with_retry
+        calls: list[int] = []
+
+        def fake_replace(src, dst):
+            calls.append(1)
+            if len(calls) == 1:
+                raise OSError(errno.EXDEV, "cross-device link")
+            return real_replace(src, dst)
+
+        monkeypatch.setattr(fs_mod, "replace_with_retry", fake_replace)
+        fs_mod.move_with_cross_device_fallback(source, target)
+
+        assert target.read_bytes() == b"payload"
+        assert not source.exists()
+        assert not target.with_name(target.name + ".part").exists()

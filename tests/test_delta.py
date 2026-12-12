@@ -37,6 +37,7 @@ from hsync_common.delta import (
     find_matches_file_to_sink,
     find_matches_to_sink,
     is_delta_worthwhile,
+    match_file_to_bounded_literal,
     optimal_block_size,
     reconstruct_and_verify,
     signatures_for_data,
@@ -727,3 +728,18 @@ class TestReconstructAndVerify:
                 expected_sha256="b" * 64,
                 expected_size=10,
             )
+
+
+def test_match_file_to_bounded_literal_streams_and_reports_the_cap(tmp_path):
+    base = b"base" * 100
+    sigs = signatures_for_data(base, 16)
+    new_path = tmp_path / "new.bin"
+    new_path.write_bytes(base + b"tail")
+    literal = tmp_path / "literal.bin"
+
+    ops, total, capped = match_file_to_bounded_literal(new_path, sigs, 16, literal, limit=3)
+
+    assert ops
+    assert total >= 4
+    assert capped is True
+    assert literal.stat().st_size == 3

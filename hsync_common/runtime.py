@@ -18,6 +18,7 @@ are designed to be called once at process startup.
 
 from __future__ import annotations
 
+import math
 import os
 import platform
 import sys
@@ -410,6 +411,21 @@ def get_cpu_quota_cores(cgroup_root: Path = CGROUP_ROOT) -> float | None:
     if quota is not None:
         return quota
     return _read_cpu_quota_v1(cgroup_root)
+
+
+def effective_cpu_count() -> int:
+    """Usable CPU count, bounded by the cgroup quota when one is set.
+
+    A fractional quota is rounded up (``1.5`` allows two workers, matching the
+    scheduler's ability to overlap them) and never exceeds the host's
+    ``os.cpu_count()``. Consumers: ``hsync-server`` compression workers and
+    ``hsync-client`` transfer/concurrency sizing.
+    """
+    host = max(1, os.cpu_count() or 1)
+    quota = get_cpu_quota_cores()
+    if quota is None:
+        return host
+    return max(1, min(host, math.ceil(quota)))
 
 
 # =============================================================================

@@ -11,6 +11,7 @@ import pytest
 
 from hsync_common.time_utils import (
     conflict_timestamp,
+    format_local_minutes,
     parse_iso_dt,
     parse_iso_seconds,
     quarantine_timestamp,
@@ -285,3 +286,15 @@ class TestQuarantineTimestamp:
     def test_is_filesystem_safe(self):
         ts = quarantine_timestamp()
         assert all(c.isdigit() or c == "-" for c in ts)
+
+
+class TestFormatLocalMinutes:
+    def test_matches_the_shared_display_format(self):
+        stamp = int(datetime(2025, 1, 2, 3, 4, tzinfo=UTC).timestamp())
+        expected = datetime.fromtimestamp(stamp).strftime("%Y-%m-%d %H:%M")
+        assert format_local_minutes(stamp) == expected
+
+    def test_invalid_values_render_empty(self):
+        assert format_local_minutes(None) == ""
+        assert format_local_minutes(0) == ""
+        assert format_local_minutes(-1) == ""
