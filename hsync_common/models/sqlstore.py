@@ -30,10 +30,13 @@ __all__ = [
     "INCREMENTAL_VACUUM_PAGES",
     "SCHEMA_USER_VERSION",
     "StateDb",
+    "apply_sqlite_pragmas",
     "get_state_db",
     "incremental_vacuum_state_db",
+    "open_sqlite_connection",
     "open_state_db",
     "reset_state_db_cache",
+    "sqlite_transaction",
     "state_db_freelist_count",
     "vacuum_state_db",
 ]
@@ -102,44 +105,99 @@ CREATE TABLE IF NOT EXISTS counters (
 """
 
 
-def _apply_pragmas(conn: sqlite3.Connection) -> None:
-    """Apply the ADR-0025 PRAGMA set; fall back from WAL to DELETE if needed."""
-    conn.execute("PRAGMA busy_timeout=5000")
+def apply_sqlite_pragmas(
+    conn: sqlite3.Connection,
+    *,
+    timeout_ms: int = 5000,
+    wal: str = "prefer",
+    auto_vacuum: bool = False,
+) -> None:
+    """Apply the shared SQLite safety/locking PRAGMA set.
+
+    ``wal`` is ``"prefer"`` (fall back to DELETE), ``"required"`` (raise when
+    WAL cannot be enabled) or ``"off"``. ``auto_vacuum`` must be requested
+    before the first table is created; it is stored in the database header.
+    Consumers: :func:`open_state_db` and the client P2P inventory store.
+    """
+    conn.execute(f"PRAGMA busy_timeout={int(timeout_ms)}")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA synchronous=FULL")
-    # INCREMENTAL auto-vacuum keeps the file compact as rows are pruned (the
-    # retain/tombstone-TTL deletes free pages that would otherwise linger in
-    # the file forever). The mode is stored in the database header, so it must
-    # be set BEFORE any table is created: ``open_state_db`` runs this function
-    # before executing the schema. On a database that already has tables the
-    # assignment is a harmless no-op (SQLite keeps the existing mode).
-    conn.execute("PRAGMA auto_vacuum = INCREMENTAL")
+    if auto_vacuum:
+        conn.execute("PRAGMA auto_vacuum = INCREMENTAL")
+    if wal == "off":
+        return
+
+    enabled = False
     try:
         conn.execute("PRAGMA journal_mode=WAL")
         mode = conn.execute("PRAGMA journal_mode").fetchone()
-        if mode is None or str(mode[0]).lower() != "wal":
-            conn.execute("PRAGMA journal_mode=DELETE")
+        enabled = mode is not None and str(mode[0]).lower() == "wal"
     except sqlite3.Error:
+        enabled = False
+    if not enabled:
+        if wal == "required":
+            raise sqlite3.OperationalError("SQLite database could not enable WAL mode")
         conn.execute("PRAGMA journal_mode=DELETE")
+
+
+def open_sqlite_connection(
+    db_path: str | Path,
+    *,
+    timeout: float = 5.0,
+    row_factory: type[sqlite3.Row] | None = None,
+    wal: str = "prefer",
+    auto_vacuum: bool = False,
+) -> sqlite3.Connection:
+    """Open a SQLite connection with the shared PRAGMA set.
+
+    The handle is closed before propagating when setup fails, so a failed open
+    never leaves an unclosed connection behind. Consumers: :func:`open_state_db`
+    and the client P2P inventory store.
+    """
+    if str(db_path) == ":memory:":
+        conn = sqlite3.connect(
+            ":memory:", timeout=timeout, isolation_level=None, check_same_thread=False
+        )
+    else:
+        path = Path(db_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(
+            str(path), timeout=timeout, isolation_level=None, check_same_thread=False
+        )
+    try:
+        if row_factory is not None:
+            conn.row_factory = row_factory
+        apply_sqlite_pragmas(conn, wal=wal, auto_vacuum=auto_vacuum)
+    except BaseException:
+        conn.close()
+        raise
+    return conn
+
+
+@contextmanager
+def sqlite_transaction(conn: sqlite3.Connection) -> Iterator[None]:
+    """Wrap *conn* in a reserved write transaction (``BEGIN IMMEDIATE``).
+
+    Commits on clean exit and rolls back on any exception. Consumers: the
+    client P2P inventory store.
+    """
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        conn.rollback()
+        raise
+    else:
+        conn.commit()
 
 
 def open_state_db(db_path: str | Path) -> sqlite3.Connection:
     """Open (or create) the installation DB with ADR-0025 PRAGMAs and schema.
 
     Consumers: :class:`StateDb` and tests that need a raw connection.
-
-    The handle is closed before propagating when setup fails (an unreadable or
-    corrupt file), so a failed open never leaves an unclosed connection behind.
     """
-    if str(db_path) == ":memory:":
-        conn = sqlite3.connect(":memory:", isolation_level=None, check_same_thread=False)
-    else:
-        path = Path(db_path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(path), isolation_level=None, check_same_thread=False)
+    conn = open_sqlite_connection(db_path, row_factory=sqlite3.Row, auto_vacuum=True)
     try:
-        conn.row_factory = sqlite3.Row
-        _apply_pragmas(conn)
         conn.executescript(_SCHEMA_SQL)
         conn.execute(f"PRAGMA user_version={SCHEMA_USER_VERSION}")
     except BaseException:

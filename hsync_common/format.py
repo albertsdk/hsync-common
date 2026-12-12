@@ -11,11 +11,15 @@ Provides the canonical implementations for:
   back into bytes, the inverse of :func:`format_bytes`.
 - :func:`format_duration` - render a number of seconds either as a compact
   ``"1h 5m 30s"`` style string or as a ``"1:05:30"`` clock style string.
+- :func:`mbps_to_bps` / :func:`bps_to_mbps` - the shared MB/s ↔ B/s conversion
+  with the product's bandwidth bounds.
 """
 
 from __future__ import annotations
 
 import re
+
+from hsync_common.defaults import BANDWIDTH_MAX_BPS, BANDWIDTH_MIN_BPS
 
 # Binary (1024-based) size units, from bytes up to yottabytes.
 _BYTE_UNITS: tuple[str, ...] = ("B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB")
@@ -184,3 +188,29 @@ def format_duration(
         return f"{minutes}:{secs:02d}"
 
     raise ValueError(f"Invalid style: {style!r}. Must be 'compact' or 'clock'.")
+
+
+_MB = 1024 * 1024
+
+
+def mbps_to_bps(value: float | None, *, clamp: bool = True) -> int | None:
+    """Convert a megabytes-per-second setting to bytes per second.
+
+    ``None`` and non-positive values mean "unlimited" and return ``None``. With
+    *clamp* the result is bounded by :data:`BANDWIDTH_MIN_BPS` /
+    :data:`BANDWIDTH_MAX_BPS`, so a value the GUI writes is always accepted by
+    the CLI. Consumers: ``hsync-desktop`` settings and bandwidth dialog.
+    """
+    if value is None or value <= 0:
+        return None
+    bps = int(float(value) * _MB)
+    if clamp:
+        bps = max(BANDWIDTH_MIN_BPS, min(bps, BANDWIDTH_MAX_BPS))
+    return bps
+
+
+def bps_to_mbps(value: int | None) -> float:
+    """Convert a bytes-per-second limit to megabytes per second (0 when unset)."""
+    if value is None:
+        return 0.0
+    return value / _MB

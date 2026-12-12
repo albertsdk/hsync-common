@@ -11,6 +11,7 @@ from hsync_common.runtime import (
     available_memory_bytes,
     color_output_enabled,
     detect_container,
+    effective_cpu_count,
     get_cpu_quota_cores,
     get_memory_limit_bytes,
     is_tty_interactive,
@@ -357,3 +358,15 @@ class TestRuntimeSummary:
     def test_real_probes_do_not_raise(self):
         """Against the real environment the summary must always succeed."""
         assert runtime_summary().startswith("Runtime environment: ")
+
+
+def test_effective_cpu_count_bounds_host_by_quota(monkeypatch):
+    monkeypatch.setattr(runtime.os, "cpu_count", lambda: 8)
+    monkeypatch.setattr(runtime, "get_cpu_quota_cores", lambda: 1.5)
+    assert effective_cpu_count() == 2
+
+    monkeypatch.setattr(runtime, "get_cpu_quota_cores", lambda: 99.0)
+    assert effective_cpu_count() == 8
+
+    monkeypatch.setattr(runtime, "get_cpu_quota_cores", lambda: None)
+    assert effective_cpu_count() == 8

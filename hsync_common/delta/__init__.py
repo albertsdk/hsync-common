@@ -16,6 +16,7 @@ from hsync_common.delta.decision import (
 )
 from hsync_common.delta.literals import (
     BoundedLiteralSink,
+    match_file_to_bounded_literal,
 )
 from hsync_common.delta.reconstruct import (
     MISMATCH_HASH,
@@ -66,6 +67,7 @@ __all__ = [
     "find_matches_file_to_sink",
     "find_matches_to_sink",
     "is_delta_worthwhile",
+    "match_file_to_bounded_literal",
     "optimal_block_size",
     "reconstruct_and_verify",
     "signatures_for_data",

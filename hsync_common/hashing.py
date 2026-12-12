@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 from hashlib import file_digest, sha256
-from typing import Protocol, TypeGuard
+from typing import BinaryIO, Protocol, TypeGuard
 
 from hsync_common.constants import (
     CHUNK_SIZE_LARGE,
@@ -127,6 +127,44 @@ def compute_sha256_stream(stream: BinaryDigestSource) -> str:
         Hexadecimal SHA-256 digest string.
     """
     return file_digest(stream, sha256).hexdigest()
+
+
+def digest_of_descriptor(
+    stream: BinaryIO,
+    *,
+    length: int | None = None,
+    rewind: bool = True,
+) -> str:
+    """Compute SHA-256 over an open descriptor, optionally bounded and rewound.
+
+    Reads at most *length* bytes (to EOF when ``None``) from the stream's
+    current position. With ``rewind`` the stream is seeked back to offset 0
+    before returning, so the caller can reuse the descriptor. This is the
+    shared form of the "hash an open file, rewind, publish the digest" recipe
+    used by the client P2P server and the server download path.
+
+    Args:
+        stream: Seekable binary stream.
+        length: Maximum number of bytes to hash; ``None`` reads to EOF.
+        rewind: Seek back to offset 0 after hashing.
+
+    Returns:
+        Hexadecimal SHA-256 digest string.
+    """
+    digest = sha256()
+    remaining = length
+    chunk_size = adaptive_chunk_size(length)
+    while remaining is None or remaining > 0:
+        read_size = chunk_size if remaining is None else min(remaining, chunk_size)
+        chunk = stream.read(read_size)
+        if not chunk:
+            break
+        digest.update(chunk)
+        if remaining is not None:
+            remaining -= len(chunk)
+    if rewind:
+        stream.seek(0)
+    return digest.hexdigest()
 
 
 def compute_sha256(filepath: str) -> str:

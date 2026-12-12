@@ -151,6 +151,10 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   `fstat` results of that same descriptor. Consumer:
   `hsync_common/models/file.py::File.get` (coherent metadata snapshot,
   ADR-0063).
+- `digest_of_descriptor` (`hsync_common/hashing.py::digest_of_descriptor`) is the
+  bounded/rewinding variant: reads at most `length` bytes (or EOF), then seeks
+  back to 0. Consumers: the client P2P download checksum and the server download
+  path, which hash the same descriptor they serve (`ADR-0063`).
 
 ## delta/rolling_checksum.py
 
@@ -259,6 +263,11 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   `hsync-server` (`hsync_server/rate_limiter.py::resolve_client_ip` /
   `::get_client_ip`, so the HTTP limiter and the WS slot budget agree),
   `hsync-rendezvous` (per-source budgets).
+- `is_loopback_host(host)` (`hsync_common/net.py::is_loopback_host`) accepts
+  `localhost`, IPv4 `127.0.0.0/8` and IPv6 `::1` (bracketed and `%scope` forms)
+  after one normalization; hostnames are not loopback. Consumers:
+  `hsync-server` (cleartext-bind guard) and `hsync-rendezvous` (plaintext metrics
+  bind guard).
 
 ## path_validation.py
 
@@ -363,6 +372,10 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   (mode/mtime preserved), `fsync`, `replace_with_retry`, and unlink the `.part` on
   any failure. Consumer: `hsync-server` (history snapshot, restore) — the copy
   path an overwrite/restore needs when it cannot hardlink across volumes.
+- `move_with_cross_device_fallback` (`hsync_common/fs.py::move_with_cross_device_fallback`):
+  `replace_with_retry` first; on `EXDEV` stages a written-through copy in
+  `<dst><partial_suffix>`, fsyncs and renames it, then unlinks the source.
+  Consumer: `hsync-client` trash move/restore (two former local copies).
 - `replace_with_retry` / `remove_with_retry` / `clear_read_only`
   (`hsync_common/fs.py::replace_with_retry`, `hsync_common/fs.py::remove_with_retry`,
   `hsync_common/fs.py::clear_read_only`): `os.replace`/`os.remove` with the bounded
@@ -659,6 +672,11 @@ reconciliation, transfers, previews and server lines.
   directory holds content, so a marker always means "empty here". `is_sentinel_file`
   (`hsync_common/models/sentinel.py::is_sentinel_file`) and `remove_empty_dir`
   (`hsync_common/models/sentinel.py::remove_empty_dir`, `keep_root` guard) own the reverse rule.
+- `prune_empty_ancestors(dir_path, keep_root=...)`
+  (`hsync_common/models/sentinel.py::prune_empty_ancestors`) removes the empty
+  chain up to (but never including) the bucket root and returns the count.
+  Consumers: server delete (`api/file_utils.py`) and the client P2P master
+  delete handler.
 - Consumers: server delete path (`api/file_utils.py`) and client
   (`sync.ensure_sentinel` / `sync.prune_sentinel` and the
   `sync.ensure_hsynckeep_files` walk, the P2P watchers,
@@ -739,6 +757,10 @@ reconciliation, transfers, previews and server lines.
   gate SSOT used by the client/server loggers and forced by the Desktop (which
   captures the client's pipe): `auto` = TTY + `NO_COLOR` env (no-color.org),
   `always` = forced (wins over `NO_COLOR`), `never` = off. An unknown mode raises.
+- `effective_cpu_count` (`hsync_common/runtime.py::effective_cpu_count`) — host
+  `os.cpu_count()` bounded by the cgroup CPU quota (fractional quotas round up).
+  Consumers: `hsync-server` compression workers and `hsync-client` transfer
+  worker sizing; the memory cap remains client-specific.
 - `get_memory_limit_bytes` (`hsync_common/runtime.py::get_memory_limit_bytes`) / `get_cpu_quota_cores`
   (`hsync_common/runtime.py::get_cpu_quota_cores`) — cgroup v2 (`memory.max`, `cpu.max`) with v1 fallback;
   the memory limit resolves the process's **own** (possibly nested) cgroup from
@@ -746,9 +768,9 @@ reconciliation, transfers, previews and server lines.
   `MemoryMax=` or a service slice is honoured, then falls back to the mount root.
   `None` = unlimited/unknown. Unlike `os.cpu_count()`, the CPU quota reflects
   container limits, not host hardware. Consumers: `hsync-client`
-  (`_get_optimal_workers`: the CPU quota sizes the parallel scan/hash pool and
-  the memory limit additionally caps it inside containers, 8 MiB/worker budget;
-  on bare metal the memory probe is `None` and only the CPU quota applies),
+  (`_get_optimal_workers` now uses `effective_cpu_count` and keeps the memory
+  limit as an additional cap inside containers, 8 MiB/worker budget; on bare
+  metal the memory probe is `None` and only the CPU count applies),
   `hsync-rendezvous` (`resources.py`), `runtime_summary`.
 - `total_memory_bytes` (`hsync_common/runtime.py::total_memory_bytes`) / `available_memory_bytes`
   (`hsync_common/runtime.py::available_memory_bytes`) — `sysconf` physical RAM and
@@ -769,6 +791,14 @@ reconciliation, transfers, previews and server lines.
   `format_duration` (`hsync_common/format.py::format_duration`)
   — `subsecond=True` renders sub-second durations as `"120ms"` / `"5.2s"` for
   transfer timing; default `False` preserves the whole-second compact style.
+- `mbps_to_bps` / `bps_to_mbps` (`hsync_common/format.py::mbps_to_bps`,
+  `hsync_common/format.py::bps_to_mbps`) are the shared MB/s ↔ B/s conversion
+  with the `BANDWIDTH_MIN_BPS`/`BANDWIDTH_MAX_BPS` clamp; consumers are the
+  desktop settings dialog, bandwidth dialog and status-bar action.
+- `format_local_minutes` (`hsync_common/time_utils.py::format_local_minutes`)
+  renders an epoch timestamp as local `YYYY-MM-DD HH:MM` (invalid/zero values
+  render empty). Consumers: client trash list, server history list, desktop
+  trash dialog.
 - `time_utils.to_epoch` (`hsync_common/time_utils.py::to_epoch`) treats **naive datetimes as UTC**
   (matching naive ISO strings): deterministic across hosts, independent of the
   caller's local timezone. `to_iso` and `conflict_timestamp` reject naive

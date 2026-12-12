@@ -200,8 +200,19 @@ Runtime environment detection shared across HSYNC projects:
 | `color_output_enabled` | Whether colored log output should be emitted (`ColorMode`: `auto` respects the terminal and `NO_COLOR`, `always` forces, `never` disables) |
 | `get_memory_limit_bytes` | Effective RAM limit for this process in bytes (cgroup v2 then v1) |
 | `get_cpu_quota_cores` | Effective CPU quota in cores (cgroup v2 then v1) |
+| `effective_cpu_count` | Host CPU count bounded by the cgroup quota (fractional quota rounds up) |
 | `runtime_summary` | One-line human-readable summary of the runtime environment for startup logs |
 | `platform_tag` | `<os>-<arch>` release-artifact tag (e.g. `linux-amd64`), matching the directory the `compile.sh` scripts emit under `dist/` |
+
+## Files and hashing
+
+| Function | Description |
+|----------|-------------|
+| `digest_of_descriptor` | SHA-256 of an open descriptor, optionally bounded and rewound |
+| `move_with_cross_device_fallback` | Atomic move with a written-through copy fallback across filesystems |
+| `prune_empty_ancestors` | Remove the empty directory chain up to a keep-root |
+| `mbps_to_bps` / `bps_to_mbps` | Shared MB/s ↔ B/s conversion with bandwidth bounds |
+| `format_local_minutes` | Local `YYYY-MM-DD HH:MM` display format for epoch timestamps |
 
 ## Text (`hsync_common.text`)
 

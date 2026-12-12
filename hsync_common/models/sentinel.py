@@ -35,6 +35,7 @@ __all__ = [
     "dir_has_syncable_entry",
     "ensure_sentinel",
     "is_sentinel_file",
+    "prune_empty_ancestors",
     "prune_sentinel",
     "remove_empty_dir",
 ]
@@ -139,3 +140,28 @@ def remove_empty_dir(
     except OSError:
         return False
     return True
+
+
+def prune_empty_ancestors(
+    dir_path: str | os.PathLike[str],
+    *,
+    keep_root: str | os.PathLike[str],
+) -> int:
+    """Remove *dir_path* and every empty ancestor below *keep_root*.
+
+    The walk stops at the first directory that still holds content (or cannot
+    be removed) and never removes *keep_root*. Returns the number of
+    directories actually removed.
+
+    Consumers: ``hsync-client`` (P2P master delete handler) and
+    ``hsync-server`` (file delete handler).
+    """
+    root = Path(keep_root)
+    current = Path(dir_path)
+    removed = 0
+    while not _same_path(current, root):
+        if not remove_empty_dir(current, keep_root=root):
+            break
+        removed += 1
+        current = current.parent
+    return removed

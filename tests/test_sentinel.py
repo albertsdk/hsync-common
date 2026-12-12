@@ -9,6 +9,7 @@ from hsync_common.constants import HSYNCKEEP_FILENAME
 from hsync_common.models.sentinel import (
     ensure_sentinel,
     is_sentinel_file,
+    prune_empty_ancestors,
     prune_sentinel,
     remove_empty_dir,
 )
@@ -86,3 +87,22 @@ class TestIsSentinelFile:
     def test_matches_the_marker_name(self):
         assert is_sentinel_file(f"/b/{HSYNCKEEP_FILENAME}") is True
         assert is_sentinel_file("/b/photo.jpg") is False
+
+
+class TestPruneEmptyAncestors:
+    def test_walks_to_the_root_and_never_removes_it(self, tmp_path):
+        root = tmp_path / "bucket"
+        deep = root / "a" / "b"
+        deep.mkdir(parents=True)
+        assert prune_empty_ancestors(deep, keep_root=root) == 2
+        assert root.exists()
+        assert not (root / "a").exists()
+
+    def test_stops_at_the_first_directory_with_content(self, tmp_path):
+        root = tmp_path / "bucket"
+        deep = root / "a" / "b"
+        deep.mkdir(parents=True)
+        (root / "a" / "keep.txt").write_text("x")
+        assert prune_empty_ancestors(deep, keep_root=root) == 1
+        assert (root / "a" / "keep.txt").exists()
+        assert not deep.exists()
