@@ -24,12 +24,16 @@ parked payload is truncated.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import BinaryIO
 
 from hsync_common.constants import DELTA_MAX_LITERAL_SIZE
+from hsync_common.delta.rolling_checksum import find_matches_file_to_sink
+from hsync_common.models.delta import BlockSignature, DeltaOp
 
 __all__ = [
     "BoundedLiteralSink",
+    "match_file_to_bounded_literal",
 ]
 
 
@@ -68,3 +72,26 @@ class BoundedLiteralSink:
 
     def tell(self) -> int:
         return self.total
+
+
+def match_file_to_bounded_literal(
+    new_path: str | Path,
+    signatures: list[BlockSignature] | tuple[BlockSignature, ...],
+    block_size: int,
+    literal_path: str | Path,
+    *,
+    limit: int = DELTA_MAX_LITERAL_SIZE,
+) -> tuple[list[DeltaOp], int, bool]:
+    """Match *new_path* into a capped literal file beside the signatures.
+
+    Writes the literal payload to *literal_path* (truncated at *limit*) and
+    returns ``(ops, total, over_limit)``: the true literal size is always
+    reported so the caller can decide whether the delta is worth sending.
+
+    Consumers: ``hsync-client`` P2P delta signatures and ``hsync-server`` delta
+    signatures endpoint.
+    """
+    with open(literal_path, "wb") as sink_file:
+        sink = BoundedLiteralSink(sink_file, limit)
+        ops = find_matches_file_to_sink(str(new_path), signatures, block_size, sink)
+    return ops, sink.total, sink.over_limit
