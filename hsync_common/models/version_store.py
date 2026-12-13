@@ -22,8 +22,10 @@ Consumers: ``hsync-client`` (``sync_state`` store wrapper), ``hsync-server``
 import sqlite3
 import time
 
+from hsync_common.coercion import coerce_int
+
 from ._store_base import CausalStoreBase
-from ._util import _parse_stored_vclock, _parse_wire_timestamp, _vclock_to_json, tombstone_key
+from ._util import _parse_stored_vclock, _vclock_to_json, tombstone_key
 from .sqlstore import StateDb
 from .version import FileVersion, new_version_id, parse_vclock
 
@@ -41,7 +43,7 @@ def _parse_version_row(row: sqlite3.Row, _now: int) -> tuple[str, FileVersion] |
     base_hash = mapping.get("base_hash")
     if not isinstance(key, str) or not isinstance(base_hash, str) or not base_hash:
         return None
-    ts = _parse_wire_timestamp(mapping.get("ts", 0))
+    ts = coerce_int(mapping.get("ts", 0))
     if ts is None:
         return None
     vclock = parse_vclock(_parse_stored_vclock(mapping.get("vclock")))
@@ -52,7 +54,7 @@ def _parse_version_row(row: sqlite3.Row, _now: int) -> tuple[str, FileVersion] |
     if raw_corrected is None:
         corrected = 0
     else:
-        corrected = _parse_wire_timestamp(raw_corrected)
+        corrected = coerce_int(raw_corrected)
         if corrected is None:
             return None
     origin = mapping.get("origin_cid")

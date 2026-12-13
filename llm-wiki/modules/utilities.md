@@ -162,6 +162,11 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   `signatures_for_data(data, block_size)` (in-memory twin for fixture/test
   builders) share the same per-chunk weak+strong helper, so the two paths
   cannot drift.
+- `find_matches_to_sink` / `find_matches_file_to_sink` stream the literal
+  payload to a `LiteralSink` (`hsync_common/delta/rolling_checksum.py::LiteralSink`
+  — only `write` and `tell`), so the serving side can park it on disk through
+  `BoundedLiteralSink` (`hsync_common/delta/literals.py::BoundedLiteralSink`),
+  which stops writing past `DELTA_MAX_LITERAL_SIZE` without raising.
 - `reconstruct_and_verify` (`hsync_common/delta/reconstruct.py::reconstruct_and_verify`) — the
   receiver-side invariant: apply the ops into the caller's `*.delta.part`, then
   prove the rebuild with `expected_sha256` + `expected_size`, raising
@@ -808,7 +813,7 @@ reconciliation, transfers, previews and server lines.
   from the probes above; logged by both client (`run_sync`) and server
   (`__main__`) at startup.
 
-## format.py / time_utils.py / text.py / env.py / exceptions.py
+## format.py / time_utils.py / text.py / env.py / coercion.py / exceptions.py
 
 - `format_bytes` (`hsync_common/format.py::format_bytes`) renders compact binary units with **no
   separating space** (`"500B"`, `"1.5MB"`); `parse_size` (`hsync_common/format.py::parse_size`) is
@@ -837,6 +842,14 @@ reconciliation, transfers, previews and server lines.
   the hsync-client LAN payloads (byte responses and `aiohttp`/`websockets` text frames),
   the hsync-server streamed listing body and `protocol.peer_download` limits.
 - `load_env_file` (`hsync_common/env.py::load_env_file`).
+- `coerce_int` / `coerce_float` (`hsync_common/coercion.py::coerce_int`,
+  `hsync_common/coercion.py::coerce_float`) are the single lenient conversion for
+  values that arrive untyped (wire JSON, persisted rows, config/env strings):
+  `int`/`float`/numeric `str` are accepted while `bool`, `None` and non-numeric
+  values yield `None`, so the caller applies its own default. Shared by the model
+  parsers (`models/version.py`, `models/tombstone.py`, `models/version_store.py`,
+  `models/trash.py`) and `clock.py::parse_incoming_corrected_mtime`;
+  `coerce_float` returns `inf`/`nan`, so a bounded caller checks `math.isfinite`.
 - `HSyncError` base (`hsync_common/exceptions.py::HSyncError`) with `to_dict()` JSON
   serialization; each project subclasses it with its own `error_code` /
   `default_message`.

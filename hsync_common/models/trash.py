@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypedDict, cast
 
+from hsync_common.coercion import coerce_int
 from hsync_common.constants import (
     TRASH_DIR_ENV,
     TRASH_DIRNAME,
@@ -213,9 +214,8 @@ def _coerce_bool(value: object, *, default: bool) -> bool:
 
 
 def _coerce_non_negative_int(value: object, *, default: int, maximum: int | None = None) -> int:
-    try:
-        parsed = int(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
+    parsed = coerce_int(value)
+    if parsed is None:
         return default
     if parsed < 0:
         return 0

@@ -55,7 +55,7 @@ class BoundedLiteralSink:
         self.total = 0  # true literal size (never capped)
         self.written = 0  # bytes actually written to the file (capped)
 
-    def write(self, data: bytes) -> int:
+    def write(self, data: bytes | bytearray | memoryview) -> int:
         size = len(data)
         self.total += size
         room = self._limit - self.written

@@ -34,10 +34,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TypedDict, TypeGuard, cast
 
+from hsync_common.coercion import coerce_int
 from hsync_common.hashing import is_lower_sha256_hex
 from hsync_common.ids import is_valid_cid
 
-from ._util import _parse_wire_timestamp, relpath_in_bucket, tombstone_key
+from ._util import relpath_in_bucket, tombstone_key
 from .version import VClockOrder, compare_vclocks, parse_vclock
 
 __all__ = [
@@ -128,7 +129,7 @@ def _sanitize_entry(
     if not _is_valid_key(key) or not isinstance(entry, dict) or "ts" not in entry:
         return None
     payload = cast(dict[str, object], entry)
-    ts = _parse_wire_timestamp(payload["ts"])
+    ts = coerce_int(payload["ts"])
     if ts is None or ts <= 0 or ts > now + TOMBSTONE_MAX_CLOCK_SKEW_SECONDS:
         return None
     sha = payload.get("sha256")

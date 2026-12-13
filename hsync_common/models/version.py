@@ -37,9 +37,10 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import TypedDict
 
+from hsync_common.coercion import coerce_int
 from hsync_common.ids import is_valid_cid
 
-from ._util import _parse_stored_vclock, _parse_wire_timestamp, relpath_in_bucket
+from ._util import _parse_stored_vclock, relpath_in_bucket
 
 __all__ = [
     "VCLOCK_MAX_ENTRIES",
@@ -119,8 +120,8 @@ def version_info_from_mapping(entry: Mapping[str, object] | None) -> VersionInfo
         vclock={str(node): int(counter) for node, counter in vclock_raw.items()},
         version_id=str(entry.get("version_id") or ""),
         origin_cid=str(origin) if origin is not None else None,
-        ts=int(entry.get("ts") or 0),
-        corrected_mtime=int(entry.get("corrected_mtime") or 0),
+        ts=coerce_int(entry.get("ts")) or 0,
+        corrected_mtime=coerce_int(entry.get("corrected_mtime")) or 0,
     )
 
 
@@ -300,7 +301,7 @@ def parse_version_info(data: object) -> VersionInfo | None:
     origin_cid = data.get("origin_cid")
     if origin_cid is not None and not (isinstance(origin_cid, str) and is_valid_cid(origin_cid)):
         return None
-    ts = _parse_wire_timestamp(data.get("ts", 0))
+    ts = coerce_int(data.get("ts", 0))
     if ts is None:
         return None
     result: VersionInfo = VersionInfo(
@@ -312,7 +313,7 @@ def parse_version_info(data: object) -> VersionInfo | None:
             # Tolerated like missing version metadata: an unknown/malformed
             # chronological field degrades to the deterministic hash fallback.
             return result
-        parsed_corrected = _parse_wire_timestamp(raw_corrected)
+        parsed_corrected = coerce_int(raw_corrected)
         if parsed_corrected is not None:
             result["corrected_mtime"] = parsed_corrected
     return result

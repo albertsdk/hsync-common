@@ -59,6 +59,7 @@ from enum import StrEnum
 from statistics import median
 from typing import Protocol
 
+from .coercion import coerce_float
 from .constants import (
     CORRECTED_MTIME_MAX_FUTURE_SKEW,
     NTP_DEFAULT_HOSTS,
@@ -776,13 +777,8 @@ def parse_incoming_corrected_mtime(value: object) -> int:
     consumers apply the same guard. Consumers: ``hsync-server`` (upload and
     delta apply) and ``hsync-client`` (remote listing, upload, rename).
     """
-    if value is None or isinstance(value, bool):
-        return 0
-    try:
-        parsed = float(value)  # int/float/numeric string
-    except (TypeError, ValueError):
-        return 0
-    if not math.isfinite(parsed) or parsed <= 0:
+    parsed = coerce_float(value)
+    if parsed is None or not math.isfinite(parsed) or parsed <= 0:
         return 0
     return int(clamp_incoming_corrected_mtime(parsed))
 

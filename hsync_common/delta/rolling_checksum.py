@@ -38,7 +38,7 @@ import mmap
 import os
 import zlib
 from hashlib import sha256
-from typing import BinaryIO
+from typing import BinaryIO, Protocol
 
 from hsync_common.exceptions import HSyncError
 from hsync_common.models.delta import OP_TYPE_COPY, BlockSignature, DeltaOp
@@ -47,6 +47,7 @@ __all__ = [
     "ADLER32_MOD",
     "APPLY_BUFFER_SIZE",
     "DeltaError",
+    "LiteralSink",
     "adler32_roll",
     "apply_delta",
     "build_signature_index",
@@ -83,6 +84,20 @@ class DeltaError(HSyncError):
 
     error_code = "HSYNC-DELTA-0001"
     default_message = "Delta transfer operation failed"
+
+
+class LiteralSink(Protocol):
+    """Minimal sink contract for streaming the literal payload.
+
+    The matcher reads the start offset with ``tell`` and writes whole runs with
+    ``write``, so anything implementing those two methods can stand in for a
+    real temp file — in particular ``delta/literals.py::BoundedLiteralSink``,
+    which caps the parked payload while still counting the true size.
+    """
+
+    def write(self, data: bytes | bytearray | memoryview, /) -> int: ...
+
+    def tell(self) -> int: ...
 
 
 def _require_positive_block_size(block_size: int) -> None:
@@ -218,7 +233,7 @@ def _emit_literal_run(
     view,
     start: int,
     end: int,
-    literal_sink: BinaryIO | None,
+    literal_sink: LiteralSink | None,
     literal_data: bytearray,
     literal_len: int,
     ops: list[DeltaOp],
@@ -248,7 +263,7 @@ def _emit_tail_literal(
     pos: int,
     n: int,
     literal_src_start: int | None,
-    literal_sink: BinaryIO | None,
+    literal_sink: LiteralSink | None,
     literal_data: bytearray,
     literal_len: int,
     ops: list[DeltaOp],
@@ -264,7 +279,7 @@ def _find_matches(
     new_data: bytes | bytearray | memoryview | mmap.mmap,
     signatures: list[BlockSignature] | tuple[BlockSignature, ...],
     block_size: int,
-    literal_sink: BinaryIO | None,
+    literal_sink: LiteralSink | None,
 ) -> tuple[list[DeltaOp], bytes]:
     """Core matcher; buffer the literals (sink None) or stream them to a sink."""
     _require_positive_block_size(block_size)
@@ -381,14 +396,15 @@ def find_matches_to_sink(
     new_data: bytes | bytearray | memoryview | mmap.mmap,
     signatures: list[BlockSignature] | tuple[BlockSignature, ...],
     block_size: int,
-    literal_sink: BinaryIO,
+    literal_sink: LiteralSink,
 ) -> list[DeltaOp]:
     """Like :func:`find_matches`, but stream the literals to *literal_sink*.
 
-    ``literal_sink`` must be a seekable binary stream positioned where the
-    literal payload starts (normally a fresh temp file at offset 0). The
-    returned data ops keep referencing ``literal_sink`` offsets, so the caller
-    can hand that file to ``apply_delta`` without a Python bytes copy.
+    ``literal_sink`` must report the start of the literal payload from
+    ``tell()`` (normally a fresh temp file at offset 0). The returned data ops
+    keep referencing those offsets, so the caller can hand the same payload (the
+    file, or the wrapper that parked it) to ``apply_delta`` without a Python
+    bytes copy.
     """
     ops, _ = _find_matches(new_data, signatures, block_size, literal_sink)
     return ops
@@ -412,7 +428,7 @@ def find_matches_file_to_sink(
     new_path: str,
     signatures: list[BlockSignature] | tuple[BlockSignature, ...],
     block_size: int,
-    literal_sink: BinaryIO,
+    literal_sink: LiteralSink,
 ) -> list[DeltaOp]:
     """mmap-backed :func:`find_matches_to_sink` for large new files."""
     size = os.path.getsize(new_path)

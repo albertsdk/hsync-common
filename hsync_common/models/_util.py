@@ -6,10 +6,13 @@ Internal shared helpers for the models package.
 
 Houses the tiny utilities the model modules need in a module that imports from
 none of them, so the causal models can cross-reference each other without
-circular imports: path hashing/relativisation and wire-timestamp parsing (for
-``version.py`` / ``tombstone.py``), plus the recovery-record vocabulary the two
-stores share — relpath safety, payload containment and the ``entry.json`` field
-coercions used by ``trash.py`` and ``history.py``.
+circular imports: path hashing/relativisation (for ``version.py`` /
+``tombstone.py``), plus the recovery-record vocabulary the two stores share —
+relpath safety, payload containment and the ``entry.json`` field coercions used
+by ``trash.py`` and ``history.py``.
+
+Lenient numeric coercions of untyped payloads live in
+:mod:`hsync_common.coercion`, shared with the modules outside this package.
 """
 
 import json
@@ -21,7 +24,6 @@ from hsync_common.hashing import sha256_hex
 
 __all__ = [
     "_parse_stored_vclock",
-    "_parse_wire_timestamp",
     "_resolve_prefixed_path",
     "_vclock_to_json",
     "as_int_field",
@@ -31,11 +33,6 @@ __all__ = [
     "relpath_in_bucket",
     "tombstone_key",
 ]
-
-# Module-level constant to avoid recreating the type tuple on every call to
-# _parse_wire_timestamp (hot path: called for every version/tombstone row loaded
-# from SQLite and every wire entry validated).
-_NUMERIC_TYPES = (int, float, str)
 
 
 def _vclock_to_json(vclock: dict[str, int]) -> str:
@@ -167,27 +164,6 @@ def _resolve_prefixed_path(data_filepath: str, prefix: str | None, *, strip: boo
         # test in tests/test_models_file.py.
         return prefix.rstrip("/\\") + "/" + str(data_filepath).lstrip("/")
     return str(data_filepath)
-
-
-def _parse_wire_timestamp(raw: object) -> int | None:
-    """Parse a timestamp from an untrusted wire/storage payload.
-
-    Rejects ``bool`` (which is an ``int`` subclass), non-finite floats
-    (``NaN``, ``Infinity``) and non-numeric values, so a malformed entry
-    cannot produce a bogus timestamp of 0/1 or crash ``int()``.
-
-    Args:
-        raw: The raw timestamp value (int, float, str, etc.).
-
-    Returns:
-        The timestamp as a positive integer, or ``None`` when invalid.
-    """
-    if isinstance(raw, bool) or not isinstance(raw, _NUMERIC_TYPES):
-        return None
-    try:
-        return int(raw)
-    except (TypeError, ValueError, OverflowError):
-        return None
 
 
 def tombstone_key(relpath: str) -> str:
