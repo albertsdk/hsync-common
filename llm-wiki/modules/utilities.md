@@ -105,7 +105,11 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   literals (unspecified, loopback, link-local, multicast, reserved; private LAN
   ranges remain valid). Consumed by the
   rendezvous `protocol.Endpoint` model and by this mirror's `_validate_endpoint`,
-  so an advertised `endpoints[].host` is the same grammar on both ends.
+  so an advertised `endpoints[].host` is the same grammar on both ends. The
+  canonical dotted-quad and hostname branches bypass the general
+  `ipaddress.ip_address` string parser (`inet_pton` plus a canonical round-trip
+  for IPv4, the hostname regex otherwise), avoiding the parser/exception overhead
+  on the rendezvous register hot path without changing the accepted set.
 - Consumers: `hsync-client` `cli.py` (rendezvous-server/server/trust host args),
   `hsync-rendezvous` `cli.py` (`run --listen-host HOST[:PORT]`), `hsync-server`
   `__main__.py` (`--host HOST[:PORT]`). The same grammar applies to the

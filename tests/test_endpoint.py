@@ -225,15 +225,31 @@ class TestEndpointHostGrammar:
         [
             "10.0.0.1",
             "198.51.100.7",
+            "[198.51.100.7]",
             "2001:db8::1",
             "[2001:db8::1]",
             "peer.example",
             "a",
+            "1a.example",
             "x" * 63 + ".example",
         ],
     )
     def test_accepts_dialable_hosts(self, host: str):
         assert is_valid_endpoint_host(host) is True
+
+    def test_lenient_ipv4_parser_cannot_admit_a_noncanonical_form(self, monkeypatch):
+        packed = b"\x0a\x00\x00\x01"
+        monkeypatch.setattr("hsync_common.endpoint.socket.inet_pton", lambda *args: packed)
+        monkeypatch.setattr("hsync_common.endpoint.socket.inet_ntoa", lambda addr: "10.0.0.1")
+        assert is_valid_endpoint_host("010.0.0.1") is False
+
+    def test_ipv4_falls_back_when_inet_pton_under_accepts(self, monkeypatch):
+        def reject(*args):
+            raise OSError("not supported")
+
+        monkeypatch.setattr("hsync_common.endpoint.socket.inet_pton", reject)
+        assert is_valid_endpoint_host("10.0.0.1") is True
+        assert is_valid_endpoint_host("999.1.1.1") is False
 
     @pytest.mark.parametrize(
         "host",
@@ -246,6 +262,10 @@ class TestEndpointHostGrammar:
             "a\x00b",
             "évil",
             "999.1.1.1",
+            "01.2.3.4",
+            "1.2.3.04",
+            "1.2.3",
+            "1.2.3.4.5",
             "a..b",
             ".leading.dot",
             "trailing.dot.",

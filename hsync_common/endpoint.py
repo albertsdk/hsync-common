@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import socket
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -200,28 +201,55 @@ def is_valid_endpoint_host(value: str) -> bool:
         host = host[1:-1]
     if not host or len(host) > 253:
         return False
-    try:
-        address = ipaddress.ip_address(host)
-    except ValueError:
-        address = None
-    if address is not None:
-        # A remote peer can never dial these literal ranges; accepting them turns
-        # an advertised endpoint into a client-side SSRF/pivot primitive
-        # (loopback services, cloud metadata at 169.254.169.254, multicast).
-        # Private ranges stay accepted: they are the normal LAN peers.
-        return not (
-            address.is_unspecified
-            or address.is_loopback
-            or address.is_link_local
-            or address.is_multicast
-            or address.is_reserved
-        )
-    # All-digits-and-dots is an IPv4 attempt; it must be a *valid* one.
-    if all(char.isdigit() or char == "." for char in host):
-        return False
+    if ":" in host:
+        try:
+            address: ipaddress.IPv4Address | ipaddress.IPv6Address = ipaddress.ip_address(host)
+        except ValueError:
+            return False
+        return _is_dialable_literal(address)
+    # All-digits-and-dots is an IPv4 attempt; it must be a *valid* one. This is
+    # also the only shape ``ipaddress.ip_address`` accepts without a colon, so
+    # hostnames below skip both the IP parser and its exception.
+    if host.replace(".", "").isdigit():
+        # Canonical dotted quads are the hot path for advertised endpoints.
+        # ``inet_pton`` is the fast C parser; platform parsers differ on
+        # non-canonical forms (leading zeros, short forms), so require the
+        # canonical round-trip before accepting the literal.
+        packed: bytes | None = None
+        try:
+            packed = socket.inet_pton(socket.AF_INET, host)
+            if socket.inet_ntoa(packed) != host:
+                packed = None
+        except (OSError, ValueError):
+            packed = None
+        if packed is not None:
+            return _is_dialable_literal(ipaddress.IPv4Address(packed))
+        # Exact fallback for a platform whose ``inet_pton`` under-accepts a valid
+        # canonical quad: the general parser keeps the historical acceptance set.
+        try:
+            return _is_dialable_literal(ipaddress.ip_address(host))
+        except ValueError:
+            return False
     if _HOST_RE.fullmatch(host) is None or ".." in host:
         return False
     return all(len(label) <= 63 for label in host.split("."))
+
+
+def _is_dialable_literal(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Whether *address* is a literal a remote peer can dial.
+
+    A remote peer can never dial these ranges; accepting them turns an
+    advertised endpoint into a client-side SSRF/pivot primitive (loopback
+    services, cloud metadata at 169.254.169.254, multicast). Private ranges stay
+    accepted: they are the normal LAN peers.
+    """
+    return not (
+        address.is_unspecified
+        or address.is_loopback
+        or address.is_link_local
+        or address.is_multicast
+        or address.is_reserved
+    )
 
 
 def _authority_of(host: str) -> str:
