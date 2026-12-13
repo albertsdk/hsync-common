@@ -15,10 +15,12 @@ unverified context without pulling the certificate toolkit.
 from __future__ import annotations
 
 import os
+import socket
 import ssl
 
 __all__ = [
     "disable_certificate_verification",
+    "fetch_peer_certificate",
     "unverified_ssl_context",
     "verified_ssl_context",
 ]
@@ -56,3 +58,25 @@ def verified_ssl_context(ca_cert: str | os.PathLike[str] | None = None) -> ssl.S
     if ca_cert:
         return ssl.create_default_context(cafile=str(ca_cert))
     return ssl.create_default_context()
+
+
+def fetch_peer_certificate(
+    host: str,
+    port: int,
+    context: ssl.SSLContext,
+    timeout: float,
+) -> bytes | None:
+    """Return the DER certificate *host*:*port* presents, without trusting it.
+
+    One handshake, one SNI hostname, one timeout source for every probe; the
+    context decides verification (pass :func:`unverified_ssl_context` for a
+    TOFU/pinning probe). The underlying ``OSError``/``ssl.SSLError`` propagates
+    so each caller keeps its own fallback (for example the client's chain probe
+    falls back to an unverified probe on ``SSLCertVerificationError``).
+
+    Consumers: ``hsync-client`` (``server_trust`` server probes) and
+    ``hsync-desktop`` (wizard/settings server probes).
+    """
+    with socket.create_connection((host, port), timeout=timeout) as raw:
+        with context.wrap_socket(raw, server_hostname=host) as tls:
+            return tls.getpeercert(binary_form=True)

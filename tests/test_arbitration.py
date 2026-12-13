@@ -13,6 +13,7 @@ from hsync_common.clock import offset_store
 from hsync_common.models.arbitration import (
     ArbitrationOutcome,
     apply_self_record,
+    arbitrate_upload_for_store,
     conflicted_copy_name,
     decide_arbitration,
     is_conflicted_copy,
@@ -275,3 +276,72 @@ class TestIsConflictedCopy:
 
     def test_path_object_accepted(self):
         assert is_conflicted_copy(Path("/b/f_conflicted_copy_20250120T080000Z_abcd.txt"))
+
+
+class TestArbitrateUploadForStore:
+    """The store-bound entry point both upload hubs call."""
+
+    def test_none_relpath_skips_the_self_record(self):
+        from hsync_common.models.version_store import SyncStateStore
+
+        store = SyncStateStore()
+        store.record("docs/a.txt", base_hash="h-stored", vclock={CID_B: 1})
+
+        result = arbitrate_upload_for_store(
+            store,
+            None,
+            cid=CID_A,
+            disk_hash="h-disk",
+            incoming_hash="h-in",
+            incoming_vclock_raw={CID_A: 1},
+            incoming_version_id="v-in",
+            incoming_origin_cid=CID_A,
+        )
+
+        assert result.outcome is ArbitrationOutcome.accepted
+        assert store.base_hash("docs/a.txt") == "h-stored"
+
+    def test_self_record_advances_the_store_before_the_decision(self):
+        from hsync_common.models.version_store import SyncStateStore
+
+        store = SyncStateStore()
+        store.record("docs/a.txt", base_hash="h-stored", vclock={CID_B: 1})
+
+        arbitrate_upload_for_store(
+            store,
+            "docs/a.txt",
+            cid=CID_A,
+            disk_hash="h-disk",
+            incoming_hash="h-in",
+            incoming_vclock_raw={CID_A: 1},
+            incoming_version_id="v-in",
+            incoming_origin_cid=CID_A,
+        )
+
+        entry = store.get("docs/a.txt")
+        assert entry is not None
+        assert entry["base_hash"] == "h-disk"
+        assert entry["vclock"] == {CID_B: 1, CID_A: 1}
+
+    def test_persist_writes_the_advance_immediately(self, tmp_path):
+        from hsync_common.models.version_store import SyncStateStore
+
+        db_path = tmp_path / "state db"
+        store = SyncStateStore(db_path=db_path, folder_id="folder-1")
+        store.record("docs/a.txt", base_hash="h-stored", vclock={CID_B: 1})
+
+        arbitrate_upload_for_store(
+            store,
+            "docs/a.txt",
+            cid=CID_A,
+            disk_hash="h-disk",
+            incoming_hash="h-in",
+            incoming_vclock_raw={CID_A: 1},
+            incoming_version_id="v-in",
+            incoming_origin_cid=CID_A,
+            persist=True,
+        )
+
+        reloaded = SyncStateStore(db_path=db_path, folder_id="folder-1")
+        reloaded.load()
+        assert reloaded.base_hash("docs/a.txt") == "h-disk"

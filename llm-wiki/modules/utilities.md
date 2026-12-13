@@ -131,6 +131,11 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
 - `is_lower_sha256_hex` (`hsync_common/hashing.py::is_lower_sha256_hex`): lowercase-only variant, single
   definition for the tombstone keys and the peer-download keys
   (`tombstone._is_valid_key`, `peer_download._is_lower_sha256`).
+- `verify_sha256_digest` (`hsync_common/hashing.py::verify_sha256_digest`): the
+  constant-time comparison both upload receivers use. It gates both operands
+  through `is_sha256_hex` before `compare_digest` (non-ASCII would raise); the
+  comparison is case-sensitive, matching the wire field. Consumers: the client P2P upload integrity check and the
+  server `_verify_upload_checksum`.
 - `sha256_hex` (`hsync_common/hashing.py::sha256_hex`): the producer twin — the
   privacy-preserving key derivation shared by the tombstones
   (`_util.tombstone_key`), the server (`auth._cache_key`, `arbitration.conflicted_copy_name`),
@@ -503,6 +508,28 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   `hsync-client` `ssl_utils.load_or_create_master_cert`. The rendezvous keeps its
   own combined-PEM load/rotate (single-file identity + key/cert match check).
 
+## tls_context.py (stdlib-only client contexts and probes)
+
+- `unverified_ssl_context` (`hsync_common/tls_context.py::unverified_ssl_context`) /
+  `verified_ssl_context` (`hsync_common/tls_context.py::verified_ssl_context`) are the
+  single context builders for TOFU/pinning and chain trust; the verified one takes
+  an optional PEM anchor and never swallows a missing/unreadable CA error.
+- `fetch_peer_certificate` (`hsync_common/tls_context.py::fetch_peer_certificate`) — one
+  raw TLS handshake (SNI + timeout), returning the presented DER certificate and
+  propagating `OSError`/`ssl.SSLError` so each caller keeps its own fallback.
+  Consumers: `hsync-client` `server_trust.py` server probes and
+  `hsync-desktop` server probes.
+
+## exit_codes.py (one-shot process contract)
+
+- `ExitCode` (`hsync_common/exit_codes.py::ExitCode`) — the stable numeric values
+  (`0` OK, `1` fatal, `2..5` completed-cycle verdicts, `6` folder unavailable)
+  shared by the client process and the desktop's fatal-exit classification. `exit_code_for_result`
+  (`hsync_common/exit_codes.py::exit_code_for_result`) owns the severity order
+  (folder unavailable > transfer errors > deletion guard > conflicts > OK).
+  `hsync-client/hsync_client/exitcodes.py` re-exports it so existing client
+  imports stay valid.
+
 ## logger.py
 
 - `BaseInterceptHandler` (`hsync_common/logger.py::BaseInterceptHandler`) routes stdlib logging into loguru with
@@ -675,6 +702,12 @@ reconciliation, transfers, previews and server lines.
   (`hsync-client/hsync_client/sync_state.py::flush`). The store parameter is the
   structural `hsync_common/models/arbitration.py::VersionStoreLike` protocol, so both
   `SyncStateStore` bindings satisfy it without a common base class.
+- `arbitrate_upload_for_store` (`hsync_common/models/arbitration.py::arbitrate_upload_for_store`) —
+  the store-bound entry point: `apply_self_record` (skipped for a `None` relpath,
+  i.e. when the receiver cannot derive one) followed by `decide_arbitration`.
+  Consumers: `hsync-server/hsync_server/arbitration.py` and
+  `hsync-client/hsync_client/arbitration.py`, so only the store/CID binding stays
+  project-specific.
 - `conflicted_copy_name` (`hsync_common/models/arbitration.py::conflicted_copy_name`) — canonical
   `<stem>_conflicted_copy_<ts>_<cid>.<ext>` loser path (ADR-0021).
 - Consumers: `hsync-server/hsync_server/arbitration.py` and `hsync-client/hsync_client/arbitration.py`

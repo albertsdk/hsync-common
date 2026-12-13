@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 from hashlib import file_digest, sha256
+from hmac import compare_digest
 from typing import BinaryIO, Protocol, TypeGuard
 
 from hsync_common.constants import (
@@ -54,6 +55,22 @@ def is_lower_sha256_hex(value: object) -> TypeGuard[str]:
     available to ``hsync-client``/``hsync-server`` through this shared module.
     """
     return is_sha256_hex(value) and value == value.lower()
+
+
+def verify_sha256_digest(expected: object, actual: object) -> bool:
+    """Compare two wire-supplied SHA-256 digests in constant time.
+
+    Both operands must pass :func:`is_sha256_hex` first: ``compare_digest``
+    raises ``TypeError`` on non-ASCII input, which would turn a routine integrity
+    mismatch into an unhandled error. The comparison is case-sensitive; a caller
+    whose wire field is case-insensitive normalises both sides before calling.
+
+    Consumers: ``hsync-client`` upload integrity and ``hsync-server`` upload
+    checksum verification.
+    """
+    if not is_sha256_hex(expected) or not is_sha256_hex(actual):
+        return False
+    return compare_digest(expected, actual)
 
 
 def sha256_hex(text: str) -> str:

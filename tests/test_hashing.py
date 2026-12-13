@@ -20,6 +20,7 @@ from hsync_common.hashing import (
     compute_sha256_stream,
     digest_of_descriptor,
     is_sha256_hex,
+    verify_sha256_digest,
 )
 
 
@@ -38,6 +39,25 @@ class TestIsSha256Hex:
         assert is_sha256_hex("é" * 64) is False
         assert is_sha256_hex(None) is False
         assert is_sha256_hex(123) is False
+
+
+class TestVerifySha256Digest:
+    def test_matches_the_same_digest(self):
+        digest = "a" * 64
+        assert verify_sha256_digest(digest, digest) is True
+
+    def test_is_case_sensitive_like_the_wire_field(self):
+        digest = "a" * 64
+        assert verify_sha256_digest(digest, digest.upper()) is False
+
+    def test_rejects_a_mismatch(self):
+        assert verify_sha256_digest("a" * 64, "b" * 64) is False
+
+    def test_rejects_malformed_or_missing_values(self):
+        digest = "a" * 64
+        assert verify_sha256_digest(digest, "") is False
+        assert verify_sha256_digest(None, digest) is False
+        assert verify_sha256_digest("\u00e9" * 64, digest) is False
 
 
 class TestAdaptiveChunkSize:

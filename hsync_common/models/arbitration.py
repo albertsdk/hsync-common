@@ -45,6 +45,7 @@ __all__ = [
     "SelfRecord",
     "VersionStoreLike",
     "apply_self_record",
+    "arbitrate_upload_for_store",
     "conflicted_copy_name",
     "decide_arbitration",
     "is_conflicted_copy",
@@ -181,6 +182,54 @@ def apply_self_record(
     if persist:
         store.save()
     return store.get(relpath)
+
+
+def arbitrate_upload_for_store(
+    store: VersionStoreLike,
+    relpath: str | None,
+    *,
+    cid: str | None,
+    disk_hash: str | None,
+    incoming_hash: str,
+    incoming_vclock_raw: object,
+    incoming_version_id: str,
+    incoming_origin_cid: str | None,
+    incoming_corrected_mtime: int = 0,
+    persist: bool = False,
+) -> ArbitrationResult:
+    """Run the receiver's self-record + decision pipeline in one call.
+
+    This is the store-bound entry point both upload hubs use: it applies the
+    anti-aliasing self-record for *relpath* (when the receiver knows one) and
+    then arbitrates the incoming version against the refreshed record.
+
+    Args:
+        store: The receiver's version store.
+        relpath: Bucket-relative path of the uploaded file, or ``None`` when the
+            receiver cannot derive one (the self-record step is then skipped).
+        cid: The receiver's own cid, used to attribute an out-of-band advance.
+        disk_hash: SHA-256 of the content currently on disk (``None`` if absent).
+        persist: Flush the version DB immediately (server) or leave the write to
+            the caller's cycle boundary (P2P master).
+        incoming_hash: SHA-256 of the incoming content.
+        incoming_vclock_raw: Raw parsed ``vclock`` payload (validated here).
+        incoming_version_id: Version id from the uploader.
+        incoming_origin_cid: Origin cid from the uploader (may be None).
+        incoming_corrected_mtime: ADR-0023 corrected mtime advertised by the
+            uploader (0 ⇒ unknown ⇒ the hash fallback applies).
+
+    Consumers: ``hsync-server/arbitration.py`` and
+    ``hsync-client/arbitration.py``.
+    """
+    stored = apply_self_record(store, relpath, disk_hash, cid, persist=persist) if relpath else None
+    return decide_arbitration(
+        stored=stored,
+        incoming_hash=incoming_hash,
+        incoming_vclock_raw=incoming_vclock_raw,
+        incoming_version_id=incoming_version_id,
+        incoming_origin_cid=incoming_origin_cid,
+        incoming_corrected_mtime=incoming_corrected_mtime,
+    )
 
 
 def decide_arbitration(

@@ -497,6 +497,60 @@ class TestSyncStateStoreMutation:
         assert store.base_hash("keep.txt") == "h1"
         assert store.get("drop.txt") is None
 
+    def test_move_carries_every_field_unchanged(self):
+        store = SyncStateStore()
+        store.record(
+            "old.txt",
+            base_hash="hh",
+            version_id="vid",
+            origin_cid=CID_A,
+            timestamp=42,
+            vclock={CID_A: 3},
+            corrected_mtime=99,
+        )
+
+        assert store.move("old.txt", "new.txt") is True
+
+        assert store.get("old.txt") is None
+        entry = store.get("new.txt")
+        assert entry == {
+            "base_hash": "hh",
+            "version_id": "vid",
+            "origin_cid": CID_A,
+            "ts": 42,
+            "vclock": {CID_A: 3},
+            "corrected_mtime": 99,
+        }
+
+    def test_move_missing_source_is_a_noop(self):
+        store = SyncStateStore()
+        assert store.move("missing.txt", "new.txt") is False
+        assert len(store) == 0
+
+    def test_move_many_clears_sources_before_writing_destinations(self):
+        store = SyncStateStore()
+        store.record("a", base_hash="ha")
+        store.record("b", base_hash="hb")
+
+        assert store.move_many([("a", "b"), ("b", "c")]) == 2
+
+        assert store.get("a") is None
+        assert store.base_hash("b") == "ha"
+        assert store.base_hash("c") == "hb"
+
+    def test_move_persists_through_save_and_load(self, tmp_path):
+        db_path = tmp_path / "state db"
+        first = SyncStateStore(db_path=db_path, folder_id="folder-1")
+        first.record("old.txt", base_hash="hh", vclock={CID_A: 5})
+
+        assert first.move("old.txt", "new.txt") is True
+        first.save()
+
+        reloaded = SyncStateStore(db_path=db_path, folder_id="folder-1")
+        reloaded.load()
+        assert reloaded.get("old.txt") is None
+        assert reloaded.base_hash("new.txt") == "hh"
+
 
 _FOLDER = "11111111-1111-4111-8111-111111111111"
 

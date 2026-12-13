@@ -15,14 +15,13 @@ Consumers: ``hsync-server`` (``api/files/list.py`` upload status) and
 
 from __future__ import annotations
 
-import hmac
 from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
 from typing import Literal, TypedDict
 
 from .constants import PARTIAL_DOWNLOAD_SUFFIX
-from .hashing import compute_sha256, is_sha256_hex
+from .hashing import compute_sha256, is_sha256_hex, verify_sha256_digest
 from .transfer_paths import transfer_sidecar
 
 __all__ = ["UploadStatus", "probe_resumable_upload"]
@@ -55,7 +54,7 @@ def probe_resumable_upload(
 
     if sha256sum and is_sha256_hex(sha256sum) and path.exists():
         actual = hash_fn(str(path))
-        if actual and hmac.compare_digest(actual, sha256sum):
+        if actual and verify_sha256_digest(sha256sum, actual):
             return {
                 "status": "complete",
                 "offset": 0,

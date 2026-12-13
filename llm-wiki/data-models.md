@@ -248,6 +248,12 @@ wire shape. Re-exported from `hsync_common/models/__init__.py`.
   persisted alongside and defaulted to 0 when NULL.   The store class lives in
   `hsync_common/models/version_store.py::SyncStateStore` (re-exported from `models/version.py`);
   shared persistence plumbing is `CausalStoreBase` (`hsync_common/models/_store_base.py::CausalStoreBase`).
+  Renames move the entry verbatim (no clock tick) through
+  `SyncStateStore.move` (`hsync_common/models/version_store.py::SyncStateStore.move`)
+  and the batch `move_many` (`hsync_common/models/version_store.py::SyncStateStore.move_many`),
+  which clears all sources before writing destinations. Consumers: client
+  `sync_state.move_base` and server `versions.move_version` /
+  `move_version_prefix`.
 
 ## Delta Transfer Models (`models/delta.py`)
 
