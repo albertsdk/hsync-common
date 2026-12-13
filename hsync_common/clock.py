@@ -89,6 +89,7 @@ __all__ = [
     "measure_clock_offset_ntp_multi",
     "now_corrected",
     "offset_store",
+    "parse_incoming_corrected_mtime",
     "parse_ntp_hosts",
     "parse_ntp_targets",
 ]
@@ -764,6 +765,26 @@ def clamp_incoming_corrected_mtime(value: float) -> float:
     if value <= 0:
         return 0.0
     return clamp_wire_corrected_mtime(value, now_corrected())
+
+
+def parse_incoming_corrected_mtime(value: object) -> int:
+    """Decode, validate and clamp a peer-supplied corrected mtime (ADR-0023).
+
+    A missing, boolean, non-numeric or non-positive value means "unknown" (0),
+    which the causal matrix treats as the deterministic hash fallback. Every
+    remaining value goes through the receiver-side future clamp, so all wire
+    consumers apply the same guard. Consumers: ``hsync-server`` (upload and
+    delta apply) and ``hsync-client`` (remote listing, upload, rename).
+    """
+    if value is None or isinstance(value, bool):
+        return 0
+    try:
+        parsed = float(value)  # int/float/numeric string
+    except (TypeError, ValueError):
+        return 0
+    if not math.isfinite(parsed) or parsed <= 0:
+        return 0
+    return int(clamp_incoming_corrected_mtime(parsed))
 
 
 def clamp_incoming_raw_mtime(value: float, now: float | None = None) -> float:

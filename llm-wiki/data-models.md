@@ -154,7 +154,10 @@ wire shape. Re-exported from `hsync_common/models/__init__.py`.
   one path inside the same second. It is not a wire model: the deletion itself
   still travels as a tombstone, and the store's bounds are
   `TRASH_RETENTION_DAYS_DEFAULT` / `TRASH_QUOTA_PERCENT_DEFAULT` /
-  `TRASH_QUOTA_FLOOR_MB_DEFAULT` (`hsync_common/defaults.py`). Validation
+  `TRASH_QUOTA_FLOOR_MB_DEFAULT` (`hsync_common/defaults.py`).
+  `TrashSettings` / `resolve_trash_settings` (`hsync_common/models/trash.py::resolve_trash_settings`)
+  are the shared enabled/retention/budget policy: the client adapter and the
+  desktop settings read the same `HSYNC_TRASH_*` vocabulary and bounds. Validation
   (`parse_trash_entry`, `is_safe_relpath`) treats a damaged or hand-edited entry
   as absent, so nothing outside the store can be reached through it. The record
   vocabulary the trash shares with the history — relpath safety

@@ -55,10 +55,15 @@ __all__ = [
     "REST_SYMLINKS_SUFFIX",
     "REST_TIME_PATH",
     "REST_TOMBSTONES_SUFFIX",
+    "http_to_ws",
     "rest_bucket_base",
     "rest_bucket_path",
     "rest_bucket_template",
+    "rest_buckets_url",
     "rest_delta_data_path",
+    "rest_health_url",
+    "rest_time_url",
+    "rest_url",
 ]
 
 REST_API_PREFIX = "/api/v1"
@@ -127,6 +132,46 @@ def rest_bucket_path(bucket: str, suffix: str) -> str:
 def rest_bucket_template(suffix: str) -> str:
     """Return the ``{bucket}`` route template for *suffix*."""
     return rest_bucket_path("{bucket}", suffix)
+
+
+def rest_url(base_url: str, path: str) -> str:
+    """Join *base_url* with a canonical REST *path*.
+
+    Consumers: ``hsync-client`` and ``hsync-desktop`` build server/master
+    request URLs here instead of concatenating ``/api/v1/...`` literals.
+    """
+    return f"{base_url.rstrip('/')}{path}"
+
+
+def rest_health_url(base_url: str) -> str:
+    """Return the server health-probe URL for *base_url*."""
+    return rest_url(base_url, REST_HEALTH_PATH)
+
+
+def rest_time_url(base_url: str) -> str:
+    """Return the time-authority URL for *base_url*."""
+    return rest_url(base_url, REST_TIME_PATH)
+
+
+def rest_buckets_url(base_url: str) -> str:
+    """Return the bucket-collection URL for *base_url*."""
+    return rest_url(base_url, REST_BUCKETS_PREFIX)
+
+
+def http_to_ws(url: str) -> str:
+    """Return the WebSocket URL for an HTTP(S) *url*.
+
+    Prefix slicing instead of ``re.sub(r"^http:", …)``: ``^`` without
+    ``MULTILINE`` anchors at the string start, so ``startswith`` + a slice is
+    exactly equivalent and avoids the regex engine on every URL derivation.
+    Consumers: ``hsync-client`` events-URL derivation; ``hsync-desktop``
+    capabilities/event probes.
+    """
+    if url.startswith("https:"):
+        return "wss:" + url[6:]
+    if url.startswith("http:"):
+        return "ws:" + url[5:]
+    return url
 
 
 def rest_delta_data_path(bucket: str, token: str) -> str:

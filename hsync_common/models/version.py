@@ -33,6 +33,7 @@ The persistence layer (:class:`SyncStateStore`) lives in
 """
 
 import secrets
+from collections.abc import Mapping
 from enum import StrEnum
 from typing import TypedDict
 
@@ -55,6 +56,8 @@ __all__ = [
     "relpath_in_bucket",
     "resolve_three_way",
     "tick_vclock",
+    "version_info_from_entry",
+    "version_info_from_mapping",
 ]
 
 # Length (hex chars) of a freshly minted version id; 16 bytes = 128 bits entropy.
@@ -97,6 +100,33 @@ class VersionInfo(TypedDict):
     origin_cid: str | None
     ts: int
     corrected_mtime: int  # chronological tie-break value (0 ⇒ absent, hash fallback)
+
+
+def version_info_from_mapping(entry: Mapping[str, object] | None) -> VersionInfo | None:
+    """Build the wire ``VersionInfo`` from an internal version record.
+
+    Ignores the internal-only ``base_hash`` and normalizes optional fields, so
+    every advertisement site emits the same shape. Consumers: ``hsync-client``
+    (``sync_state``, P2P listing/broadcast) and ``hsync-server`` (``versions``).
+    """
+    if entry is None:
+        return None
+    vclock_raw = entry.get("vclock")
+    if not isinstance(vclock_raw, dict):
+        return None
+    origin = entry.get("origin_cid")
+    return VersionInfo(
+        vclock={str(node): int(counter) for node, counter in vclock_raw.items()},
+        version_id=str(entry.get("version_id") or ""),
+        origin_cid=str(origin) if origin is not None else None,
+        ts=int(entry.get("ts") or 0),
+        corrected_mtime=int(entry.get("corrected_mtime") or 0),
+    )
+
+
+def version_info_from_entry(entry: FileVersion | None) -> VersionInfo | None:
+    """Build the wire ``VersionInfo`` from a stored :class:`FileVersion`."""
+    return version_info_from_mapping(entry)
 
 
 class VClockOrder(StrEnum):

@@ -274,12 +274,17 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   `rest_bucket_path` (`hsync_common/protocol/rest.py::rest_bucket_path`),
   `rest_bucket_template` (`hsync_common/protocol/rest.py::rest_bucket_template`) and `rest_delta_data_path`
   (`hsync_common/protocol/rest.py::rest_delta_data_path`).
+- Full-URL builders `rest_url` / `rest_health_url` / `rest_time_url` / `rest_buckets_url`
+  (`hsync_common/protocol/rest.py::rest_url`) join a base URL with those canonical paths;
+  `http_to_ws` (`hsync_common/protocol/rest.py::http_to_ws`) derives the events URL. Consumers:
+  `hsync-client` (`main_logic`, `runtime_resolvers`, `timesync`, `config_build`, `p2p_handler`,
+  `autotune`) never hand-write the paths.
 - `REST_PATH_TEMPLATES` (`hsync_common/protocol/rest.py::REST_PATH_TEMPLATES`) is the whole named surface, compared
   **byte-for-byte** with the committed OpenAPI snapshot (`hsync_common/protocol/__init__.py::REST_OPENAPI_PATH`) by
   `tests/test_protocol_rest.py`; a server route change fails that test until
   this module is updated, so clients cannot drift.
-- Consumers: `hsync-client` (server API requests, peer-download mirror) and the
-  Android mirror (`PeerDownloadContracts.kt`).
+- Consumers: `hsync-client` (server API requests, peer-download mirror), `hsync-server`
+  (route registration) and the Android mirror (`PeerDownloadContracts.kt`).
 
 ## pairing.py — TOFU pin + p2p-key policy
 
