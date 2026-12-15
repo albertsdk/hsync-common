@@ -32,7 +32,7 @@ would not converge.
 
 Clock trust is enforced by the **producer** of `corrected_mtime`: a host whose
 clock a reference has not measured advertises `0` (unknown) instead of a raw
-clock value (`hsync_client.sync_state._corrected_mtime_of`, Android
+clock value (`hsync_client.state.sync_state._corrected_mtime_of`, Android
 `TimeSync.advertisedCorrectedMtime`), so every receiver sees the same "unknown"
 and reaches the same winner (ADR-0054).
 

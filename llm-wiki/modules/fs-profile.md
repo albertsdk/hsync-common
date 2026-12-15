@@ -37,7 +37,7 @@ Cached by `st_dev` (the volume anchor when `st_dev` is 0). Probe per platform:
 - **Linux** — `fs_profile.py::parse_mountinfo` reads `/proc/self/mountinfo`
   (path SSOT `fs_profile.py::_MOUNTINFO`), matched by `major:minor`, then by the
   longest mount-point prefix for btrfs subvolumes and bind mounts. The shared
-  parser is reused by `hsync_client/autotune.py` (`_mountinfo_source_from_text`,
+  parser is reused by `hsync_client/net/autotune.py` (`_mountinfo_source_from_text`,
   `mountinfo_source_from_text`).
 - **Windows** — `GetVolumePathNameW` + `GetDriveTypeW`/`GetVolumeInformationW`;
   a UNC root or `DRIVE_REMOTE` is `cifs` (`NETWORK`).
@@ -58,7 +58,7 @@ logged once at INFO. Identity tuples are always built from an
   (2 or 3 ints). Consumer: the SHA-256 caches — `models/file.py` (client) and
   `hsync_server/hashes.py` (server), stored flat as `(sha256sum, *identity)`.
 - `open_file_identity(st)` → `(st_dev, st_ino, st_size, st_mtime_ns,
-  st_ctime_ns)`. Consumer: `hsync_client/p2p_server.py` (`_same_open_file` and
+  st_ctime_ns)`. Consumer: `hsync_client/p2p/server.py` (`_same_open_file` and
   the served-checksum cache), which need the device/inode because the cache is
   keyed by identity alone (no path) and the open descriptor pins the inode.
 
@@ -66,6 +66,6 @@ logged once at INFO. Identity tuples are always built from an
 
 | Symbol | Consumer |
 | --- | --- |
-| `fs_profile.py::profile_for` | `hsync_common/models/file.py`, `hsync_server/hashes.py` (via `fs_identity`), `hsync_client/autotune.py` (mountinfo parser) |
+| `fs_profile.py::profile_for` | `hsync_common/models/file.py`, `hsync_server/hashes.py` (via `fs_identity`), `hsync_client/net/autotune.py` (mountinfo parser) |
 | `fs_identity.py::content_identity` | `hsync_common/models/file.py::File.get`, `hsync_server/hashes.py` |
-| `fs_identity.py::open_file_identity` | `hsync_client/p2p_server.py` |
+| `fs_identity.py::open_file_identity` | `hsync_client/p2p/server.py` |

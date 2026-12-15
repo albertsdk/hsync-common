@@ -50,7 +50,7 @@ of every cross-language fixture, which is a cost the ranking does not need.
    produced the offset in force or the serving node installed its local basis,
    and a host that cannot vouch for its clock advertises `corrected_mtime = 0`
    (unknown) instead of a raw value
-   (`hsync_client.sync_state._corrected_mtime_of`, Android
+   (`hsync_client.state.sync_state._corrected_mtime_of`, Android
    `TimeSync.advertisedCorrectedMtime`). Every receiver then sees the same
    "unknown" and content identity decides
    (`hsync_common.models.arbitration::decide_arbitration`,
@@ -61,7 +61,7 @@ of every cross-language fixture, which is a cost the ranking does not need.
 3. A content-identical `touch` (metadata-only: the bytes match, only the mtime
    moved) is metadata that must still converge. The bytes cannot decide it, so
    the touching replica mints a new *causal* version
-   (`hsync_client.sync_state.note_local_edit` with `touch=True`) and a receiver
+   (`hsync_client.state.sync_state.note_local_edit` with `touch=True`) and a receiver
    adopts it by vclock dominance; the whole decision is one shared comparator
    (`hsync_client.sync::_metadata_only_decision`). With trusted clocks and a
    non-comparable (equal/concurrent) version the tie follows the caller's role:

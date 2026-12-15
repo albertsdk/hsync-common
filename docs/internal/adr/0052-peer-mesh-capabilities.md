@@ -24,7 +24,7 @@ what the device actually does.
 ## Decision
 
 One key per capability, all defaulting to on, each advertised on its own surface
-(`hsync-client/hsync_client/peer_roles.py` is the single reader):
+(`hsync-client/hsync_client/p2p/peer_roles.py` is the single reader):
 
 - `P2P_SERVE_BLOCKS` / `--no-serve-peer-blocks` — the seeder role, its endpoint
   readiness, the `serve_slots` capacity, the TXT flag and the `peer_download`

@@ -5,7 +5,7 @@
 Bucket listing primitives shared by every HSYNC serving surface.
 
 The central server (FastAPI, ``api/files/list.py``) and the LAN master
-(``hsync_client/p2p_server.py``) publish the *same* bucket listing to their
+(``hsync_client/p2p/server.py``) publish the *same* bucket listing to their
 peers: hidden/ignored entries filtered out, symlinks emitted structurally and
 never dereferenced, paths bucket-relative, entries in deterministic path order
 and the body streamed as an incrementally framed JSON array.

@@ -179,11 +179,11 @@ behaviour over successive cycles.
 - [ADR-0022](0022-causal-vector-clock-conflict-model.md) — Causal vector-clock conflict model
 - [ADR-0003](0003-tombstone-gossip.md) — Causal tombstone gossip for deletions
 - [ADR-0012](0012-rate-limiting.md) — Rate Limiting (similar threshold/bucket pattern)
-- Implementation: `hsync_client.sync._mass_deletion_blocked()` and
-  `hsync_client.sync.mint_missing_base_deletions()` in
-  `hsync-client/hsync_client/sync.py`; the serving pass calls the latter from
-  `hsync_client.master_maintenance.local_reconcile()`. The operator confirmation
-  is `hsync_client.sync.allow_empty_folder_deletion_once()`, reached over the
+- Implementation: `hsync_client.sync.deletions._mass_deletion_blocked()` and
+  `hsync_client.sync.deletions.mint_missing_base_deletions()` in
+  `hsync-client/hsync_client/sync/`; the serving pass calls the latter from
+  `hsync_client.p2p.master_maintenance.local_reconcile()`. The operator confirmation
+  is `hsync_client.sync.deletions.allow_empty_folder_deletion_once()`, reached over the
   client's stdin command `ALLOW_EMPTY_FOLDER_DELETION`
   (`hsync_client/preview.py::_with_stdin_commands`) from the desktop's problems
   badge (`hsync_desktop/main_window/ui.py::UiBuildMixin._confirm_empty_folder_deletion`).

@@ -14,7 +14,7 @@ Three transports authenticate with a certificate whose fingerprint can be
 pinned, under one shared model:
 
 - the **P2P master** (self-signed, fingerprint shared over mDNS): TOFU pinning in
-  `hsync_client/pinning.py`, managed with `hsync trust peer` — ADR-0020;
+  `hsync_client/trust/pinning.py`, managed with `hsync trust peer` — ADR-0020;
 - the **`rdv/1` rendezvous** (self-signed by contract): the SSH-like policy in
   `hsync_common/protocol/tls_trust.py` and the `rendezvous_known_hosts.json` store —
   ADR-0034/0035;

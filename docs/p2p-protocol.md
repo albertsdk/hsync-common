@@ -169,13 +169,13 @@ HTTPS/WSS session inside it is unchanged.
   it is a legitimate punch target, never a probe target.
 - **Punch.** The dialer sends a fixed 8-byte punch datagram to the peer's udp
   candidate for a bounded window
-  (`hsync_client/constants.py::P2P_QUIC_PUNCH_WINDOW_S`,
-  `hsync_client/p2p_direct.py::_PUNCH_BURST` datagrams), and the accepting side
+  (`hsync_client/config/constants.py::P2P_QUIC_PUNCH_WINDOW_S`,
+  `hsync_client/p2p/transport/direct.py::_PUNCH_BURST` datagrams), and the accepting side
   answers with the same burst on its own data socket. The burst is what opens the
   *master's* mapping towards a dialer its NAT has never seen; without it, the
   dialer's first `Initial` is dropped.
 - **QUIC.** Once the mapping is open both sides run QUIC with ALPN `hsync-p2p/1`
-  (`hsync_client/constants.py::DIRECT_ALPN`) on that same socket, with the master
+  (`hsync_client/config/constants.py::DIRECT_ALPN`) on that same socket, with the master
   presenting its persistent device certificate. The dialer verifies the
   fingerprint after the handshake and before any application byte; a mismatch
   fails the tier instead of falling through to an unpinned path.
@@ -276,7 +276,7 @@ sync server in client-server mode and the elected master in p2p answer the
   store's `ClockSource`: a master reports what anchors *its own* clock, so a
   chained master→master reference cannot even be constructed on the serving side
   and is rejected by the consumer
-  (`hsync-client/hsync_client/timesync.py::_vouches`,
+  (`hsync-client/hsync_client/net/timesync.py::_vouches`,
   `hsync-android/app/src/main/java/com/hsync/android/util/TimeSync.kt::TimeSync.adoptAuthorityReply`).
 
 ### How a consumer measures it
@@ -827,8 +827,7 @@ marker, and the next reconciliation deletes the stale remote copy on the master
 instead of downloading it back. The client-side `delete_remote` action therefore
 speaks both transports' DELETE contracts: form fields (`filename`, `cid`)
 against the central server and query parameters (`path`, `is_dir`, `cid`)
-against the p2p master (`hsync-client/hsync_client/transfer.py`
-`delete_file_remote`).
+against the p2p master (`hsync-client/hsync_client/transfer/upload.py::delete_file_remote`).
 
 The tombstone **TTL (default 90 days) is a storage bound only**: correctness
 never depends on pruning, because deletion decisions are causal. The
@@ -975,7 +974,7 @@ is no key password.
 ### Certificate pinning (TOFU)
 
 The first `cert_fp` seen for a `(cid, bucket)` is pinned (client store:
-`hsync_client.pinning.PinStore`, outside the synced bucket and overridable via
+`hsync_client.trust.pinning.PinStore`, outside the synced bucket and overridable via
 `HSYNC_P2P_PIN_FILE`). Because the transport is HTTPS-only, every master sighting
 carries a fingerprint; a missing one is a contract violation and `evaluate_pin`
 raises. `evaluate_pin` classifies every (present) later sighting:

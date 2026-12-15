@@ -81,7 +81,7 @@ def client_state_db_dir(device_dir: Path) -> Path:
     """Return the per-device sync-state subdir ``<device_dir>/syncstate``.
 
     The ``device_dir`` (``$HSYNC_DEVICE_DIR`` or the OS default) is resolved by
-    the caller (``hsync_client.identity.default_device_dir``) and passed in, so
+    the caller (``hsync_client.runtime.identity.default_device_dir``) and passed in, so
     this module stays free of identity/env logic. Consumers: ``hsync-client``
     (``state_backend``), tests.
     """

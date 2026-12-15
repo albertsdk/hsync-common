@@ -9,7 +9,7 @@ its direct data plane will hole-punch from. That makes this a wire contract
 between two repositories, so the encoding lives here and both sides import it:
 the node's responder (``hsync-rendezvous/python/src/hsync_rendezvous/stun.py``)
 and the client's prober and master server
-(``hsync-client/hsync_client/stun.py``, ``hsync-client/hsync_client/p2p_direct.py``).
+(``hsync-client/hsync_client/net/stun.py``, ``hsync-client/hsync_client/p2p/transport/direct.py``).
 
 Only the wire rules live here (header shape, XOR-MAPPED-ADDRESS, transaction-id
 correlation); policy stays in each consumer — the node's request-size bound and

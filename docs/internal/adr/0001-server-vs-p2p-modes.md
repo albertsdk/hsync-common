@@ -42,7 +42,7 @@ implicit default mode.
   vector clocks, so reconciliation rules are identical regardless of mode and
   regardless of which node serves as transport hub.
 - p2p mode carries rendezvous, election and trust concerns that do not exist in
-  server mode; these are isolated in `hsync_client.p2p_handler` and the
+  server mode; these are isolated in `hsync_client.p2p.handler` and the
   `hsync_common.protocol.{p2p,pairing}` SSOT, not sprinkled through core sync.
 - The desktop UI must reflect which controls apply to which mode; it gates p2p
   controls on advertised binary capabilities ([ADR-0004](0004-desktop-subprocess-contract.md)).

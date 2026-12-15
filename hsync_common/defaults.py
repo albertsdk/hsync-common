@@ -6,7 +6,7 @@
 The desktop shells out to ``hsync`` and cannot import the client package, so
 every value it mirrors used to be a copy — and a copied default is a silent
 behavioural divergence waiting to happen. These values are the single
-definition; ``hsync_client.constants`` and ``hsync_desktop.config`` re-export
+definition; ``hsync_client.config.constants`` and ``hsync_desktop.config`` re-export
 them under their own names.
 
 Both the default and the accepted range of a user-facing knob live here: the CLI

@@ -124,7 +124,7 @@ set before the schema is created, and the freed space is reclaimed by:
 - **Full VACUUM at process boundaries** — ``StateDb.vacuum()`` rebuilds the
   file (autocommit, no in-flight statements). The server runs it at startup
   and graceful shutdown; the client at shutdown
-  (``hsync-client/hsync_client/state_maintenance.py``). The server's startup
+  (``hsync-client/hsync_client/state/maintenance.py``). The server's startup
   VACUUM is **gated on the freelist size** (``state_db_freelist_count``) so a
   clean restart — whose shutdown VACUUM already reclaimed to zero — skips the
   redundant rebuild, and the boundary VACUUM is **single-flight across

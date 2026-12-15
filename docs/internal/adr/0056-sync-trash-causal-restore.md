@@ -6,7 +6,7 @@
 ## Context
 
 A deletion applied by the engine is a hard `unlink`:
-`hsync_client/sync.py::_apply_deletions` removes the local copy and records a
+`hsync_client/sync/deletions.py::_apply_deletions` removes the local copy and records a
 causal deletion marker (ADR-0003). Nothing survives the call, and the product
 offers no restore path (`hsync-client/docs/conflict-resolution.md`). The
 confirmation dialog in `hsync-desktop` is therefore the only human gate on an

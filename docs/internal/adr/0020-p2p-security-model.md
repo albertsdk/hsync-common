@@ -32,7 +32,7 @@ trust boundary:
 TLS certificate fingerprint (`cert_fp`). On subsequent connections, the
 fingerprint MUST match; a change is rejected as a potential MITM.
 
-- Implementation: `hsync_client/pinning.py` (Python), `PinStore.kt` (Android).
+- Implementation: `hsync_client/trust/pinning.py` (Python), `PinStore.kt` (Android).
 - The master's self-signed certificate is persisted (`ssl_utils.py`) so the
   fingerprint is stable across restarts.
 - A fingerprint mismatch produces a `SecurityEvent.FingerprintChanged` and
@@ -126,4 +126,4 @@ untrusted bulletin board and moves all trust decisions to the TLS+key layer.
 - [ADR-0008](0008-client-accounts.md) — Server-side account token model
 - [ADR-0029](0029-explicit-opt-in-unauthenticated-p2p-writes.md) — Explicit opt-in for unauthenticated p2p writes
 - [`docs/p2p-protocol.md`](../../p2p-protocol.md) — Full p2p protocol specification
-- Implementation: `hsync_client/pinning.py`, `protocol/pairing.py`, `ssl_utils.py`
+- Implementation: `hsync_client/trust/pinning.py`, `protocol/pairing.py`, `ssl_utils.py`

@@ -83,12 +83,12 @@ confirmation shows and the plan the run executes cannot disagree (ADR-0043).
 ## References
 
 - Server endpoint: `hsync-server/hsync_server/api/files/rename.py::rename_file`
-- P2P master: `hsync-client/hsync_client/p2p_server.py::P2PEndpointMixin._handle_rename`
-- Client action: `hsync-client/hsync_client/transfer.py::rename_file_remote`
-- Pairing (shared with the preview): `hsync-client/hsync_client/sync.py::split_rename_pairs`
-- Cycle wiring: `hsync-client/hsync_client/sync.py::_apply_remote_rename`,
-  `hsync-client/hsync_client/sync.py::_apply_local_rename`
+- P2P master: `hsync-client/hsync_client/p2p/server.py::P2PEndpointMixin._handle_rename`
+- Client action: `hsync-client/hsync_client/transfer/upload.py::rename_file_remote`
+- Pairing (shared with the preview): `hsync-client/hsync_client/sync/tombstones.py::split_rename_pairs`
+- Cycle wiring: `hsync-client/hsync_client/sync/tombstones.py::_apply_remote_rename`,
+  `hsync-client/hsync_client/sync/tombstones.py::_apply_local_rename`
 - Causal state: `hsync-server/hsync_server/versions.py::move_version`,
-  `hsync-client/hsync_client/sync_state.py::move_base`
+  `hsync-client/hsync_client/state/sync_state.py::move_base`
 - Related: ADR-0003 (tombstones), ADR-0022 (vector clocks), ADR-0023
   (corrected mtime), ADR-0043 (preview contract)

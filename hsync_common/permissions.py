@@ -157,9 +157,9 @@ def local_permissions_are_lossy() -> bool:
 
     True on Windows (NTFS carries the read-only attribute, not POSIX modes).
     Consumers: the client's capability advertisement
-    (``hsync_client/capabilities.py::local_capabilities``), the P2P mDNS TXT
+    (``hsync_client/runtime/capabilities.py::local_capabilities``), the P2P mDNS TXT
     record and the reconciliation projection
-    (``hsync_client/sync.py::_actions_from_remote``).
+    (``hsync_client/sync/reconcile.py::_actions_from_remote``).
     """
     return _IS_WINDOWS
 

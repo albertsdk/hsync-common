@@ -110,8 +110,8 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
 - One fact per event (ADR 0050): `status` carries the link state only
   (`disconnected|connecting|connected|waiting|error`) and `activity` the
   data-movement phase (`syncing|idle`), each published by a single funnel in the
-  client (`hsync_client/events.py::set_link_status` and
-  `hsync_client/events.py::begin_activity` / `hsync_client/events.py::end_activity`),
+  client (`hsync_client/telemetry/events.py::set_link_status` and
+  `hsync_client/telemetry/events.py::begin_activity` / `hsync_client/telemetry/events.py::end_activity`),
   so a cycle running on a live link leaves the link `connected`.
 - `ready` marks the end of startup validation: the client emits it once, after
   every fatal configuration check and before its run loop. A consumer treats an
@@ -135,14 +135,14 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
 - `comparison_start` / `comparison_end`
   (`hsync_common/protocol/events.py::UiEventName.comparison_start`) bracket a **serving
   device's** classification pass — emitted around every pass of
-  `hsync-client/hsync_client/master_status.py::MasterSyncStatus.run_now`, whatever
+  `hsync-client/hsync_client/p2p/master_status.py::MasterSyncStatus.run_now`, whatever
   triggered the pass. They are the serving-side counterpart of the preview
   pair: a consumer renders a comparison in progress on either start and settles
   its summary on either end, but a pass never confirms a pending sync.
 - `sync_plan_start` / `sync_plan_end`
   (`hsync_common/protocol/events.py::UiEventName.sync_plan_start`) bracket the
   **transfer queue of an applied cycle**, emitted by
-  `hsync-client/hsync_client/sync.py::sync` once the plan is final and before the
+  `hsync-client/hsync_client/sync/cycle.py::sync` once the plan is final and before the
   first transfer. They exist so a cycle with no preview (periodic resync,
   reconnect catch-up, one-shot) still lists its `to_download`/`to_upload` rows at
   plan time. They announce transfers only: deletes, renames and empty directories
@@ -157,7 +157,7 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   out of the devices compared) and `synced_at`: the moment this device last
   agreed on the path's shared version (epoch seconds, `0` when the causal state
   holds no agreement yet), read through
-  `hsync-client/hsync_client/sync_state.py::synced_at_for_relpath`. It is a
+  `hsync-client/hsync_client/state/sync_state.py::synced_at_for_relpath`. It is a
   required field of that event
   (`hsync_common/protocol/events.py::_REQUIRED_PAYLOAD`), so a front-end dates a
   row from the engine instead of its own clock. `comparison_end(outcome=awaiting_inventory|no_comparable_devices)` carries
@@ -259,7 +259,7 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   (never_master filtered out); `elect_master` (`hsync_common/protocol/p2p.py::elect_master`) is its
   winner-only projection; `SYNC_DIRECTION_BIDIRECTIONAL` (`hsync_common/protocol/p2p.py::SYNC_DIRECTION_BIDIRECTIONAL`).
   No component reads a clock (ADR-0054): no candidate, TXT key or `rdv/1` field carries a timestamp.
-- The client `hsync_client/p2p_peers.py` consumes `rank_election_candidates` for
+- The client `hsync_client/p2p/peers.py` consumes `rank_election_candidates` for
   master, successor and the prefer_master conflict subset; android
   `Election.kt` mirrors the ordering; parity is pinned by the
   `p2p-election-scenarios` fixture.
@@ -328,8 +328,8 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
 - `RestoreReport`, `RestoreAllReport`, `EmptyReport`
   (`hsync_common/protocol/cli_report.py::RestoreReport`) — `hsync trash restore|empty --json`;
   they keep the client's `restored`/`attempted` verdicts and the `problems` map.
-- Consumers: `hsync-client` (serialises them; `hsync-client/hsync_client/cli.py`,
-  `hsync-client/hsync_client/trash.py`, `hsync-client/hsync_client/state_reset.py`)
+- Consumers: `hsync-client` (serialises them; `hsync-client/hsync_client/cli/app.py`,
+  `hsync-client/hsync_client/trash.py`, `hsync-client/hsync_client/state/reset.py`)
   and `hsync-desktop` (`hsync-desktop/hsync_desktop/engine/cli.py`).
 
 ## peer_download.py — strict p2p peer-download wire contract

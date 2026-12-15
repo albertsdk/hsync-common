@@ -112,7 +112,7 @@ and advertise becomes `0` ("unknown"). A value derived from a clock the host
 cannot vouch for is stored by every peer and competes again in the tie-break once
 the clock recovers, so withholding it is what keeps a stale or stepped clock out
 of the mesh's recorded history
-(`hsync-client/hsync_client/sync_state.py::_corrected_mtime_of`,
+(`hsync-client/hsync_client/state/sync_state.py::_corrected_mtime_of`,
 `hsync-android/app/src/main/java/com/hsync/android/util/TimeSync.kt::TimeSync.advertisedCorrectedMtime`).
 The state is visible where it matters: the client logs `[CLOCK DEGRADED]` when
 no basis is reachable, logs `[CLOCK MISMATCH]` when a serving node's local basis

@@ -71,5 +71,5 @@ propagated to a peer — the marker is per-device, and on a serving master a
 - Wire contract: `hsync-common/hsync_common/protocol/events.py::UiEventName.dir_status`
 - Rule: `hsync-client/hsync_client/empty_dirs.py`
 - Producers: `hsync-client/hsync_client/preview.py::_run_preview`,
-  `hsync-client/hsync_client/master_status.py::_classify`
+  `hsync-client/hsync_client/p2p/master_status.py::_classify`
 - Consumer: `hsync-desktop/hsync_desktop/main_window/events.py::EventsMixin._on_directory_status`

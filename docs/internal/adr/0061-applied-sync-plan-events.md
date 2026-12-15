@@ -36,7 +36,7 @@ engine-local `plan_id` on both markers and on every row of the queue:
 | `comparison_start` / `comparison_end` (producer `serving`) | the serving role | a classification pass of the served share; render it, never confirm a sync |
 | `sync_plan_start` / `sync_plan_end` | `sync()` on an applied cycle | the transfers the cycle is about to run; render them at plan time, never confirm a sync |
 
-`hsync-client/hsync_client/sync.py::sync` emits the pair once the plan is final —
+`hsync-client/hsync_client/sync/cycle.py::sync` emits the pair once the plan is final —
 after offline renames are resolved, before deletions and before the first
 transfer — with one `file_status` per download (`to_download`) and per upload and
 permission-only upload (`to_upload`). Each row carries the `plan_id` and
@@ -73,8 +73,8 @@ only the burst that belongs to its active context.
 ## References
 
 - Wire contract: `hsync-common/hsync_common/protocol/events.py::UiEventName`
-- Producer: `hsync-client/hsync_client/sync.py::sync` via
-  `hsync-client/hsync_client/plan_events.py::emit_sync_plan`
+- Producer: `hsync-client/hsync_client/sync/cycle.py::sync` via
+  `hsync-client/hsync_client/telemetry/plan_events.py::emit_sync_plan`
 - Desktop consumer: `hsync-desktop/hsync_desktop/engine/process.py::HsyncEngine` →
   `hsync-desktop/hsync_desktop/main_window/events.py::EventsMixin._on_sync_plan_ended`
 - Prior art in this repository: [ADR 0041](0041-serving-side-status-pass-events.md)

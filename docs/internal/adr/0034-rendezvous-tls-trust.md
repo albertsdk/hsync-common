@@ -7,7 +7,7 @@
 
 The `rdv/1` rendezvous node (ADR-0032) serves QUIC/TLS 1.3 (ALPN `hsync-rdv/1`)
 with a self-signed certificate. The client
-(`hsync-client/hsync_client/rdv_client.py`) therefore cannot authenticate the
+(`hsync-client/hsync_client/p2p/rendezvous/rdv_client.py`) therefore cannot authenticate the
 node: aioquic verifies hostname + chain + dates against the dialed host, but the
 rendezvous's SAN is a fixed `hsync-rendezvous` DNS name (or the bind IP) and its cert
 is not in any trust store, so the client authenticates the node by pinning the

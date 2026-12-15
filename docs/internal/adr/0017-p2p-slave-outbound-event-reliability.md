@@ -112,7 +112,7 @@ has a *different* pair and is never misclassified as an echo.
 
 ### Follow-up obligations
 
-- Both clients must mirror the behaviour (Python `hsync_client/p2p_websocket.py`
+- Both clients must mirror the behaviour (Python `hsync_client/p2p/ws/`
   `P2PSlaveFileEventHandler`; Android `P2PSync.kt` + `InboundRenameEchoTracker.kt`).
 - Tests must cover: echo match / wrong-pair / expiry; `404` echo vs divergence;
   create defer / cancel-on-close / fire-on-no-close; cancel on delete/moved.
@@ -131,6 +131,6 @@ missed events.
 
 - [ADR 0022 — Causal vector-clock conflict model](0022-causal-vector-clock-conflict-model.md) (deterministic tie-break at the transport hub)
 - [ADR 0001 — Two sync modes: central server vs p2p](0001-server-vs-p2p-modes.md)
-- Implementation: `hsync-client/hsync_client/p2p_websocket.py` (`P2PSlaveFileEventHandler`),
+- Implementation: `hsync-client/hsync_client/p2p/ws/` (`P2PSlaveFileEventHandler`),
   `hsync-android/app/src/main/java/com/hsync/android/p2p/P2PSync.kt` and
   `InboundRenameEchoTracker.kt`

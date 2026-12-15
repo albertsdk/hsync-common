@@ -33,15 +33,15 @@ whatever version the producer last observed.
    `size`, and `file.size` is reconciled to the bytes actually received. A body
    that contradicts its own framing is a malformed source, and a canonical-server
    response whose `X-Checksum-SHA256` already names another version is refused
-   before the body is read (`hsync_client/transfer.py::_validate_download_headers`).
+   before the body is read (`hsync_client/transfer/download.py::_validate_download_headers`).
 4. Both conditions raise `RemoteVersionChangedError` and are **deferred with a
    scheduled retry**: a per-path doubling, capped window
-   (`hsync_client/sync.py::_defer_download`) that is coalesced while it lasts and
+   (`hsync_client/sync/failures.py::_defer_download`) that is coalesced while it lasts and
    cleared by a successful download. The path never enters the per-cycle
    skip-set, and the retry is no longer driven by event arrival. The deferral is
    its own outcome on the wire (`UiEventName.transfer_deferred`, published with
    the streak and the window by
-   `hsync_client/sync.py::_record_download_deferral`): the row closes as a wait,
+   `hsync_client/sync/failures.py::_record_download_deferral`): the row closes as a wait,
    never as a failure. Only a streak whose window can no longer grow — the whole
    retry budget spent — escalates to `transfer_failed` and enters the skip-set
    for the rest of the cycle.

@@ -159,7 +159,7 @@ def apply_self_record(
             ``reset_cache()`` or a restart must not lose the advance, because
             listings and events keep advertising it. The P2P master keeps the
             default ``False`` and flushes on its cycle boundary
-            (``hsync_client.sync_state.flush``), like every other version it
+            (``hsync_client.state.sync_state.flush``), like every other version it
             records.
 
     Returns:

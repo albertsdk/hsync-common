@@ -71,9 +71,9 @@ delay server shutdown or the announcement that the node no longer serves.
 ## References
 
 - Protocol: `hsync-common/docs/p2p-protocol.md` (leadership lease and prompt yield)
-- Producer: `hsync-client/hsync_client/master_status.py::MasterSyncStatus.stop`
-  and `hsync-client/hsync_client/p2p_master_channel.py::_MasterChannel.retire`
-- Transition: `hsync-client/hsync_client/p2p_handler.py::_retire_master_channel`,
+- Producer: `hsync-client/hsync_client/p2p/master_status.py::MasterSyncStatus.stop`
+  and `hsync-client/hsync_client/p2p/master_channel.py::_MasterChannel.retire`
+- Transition: `hsync-client/hsync_client/p2p/handler.py::_retire_master_channel`,
   `::_handle_mastership_yield`, `::_serve_slave_stint`
 - Consumer: `hsync-desktop/hsync_desktop/main_window/events.py::EventsMixin`
 - Related: [ADR 0041](0041-serving-side-status-pass-events.md),

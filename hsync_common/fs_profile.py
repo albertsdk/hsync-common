@@ -25,7 +25,7 @@ populate ``st_dev``/``st_ino`` (``os.scandir`` ``DirEntry.stat()`` reports 0).
 
 Consumers: ``hsync_common.models.file`` (SHA-256 cache identity),
 ``hsync_common.fs_identity`` (which the client p2p server and the server hash
-cache consume), and ``hsync_client.autotune`` (reuses the mountinfo parser).
+cache consume), and ``hsync_client.net.autotune`` (reuses the mountinfo parser).
 """
 
 from __future__ import annotations
@@ -227,7 +227,7 @@ def profile_from_fstype(fstype: str | None, *, platform: str) -> FsProfile:
     )
 
 
-# ── mountinfo parsing (Linux; shared with hsync_client.autotune) ─────────
+# ── mountinfo parsing (Linux; shared with hsync_client.net.autotune) ─────────
 
 _OCTAL_ESCAPE_RE = re.compile(r"\\([0-7]{3})")
 

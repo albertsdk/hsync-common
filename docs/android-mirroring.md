@@ -37,7 +37,7 @@ differences between the Python and Kotlin implementations.
 | Delta engine | `hsync_common.delta` | `com.hsync.android.util.DeltaEngine` | Rolling Adler32, block signatures, find_matches, apply_delta |
 | Delta decision | `hsync_common.delta.decision` | `com.hsync.android.util.DeltaDecision` | Block size thresholds, worthwhileness gate |
 | Delta transfer | `hsync_client.delta_transfer` | `com.hsync.android.util.DeltaTransfer` | Client-side upload/download delta orchestration |
-| p2p delta | `hsync_client.p2p_delta` | `com.hsync.android.p2p.P2PDelta` | Master-side delta endpoints + token store |
+| p2p delta | `hsync_client.p2p.delta` | `com.hsync.android.p2p.P2PDelta` | Master-side delta endpoints + token store |
 | p2p election | `hsync_common.protocol.p2p` | `com.hsync.android.p2p.Election` | `electMaster`, `ranked` |
 | p2p pairing | `hsync_common.protocol.pairing` | `com.hsync.android.p2p.Pairing` | `evaluatePin`, `p2pWriteRequiresKey`, `requiresPairingConfirmation` |
 

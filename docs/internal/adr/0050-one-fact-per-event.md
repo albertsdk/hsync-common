@@ -25,19 +25,19 @@ The channel carries one fact per event, each with exactly one publisher that als
 owns its state:
 
 - `status` — the link state. Published by `set_link_status`
-  (`hsync-client/hsync_client/events.py::set_link_status`), which drops a repeat
+  (`hsync-client/hsync_client/telemetry/events.py::set_link_status`), which drops a repeat
   of the current value, so the stream is a sequence of transitions.
 - `activity` — the data-movement phase (`syncing`/`idle`). Published by
   `begin_activity` / `end_activity`
-  (`hsync-client/hsync_client/events.py::begin_activity` /
-  `hsync-client/hsync_client/events.py::end_activity`) from a counter of cycles in
+  (`hsync-client/hsync_client/telemetry/events.py::begin_activity` /
+  `hsync-client/hsync_client/telemetry/events.py::end_activity`) from a counter of cycles in
   flight, so overlapping cycles report `syncing` once and `idle` only when the
   last one ends.
 
 `status` is published by whoever establishes the link — the remote handshake, the
 REST round that proves the data plane, the p2p master/slave transitions — and
 `activity` is published by `sync()`
-(`hsync-client/hsync_client/sync.py::sync`) for every mode: remote, p2p lan and
+(`hsync-client/hsync_client/sync/cycle.py::sync`) for every mode: remote, p2p lan and
 p2p over a rendezvous relay. No module publishes either event directly;
 `hsync-client/tests/test_events.py::test_status_and_activity_have_exactly_one_publisher`
 pins that.

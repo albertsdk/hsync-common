@@ -4,15 +4,15 @@
 """Cross-platform advisory file locks for HSYNC's on-disk state.
 
 Two consumers need the same primitive with different waiting semantics: the
-per-directory :class:`hsync_client.identity.InstanceLock` must fail immediately
+per-directory :class:`hsync_client.runtime.identity.InstanceLock` must fail immediately
 when another process owns the directory, while the JSON trust stores
-(:class:`hsync_client._trust_store.JsonStore`) wait for the writer.
+(:class:`hsync_client.trust.store.JsonStore`) wait for the writer.
 
 POSIX uses ``flock``. Windows has no ``flock``, so both backends lock the same
 one-byte ``msvcrt.locking`` range at offset 0 — different holders contend on the
 same byte, which is what makes the Windows lock behave like the POSIX one. The
 module is imported (and ``fcntl``/``msvcrt`` are loaded) lazily, so importing
-``hsync_client.identity`` works on every platform.
+``hsync_client.runtime.identity`` works on every platform.
 
 Consumers: ``hsync-client`` (`identity.py`, `_trust_store.py`) and
 ``hsync-desktop`` (temporary-share orphan quiescence), so both sides use one

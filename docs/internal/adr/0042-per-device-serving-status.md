@@ -76,6 +76,6 @@ holder count and the per-device tallies come from the same read
 ## References
 
 - Wire contract: `hsync-common/hsync_common/protocol/events.py::UiEventName.device_status`
-- Producer: `hsync-client/hsync_client/master_status.py::MasterSyncStatus._classify`
-  over `hsync-client/hsync_client/p2p_inventory.py::P2PInventoryStore.compare_share`
+- Producer: `hsync-client/hsync_client/p2p/master_status.py::MasterSyncStatus._classify`
+  over `hsync-client/hsync_client/p2p/inventory.py::P2PInventoryStore.compare_share`
 - Consumer: `hsync-desktop/hsync_desktop/main_window/events.py::EventsMixin._serving_sync_state`

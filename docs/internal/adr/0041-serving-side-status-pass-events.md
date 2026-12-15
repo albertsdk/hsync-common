@@ -72,8 +72,8 @@ summary on an end marker; quiet-period inference is not part of the contract.
 ## References
 
 - Wire contract: `hsync-common/hsync_common/protocol/events.py::UiEventName`
-- Serving-side producer: `hsync-client/hsync_client/master_status.py::MasterSyncStatus.run_now`,
-  dispatched by `hsync-client/hsync_client/p2p_handler.py::_MasterChannel`
+- Serving-side producer: `hsync-client/hsync_client/p2p/master_status.py::MasterSyncStatus.run_now`,
+  dispatched by `hsync-client/hsync_client/p2p/handler.py::_MasterChannel`
 - Requester-side producer: `hsync-client/hsync_client/preview.py::_run_preview`
 - Desktop consumer: `hsync-desktop/hsync_desktop/engine/process.py::HsyncEngine` →
   `hsync-desktop/hsync_desktop/main_window/events.py::EventsMixin._on_comparison_ended`

@@ -18,7 +18,7 @@ __all__ = ["parse_range_header"]
 def parse_range_header(value: str | None, size: int) -> tuple[int, int] | None:
     """Parse a single ``bytes=`` range against a body of *size* bytes.
 
-    Consumers: ``hsync-client`` (``hsync_client/p2p_server.py``, the master's
+    Consumers: ``hsync-client`` (``hsync_client/p2p/server.py``, the master's
     download route) and ``hsync-server``
     (``hsync_server/api/files/download.py``).
 

@@ -39,7 +39,7 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   intent.
 - `PARTIAL_DOWNLOAD_SUFFIX = ".part"` (`hsync_common/constants.py::PARTIAL_DOWNLOAD_SUFFIX`).
 - `HOSTNAME_PATTERN` (`hsync_common/constants.py::HOSTNAME_PATTERN`) — bare hostname/IPv4 charset SSOT, consumed by
-  `endpoint.py` and re-exported by `hsync_client.constants`.
+  `endpoint.py` and re-exported by `hsync_client.config.constants`.
 - Network defaults: `RDV_DEFAULT_PORT` (`hsync_common/constants.py::RDV_DEFAULT_PORT`, rdv/1 UDP),
   `SERVER_DEFAULT_PORT` (`hsync_common/constants.py::SERVER_DEFAULT_PORT`, sync server TCP)
   and `SERVER_FALLBACK_PORT` (`hsync_common/constants.py::SERVER_FALLBACK_PORT`, 443) are the
@@ -123,7 +123,7 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   resumed download's `Range` header (`bytes=1000-`, `bytes=0-99`, `bytes=-500`),
   returning `(start, end)` with `end` exclusive, or `None` when the header is
   absent, malformed, multi-range, or outside `[0, size)`. Shared by the two
-  serving endpoints — `hsync_client/p2p_server.py` (master download) and
+  serving endpoints — `hsync_client/p2p/server.py` (master download) and
   `hsync_server/api/files/download.py` — so a resume cannot succeed against one
   implementation and fail against the other. Both answer `None` for a present
   header with `416` + `Content-Range: */size`.
@@ -368,10 +368,10 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   `hsync-server/hsync_server/api/files/delta/apply.py::delta_apply`,
   `hsync-server/hsync_server/history.py::capture_file`,
   `hsync-server/hsync_server/maintenance.py::_copy_payload`) and `hsync-client`
-  (`hsync-client/hsync_client/transfer.py::_prepare_download_target`,
+  (`hsync-client/hsync_client/transfer/download.py::_prepare_download_target`,
   `hsync-client/hsync_client/delta_transfer.py`,
-  `hsync-client/hsync_client/p2p_delta.py::handle_delta_apply`,
-  `hsync-client/hsync_client/p2p_server.py::P2PEndpointMixin._open_upload_destination`).
+  `hsync-client/hsync_client/p2p/delta.py::handle_delta_apply`,
+  `hsync-client/hsync_client/p2p/server.py::P2PEndpointMixin._open_upload_destination`).
 
 ## fs.py (durable writes, recovery records, converging delete)
 
@@ -531,7 +531,7 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   shared by the client process and the desktop's fatal-exit classification. `exit_code_for_result`
   (`hsync_common/exit_codes.py::exit_code_for_result`) owns the severity order
   (folder unavailable > transfer errors > deletion guard > conflicts > OK).
-  `hsync-client/hsync_client/exitcodes.py` re-exports it so existing client
+  `hsync-client/hsync_client/cli/exitcodes.py` re-exports it so existing client
   imports stay valid.
 
 ## logger.py
@@ -601,7 +601,7 @@ reconciliation, transfers, previews and server lines.
   labels (e.g. `[DOWNLOAD]`) are never substituted inside longer prefixed
   labels (e.g. `[REMOTE DOWNLOAD]`), preventing corrupted double-wrapping.
   Wired into the loguru `message_transform` of both client
-  (`hsync_client/logger.py`) and server (`hsync_server/logger.py`) formatters.
+  (`hsync_client/telemetry/logger.py`) and server (`hsync_server/logger.py`) formatters.
 - `resolve_label(prefix, name)` (`hsync_common/labels.py::resolve_label`) — resolves a label stem (with optional
   `""`/`"LOCAL "`/`"REMOTE "` prefix) to its bracketed string via
   `ActionLabel`, falling back to verbatim interpolation for unregistered debug
@@ -610,7 +610,7 @@ reconciliation, transfers, previews and server lines.
   drift apart.
 
 > `LABEL_STYLES`/`ActionLabel` live only here: client
-> (`hsync-client/hsync_client/constants.py::ActionLabel`) and server (`hsync-server/hsync_server/constants.py::ActionLabel`)
+> (`hsync-client/hsync_client/config/constants.py::ActionLabel`) and server (`hsync-server/hsync_server/constants.py::ActionLabel`)
 > re-export `ActionLabel` from here.
 
 ## clock.py (clock-offset SSOT, ADR-0023)
@@ -703,7 +703,7 @@ reconciliation, transfers, previews and server lines.
   against. `persist=True` (the server) flushes at once, because a `reset_cache()` or
   a restart must not lose an advance that listings keep advertising; the P2P master
   keeps the default and flushes at its cycle boundary
-  (`hsync-client/hsync_client/sync_state.py::flush`). The store parameter is the
+  (`hsync-client/hsync_client/state/sync_state.py::flush`). The store parameter is the
   structural `hsync_common/models/arbitration.py::VersionStoreLike` protocol, so both
   `SyncStateStore` bindings satisfy it without a common base class.
 - `arbitrate_upload_for_store` (`hsync_common/models/arbitration.py::arbitrate_upload_for_store`) —
@@ -728,7 +728,7 @@ reconciliation, transfers, previews and server lines.
 - Both are re-exported from `models/tombstone.py` and keep only the caller-specific
   parts outside (which store, which lock: the server's per-bucket registry vs the
   client's per-folder cache). Consumers: `hsync-server/hsync_server/tombstones.py` and
-  `hsync-client/hsync_client/tombstones.py`.
+  `hsync-client/hsync_client/state/tombstones.py`.
 
 ## hsync_common/models/sentinel.py (`.hsynckeep` lifecycle)
 
@@ -789,7 +789,7 @@ reconciliation, transfers, previews and server lines.
 - `DELETION_POLICIES` (`propagate`/`keep`) is the deletion-policy vocabulary
   shared by `hsync-client` (`--deletion-policy` / `HSYNC_DELETION_POLICY`, read
   once through
-  `hsync-client/hsync_client/config.py::deletions_are_kept`), `hsync-desktop`
+  `hsync-client/hsync_client/config/model.py::deletions_are_kept`), `hsync-desktop`
   (aliased as `hsync-desktop/hsync_desktop/config.py::DELETION_POLICIES`, used by
   the Sync-tab combo and the backup badge) and the Kotlin mirror
   `hsync-android/app/src/main/java/com/hsync/android/domain/model/DeletionPolicy.kt::DeletionPolicy`.
@@ -806,7 +806,7 @@ reconciliation, transfers, previews and server lines.
   upper bound on one upload slot's stability wait. The wait ends as soon as
   size+mtime settle, so it does not penalise large files; keeping it short bounds
   how long a pooled slot can be parked by a file that never settles.
-- `hsync_client.constants` and `hsync_desktop.config` re-export the values and
+- `hsync_client.config.constants` and `hsync_desktop.config` re-export the values and
   bounds under their own names; GUI-only guardrails (a taller minimum than the
   CLI allows) and GUI-exclusive defaults stay in `hsync_desktop/config.py`.
   Consumers: `hsync-client`, `hsync-desktop`, tests

@@ -23,18 +23,18 @@ than one interval, and a warning that is always on carries no information.
 ## Decision
 
 1. **Enabled by default, one value.** `hsync_common/defaults.py::RESYNC_DEFAULT`
-   is the single source of truth. The client (`hsync_client/constants.py`) and
+   is the single source of truth. The client (`hsync_client/config/constants.py`) and
    the desktop (`hsync_desktop/config.py::DEFAULT_RESYNC_INTERVAL`) alias it
    instead of repeating the literal, and a parity test guards the alias. Defaults
    in this family come from the engine, never from a GUI's idea of a safe start.
 2. **`0` means "off" everywhere.** `-i 0` and `HSYNC_RESYNC=0` are the same
-   statement: `hsync_client/cli_options.py::_require_resync` accepts `0` or
+   statement: `hsync_client/cli/options.py::_require_resync` accepts `0` or
    `RESYNC_MIN..RESYNC_MAX` and nothing in between, and the desktop emits
    `-i 0` (never an omitted flag) from
    `hsync_desktop/settings/cli_args.py::_append_timing_args`. Every front-end
    therefore states the interval explicitly, and the stored value is the
    effective value.
-3. **The loop owns the off switch.** `hsync_client/sync.py::periodic_resync`
+3. **The loop owns the off switch.** `hsync_client/sync/cycle.py::periodic_resync`
    returns immediately on a non-positive interval, because its p2p caller starts
    it unconditionally. A fallback interval inside the loop would re-enable a
    feature the user disabled; a guard at one call site cannot be relied on.
@@ -60,4 +60,3 @@ than one interval, and a warning that is always on carries no information.
   desktop ever reintroduces a literal, and
   `hsync-client/tests/test_sync_local.py` pins the disabled and 2×-interval
   behaviour of the loop.
-

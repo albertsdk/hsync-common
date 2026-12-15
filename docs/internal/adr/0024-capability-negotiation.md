@@ -43,7 +43,7 @@ We will define one coherent capability-negotiation policy across every channel:
    they are negotiated on the authenticated handshake only and carry no
    information on the unauthenticated TXT record, which does not advertise them.
    The central-server auth reply and the p2p handshake use the same
-   runtime-derived set (`hsync_client.capabilities.local_capabilities`).
+   runtime-derived set (`hsync_client.runtime.capabilities.local_capabilities`).
 6. **The desktop `CapabilitiesDoc` is NOT a wire mechanism**: it crosses a
    process boundary (binary → GUI) and carries `subcommands` plus the
    per-subcommand `cli_options`; it is not extended into the network handshakes.

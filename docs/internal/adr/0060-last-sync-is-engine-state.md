@@ -25,7 +25,7 @@ that did not happen.
 
 1. **The engine owns both moments.** A `file_status` verdict carries `synced_at`
    — the moment this device last agreed on the path's shared version — taken from
-   the causal state store (`hsync-client/hsync_client/sync_state.py::synced_at_for_relpath`,
+   the causal state store (`hsync-client/hsync_client/state/sync_state.py::synced_at_for_relpath`,
    the merge base's own timestamp). No front-end dates a row with its own clock,
    so the claim survives a restart and cannot disagree with the causal state.
    `0` means the store holds no agreement yet and the interface says nothing.
@@ -33,7 +33,7 @@ that did not happen.
    cycle and the moment and outcome of the last **attempt**
    (`hsync-desktop/hsync_desktop/sync_stamp.py::SyncStamp`). A cycle with any
    failed transfer updates only the attempt
-   (`hsync_client/sync.py::SyncCycleResult` travels on `sync_complete`), so a
+   (`hsync_client/sync/cycle.py::SyncCycleResult` travels on `sync_complete`), so a
    failed run leaves the last success where it was.
 3. **Relative at a glance, absolute on demand.** The status bar, the details card
    and the tray tooltip all render the same value

@@ -15,7 +15,7 @@ an ``os.stat``/``os.fstat`` result — never ``DirEntry.stat()``, which reports
 ``st_dev``/``st_ino`` as 0.
 
 Consumers: ``hsync_common.models.file`` (SHA-256 cache),
-``hsync_server.hashes`` (server hash cache), ``hsync_client.p2p_server``
+``hsync_server.hashes`` (server hash cache), ``hsync_client.p2p.server``
 (open-file comparison and served-checksum cache).
 """
 
@@ -52,7 +52,7 @@ def content_identity(st: os.stat_result, path: str) -> ContentIdentity:
 def open_file_identity(st: os.stat_result) -> OpenFileIdentity:
     """Return the identity used to compare two ``fstat`` of one open descriptor.
 
-    Consumer: ``hsync_client.p2p_server`` (``_same_open_file`` and the served
+    Consumer: ``hsync_client.p2p.server`` (``_same_open_file`` and the served
     checksum cache). Includes ``st_dev``/``st_ino`` on every platform: the open
     descriptor keeps the inode pinned so the pair is stable even on filesystems
     with otherwise unstable inodes, and the checksum cache is keyed by identity
