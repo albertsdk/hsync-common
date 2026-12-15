@@ -30,7 +30,7 @@ they are code spans, not hyperlinks.
 ## Quick facts
 
 - Package root: `hsync_common/` (package: `hsync_common/__init__.py`).
-- Version SSOT: `HSYNC_VERSION = "1.2.2"` (`hsync_common/constants.py::HSYNC_VERSION`).
+- Version SSOT: `HSYNC_VERSION = "1.2.3"` (`hsync_common/constants.py::HSYNC_VERSION`).
 - REST header names SSOT: `HEADER_CLIENT_NAME/CLIENT_VERSION/SERVER_VERSION/PROTOCOL_VERSION`
   plus full-download `HEADER_CHECKSUM_SHA256` and `HEADER_UNCOMPRESSED_SIZE`
   (`hsync_common/constants.py::HEADER_CLIENT_NAME`);
