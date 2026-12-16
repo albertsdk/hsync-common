@@ -30,7 +30,11 @@ wire shape. Re-exported from `hsync_common/models/__init__.py`.
   (`File.get`/`Dir.get`, see utilities).
 - SHA-256 cache keyed by `(file_path, content_identity)`: `_get_cached_sha256`
   (`models/file.py`), `_set_cached_sha256`, invalidation
-  `invalidate_sha256_cache`, full clear `clear_sha256_cache`. A stored entry is
+  `invalidate_sha256_cache`, full clear `clear_sha256_cache`. The cache-only
+  lookup `hsync_common/models/file.py::File.get_cached` (one `stat`, never an
+  `open`; shares `File._cached_from_stat` with `File.get`'s fast path) answers a
+  current entry or `None`; consumer: the client scan
+  (`hsync-client/hsync_client/sync/listings.py::get_files_local`). A stored entry is
   flat — `(sha256sum, *content_identity)` — so its arity is stable regardless of
   the filesystem. `content_identity` (`hsync_common/fs_identity.py::content_identity`)
   derives the fields from `profile_for` (`hsync_common/fs_profile.py::profile_for`):
