@@ -17,10 +17,11 @@ and by the final whole-file SHA-256 verification after reconstruction.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Final, Literal, NotRequired, TypedDict, TypeGuard, cast
+from typing import Final, Literal, NotRequired, TypedDict, cast
 
+from hsync_common.coercion import is_strict_int
 from hsync_common.constants import DELTA_MAX_OPS, DELTA_MAX_SIGNATURES
 from hsync_common.hashing import is_sha256_hex
 
@@ -29,17 +30,21 @@ __all__ = [
     "OP_TYPE_DATA",
     "BlockSignature",
     "BlockSignatureDict",
+    "DeltaApplyInstructions",
     "DeltaApplyMetadata",
     "DeltaApplyMetadataDict",
     "DeltaDownloadDict",
     "DeltaDownloadInstructionsDict",
     "DeltaInstructions",
     "DeltaInstructionsDict",
+    "DeltaMetadataField",
     "DeltaOp",
     "DeltaOpDict",
     "DeltaSignaturesDict",
+    "InvalidDeltaMetadata",
     "delta_download_payload",
     "delta_signatures_payload",
+    "parse_delta_apply_instructions",
     "parse_op_payload",
     "sanitize_block_signature",
     "sanitize_delta_op",
@@ -255,16 +260,6 @@ class DeltaApplyMetadata:
         return out
 
 
-def _is_valid_non_negative_int(value: object) -> TypeGuard[int]:
-    """Return True for real non-negative ints (bools are rejected)."""
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
-
-
-def _is_valid_positive_int(value: object) -> TypeGuard[int]:
-    """Return True for real positive ints (bools are rejected)."""
-    return isinstance(value, int) and not isinstance(value, bool) and value > 0
-
-
 def sanitize_block_signature(value: object) -> BlockSignatureDict | None:
     """Validate an untrusted block-signature payload.
 
@@ -280,13 +275,13 @@ def sanitize_block_signature(value: object) -> BlockSignatureDict | None:
     weak = value.get("weak")
     strong = value.get("strong")
 
-    if not _is_valid_non_negative_int(index):
+    if not is_strict_int(index):
         return None
-    if not _is_valid_non_negative_int(offset):
+    if not is_strict_int(offset):
         return None
-    if not _is_valid_positive_int(length):
+    if not is_strict_int(length, minimum=1):
         return None
-    if not _is_valid_non_negative_int(weak):
+    if not is_strict_int(weak):
         return None
     if not (weak <= _ADLER32_MAX):
         return None
@@ -312,11 +307,11 @@ def sanitize_delta_op(value: object) -> DeltaOpDict | None:
 
     if op_type not in (OP_TYPE_COPY, OP_TYPE_DATA):
         return None
-    if not _is_valid_non_negative_int(offset):
+    if not is_strict_int(offset):
         return None
-    if not _is_valid_positive_int(length):
+    if not is_strict_int(length, minimum=1):
         return None
-    if not _is_valid_non_negative_int(data_offset):
+    if not is_strict_int(data_offset):
         return None
 
     return DeltaOpDict(
@@ -369,7 +364,8 @@ def parse_op_payload(value: object) -> list[DeltaOp] | None:
     Bounds are still the caller's job (:func:`validate_op_bounds`): this function
     only enforces the wire shape and the count cap.
 
-    Consumers: ``hsync-client`` (delta download and P2P delta apply).
+    Consumers: ``hsync-client`` (delta download) and
+    :func:`parse_delta_apply_instructions`.
     """
     clean = sanitize_op_list(value)
     if clean is None:
@@ -383,6 +379,68 @@ def parse_op_payload(value: object) -> list[DeltaOp] | None:
         )
         for op in clean
     ]
+
+
+# Delta-apply metadata field groups named by InvalidDeltaMetadata. Consumers: the
+# hsync-server and hsync-client maps from field to their 400 wording.
+DeltaMetadataField = Literal["sha256", "new_size", "payload_size", "ops"]
+
+
+class InvalidDeltaMetadata(ValueError):
+    """A delta-apply metadata field group failed validation.
+
+    ``field`` names the first invalid group so each receiver keeps its own
+    response wording while the validation rule stays shared.
+    """
+
+    def __init__(self, field: DeltaMetadataField) -> None:
+        super().__init__(f"invalid delta metadata: {field}")
+        self.field: DeltaMetadataField = field
+
+
+@dataclass(frozen=True, slots=True)
+class DeltaApplyInstructions:
+    """The validated rebuild instructions of a delta-apply metadata part."""
+
+    base_sha256: str
+    new_sha256: str
+    new_size: int
+    payload_size: int
+    ops: list[DeltaOp]
+
+
+def parse_delta_apply_instructions(meta: Mapping[str, object]) -> DeltaApplyInstructions:
+    """Validate the rebuild instructions of an untrusted delta-apply metadata part.
+
+    Checks, in this order (the Android master mirrors it): both SHA-256 digests,
+    ``new_size``, ``payload_size``, then ``ops``; integers reject ``bool``.
+    Raises :class:`InvalidDeltaMetadata` naming the first invalid group.
+
+    Consumers: ``hsync-server`` (REST delta apply) and ``hsync-client`` (P2P
+    master delta apply).
+    """
+    base_sha256 = meta.get("base_sha256")
+    new_sha256 = meta.get("new_sha256")
+    if not is_sha256_hex(base_sha256) or not is_sha256_hex(new_sha256):
+        raise InvalidDeltaMetadata("sha256")
+    new_size = meta.get("new_size")
+    if not is_strict_int(new_size):
+        raise InvalidDeltaMetadata("new_size")
+    # The literal's declared wire size: both ends report progress on it, so it is
+    # part of the contract even though the rebuild does not need it.
+    payload_size = meta.get("payload_size")
+    if not is_strict_int(payload_size):
+        raise InvalidDeltaMetadata("payload_size")
+    ops = parse_op_payload(meta.get("ops"))
+    if ops is None:
+        raise InvalidDeltaMetadata("ops")
+    return DeltaApplyInstructions(
+        base_sha256=cast(str, base_sha256),
+        new_sha256=cast(str, new_sha256),
+        new_size=new_size,
+        payload_size=payload_size,
+        ops=ops,
+    )
 
 
 def validate_op_bounds(

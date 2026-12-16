@@ -55,7 +55,10 @@ _FAMILY_IPV6 = 0x02
 
 @dataclass(frozen=True, slots=True)
 class MappedAddress:
-    """A ``host:port`` decoded from an XOR-MAPPED-ADDRESS attribute."""
+    """A public ``host:port``: an XOR-MAPPED-ADDRESS, or the rendezvous-observed endpoint.
+
+    The client's one public-address type (STUN answer and ``ack.observed_endpoint``).
+    """
 
     host: str
     port: int

@@ -21,6 +21,7 @@ from ipaddress import ip_address
 from typing import Any, Literal, NotRequired, TypedDict, TypeGuard
 from urllib.parse import urlsplit
 
+from hsync_common.coercion import is_strict_int
 from hsync_common.constants import WS_MAX_MESSAGE_BYTES
 from hsync_common.hashing import is_lower_sha256_hex
 from hsync_common.ids import is_valid_cid
@@ -182,9 +183,12 @@ def _is_exact_object(value: object, keys: frozenset[str]) -> TypeGuard[dict[str,
     return isinstance(value, dict) and set(value) == keys
 
 
-def _is_wire_int(value: object) -> TypeGuard[int]:
-    """Accept non-boolean, non-negative signed 64-bit wire integers."""
-    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= P2P_WIRE_INT_MAX
+def is_wire_int(value: object) -> TypeGuard[int]:
+    """Accept non-boolean, non-negative signed 64-bit wire integers.
+
+    Consumers: the ``peer_download`` and ``transfer_progress`` validators.
+    """
+    return is_strict_int(value, maximum=P2P_WIRE_INT_MAX)
 
 
 def _is_lower_sha256(value: object) -> TypeGuard[str]:
@@ -201,11 +205,7 @@ def is_valid_serve_slots(value: object) -> TypeGuard[int]:
     build, requester admission), the Android protocol mirror, and the shared
     protocol tests.
     """
-    return (
-        isinstance(value, int)
-        and not isinstance(value, bool)
-        and P2P_SERVE_SLOTS_MIN <= value <= P2P_SERVE_SLOTS_MAX
-    )
+    return is_strict_int(value, minimum=P2P_SERVE_SLOTS_MIN, maximum=P2P_SERVE_SLOTS_MAX)
 
 
 def _validated_path(value: object) -> str | None:
@@ -378,7 +378,7 @@ def _validate_inventory_upsert(value: object) -> P2PInventoryUpsertEntry | None:
     path = _validated_path(value["path"])
     digest = value["sha256"]
     size = value["size"]
-    if path is None or not _is_lower_sha256(digest) or not _is_wire_int(size):
+    if path is None or not _is_lower_sha256(digest) or not is_wire_int(size):
         return None
     return P2PInventoryUpsertEntry(path=path, sha256=digest, size=size)
 
@@ -404,8 +404,8 @@ def validate_p2p_inventory_frame(value: object) -> P2PInventoryFrame | None:
     more = value["more"]
     entries = value["entries"]
     if (
-        not _is_wire_int(gen)
-        or not _is_wire_int(seq)
+        not is_wire_int(gen)
+        or not is_wire_int(seq)
         or mode not in ("snapshot", "delta")
         or not isinstance(more, bool)
         or not isinstance(entries, list)
@@ -451,7 +451,7 @@ def validate_p2p_inventory_ack(value: object) -> P2PInventoryAckFrame | None:
         return None
     gen = value.get("gen")
     seq = value.get("seq")
-    if not _is_wire_int(gen) or not _is_wire_int(seq):
+    if not is_wire_int(gen) or not is_wire_int(seq):
         return None
     if status not in ("ok", "resync", "rejected"):
         return None

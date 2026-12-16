@@ -37,7 +37,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import TypedDict
 
-from hsync_common.coercion import coerce_int
+from hsync_common.coercion import coerce_int, is_strict_int
 from hsync_common.ids import is_valid_cid
 
 from ._util import _parse_stored_vclock, relpath_in_bucket
@@ -272,7 +272,7 @@ def parse_vclock(raw: object) -> dict[str, int] | None:
     for key, value in raw.items():
         # bool is a subclass of int — reject it explicitly (a `True` counter
         # would silently parse as 1, masking a corrupt payload).
-        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        if not is_strict_int(value):
             return None
         if not is_valid_cid(key):
             return None

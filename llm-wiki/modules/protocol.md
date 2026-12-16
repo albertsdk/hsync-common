@@ -40,7 +40,9 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   `RdvQuery` (client→server) and `RdvAck` / `RdvResponse` / `RdvPeer`
   (server→client); `validate_rdv_frame` dispatches on `type`.
 - `CAPACITY_MAX = 32` bounds the advisory service-capacity hint (`0` = not a
-  seeder); `reachable` is derived from `bool(endpoints)`. `RdvPeer.endpoints`
+  seeder); `CONNECTED_MAX` (`hsync_common/protocol/rendezvous.py::CONNECTED_MAX`)
+  bounds the advisory `connected` count on `register`, `refresh` and every
+  relayed peer; the rendezvous frame models import both; `reachable` is derived from `bool(endpoints)`. `RdvPeer.endpoints`
   mirrors the peer's candidate list as the node relays it (0 to
   `MAX_RELAY_ENDPOINTS` entries; an endpoint-less peer carries an empty list and
   `reachable=false`), so the client can prefer a host/LAN candidate over the
@@ -258,6 +260,9 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   `rank_election_candidates` (`hsync_common/protocol/p2p.py::rank_election_candidates`) returns the full ranked list
   (never_master filtered out); `elect_master` (`hsync_common/protocol/p2p.py::elect_master`) is its
   winner-only projection; `SYNC_DIRECTION_BIDIRECTIONAL` (`hsync_common/protocol/p2p.py::SYNC_DIRECTION_BIDIRECTIONAL`).
+  The full direction vocabulary is `SYNC_DIRECTIONS` (`hsync_common/protocol/pairing.py::SYNC_DIRECTIONS`,
+  CLI/UI order), the one set the `rdv/1` validator, the client CLI/preview and the
+  desktop settings/temporary-share code check against.
   No component reads a clock (ADR-0054): no candidate, TXT key or `rdv/1` field carries a timestamp.
 - The client `hsync_client/p2p/peers.py` consumes `rank_election_candidates` for
   master, successor and the prefer_master conflict subset; android

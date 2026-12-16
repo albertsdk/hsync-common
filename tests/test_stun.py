@@ -12,6 +12,7 @@ variant the strict parsers must refuse.
 from __future__ import annotations
 
 import struct
+from ipaddress import IPv4Address, IPv6Address
 
 import pytest
 
@@ -21,6 +22,7 @@ from hsync_common.stun import (
     MAGIC_COOKIE,
     STUN_HEADER_BYTES,
     TRANSACTION_ID_BYTES,
+    MappedAddress,
     binding_response,
     build_binding_request,
     is_binding_request,
@@ -119,3 +121,102 @@ class TestBindingResponse:
             parse_binding_response(struct.pack("!HH", BINDING_SUCCESS, 0) + COOKIE + TXID, TXID)
             is None
         ), "no XOR-MAPPED-ADDRESS attribute"
+
+
+MAGIC = MAGIC_COOKIE
+ATTR_XOR_MAPPED = 0x0020
+
+
+def _attribute(attr_type: int, value: bytes) -> bytes:
+    padded = value + b"\x00" * (-len(value) % 4)
+    return struct.pack("!HH", attr_type, len(value)) + padded
+
+
+def _xor_value(host: str, port: int, txid: bytes = TXID) -> bytes:
+    address = IPv4Address(host) if ":" not in host else IPv6Address(host)
+    x_port = port ^ (MAGIC >> 16)
+    if address.version == 4:
+        return struct.pack("!BBH", 0, 0x01, x_port) + (int(address) ^ MAGIC).to_bytes(4, "big")
+    key = MAGIC.to_bytes(4, "big") + txid
+    return struct.pack("!BBH", 0, 0x02, x_port) + bytes(
+        byte ^ mask for byte, mask in zip(address.packed, key, strict=True)
+    )
+
+
+def _response(
+    host: str = "198.51.100.7",
+    port: int = 54321,
+    *,
+    txid: bytes = TXID,
+    attributes: bytes | None = None,
+) -> bytes:
+    body = (
+        attributes
+        if attributes is not None
+        else _attribute(ATTR_XOR_MAPPED, _xor_value(host, port, txid))
+    )
+    return struct.pack("!HH", 0x0101, len(body)) + COOKIE + txid + body
+
+
+class TestParseBindingResponseWireVariants:
+    """Every answer variant the client accepts or refuses on its data-plane socket."""
+
+    def test_ipv4_answer(self):
+        assert parse_binding_response(_response(), TXID) == MappedAddress(
+            host="198.51.100.7", port=54321
+        )
+
+    def test_ipv6_answer(self):
+        response = _response("2001:db8::7", 54321)
+        assert parse_binding_response(response, TXID) == MappedAddress(
+            host="2001:db8::7", port=54321
+        )
+
+    def test_an_unknown_attribute_before_the_answer_is_skipped(self):
+        body = _attribute(0x8022, b"node") + _attribute(
+            ATTR_XOR_MAPPED, _xor_value("198.51.100.7", 54321)
+        )
+        assert parse_binding_response(_response(attributes=body), TXID) == MappedAddress(
+            host="198.51.100.7", port=54321
+        )
+
+    def test_an_unpadded_attribute_advances_by_the_padding(self):
+        """A 3-byte attribute value is padded to 4 on the wire (RFC 5389 §15)."""
+        body = _attribute(0x8022, b"abc") + _attribute(
+            ATTR_XOR_MAPPED, _xor_value("198.51.100.7", 54321)
+        )
+        assert parse_binding_response(_response(attributes=body), TXID) is not None
+
+    def test_a_response_echoing_another_transaction_id_is_ignored(self):
+        """Anti-spoofing: an off-path datagram cannot name our request."""
+        assert parse_binding_response(_response(), b"\x00" * 12) is None
+
+    @pytest.mark.parametrize(
+        "response",
+        [
+            b"",
+            b"\x01\x01" + b"\x00" * 10,  # shorter than the header
+            struct.pack("!HH", 0x0102, 0) + COOKIE + TXID,  # not a success
+            struct.pack("!HH", 0x0101, 0) + b"\xde\xad\xbe\xef" + TXID,  # bad cookie
+            _response(attributes=b""),  # no mapped address at all
+            struct.pack("!HH", 0x0101, 8) + COOKIE + TXID + b"\x00\x20\x00\x08\x00\x01\x00\x00",
+        ],
+    )
+    def test_malformed_answers_are_rejected(self, response):
+        assert parse_binding_response(response, TXID) is None
+
+    def test_a_truncated_attribute_is_rejected(self):
+        body = struct.pack("!HH", ATTR_XOR_MAPPED, 8) + b"\x00\x01\x00\x00"
+        response = struct.pack("!HH", 0x0101, len(body)) + COOKIE + TXID + body
+        assert parse_binding_response(response, TXID) is None
+
+    def test_a_zero_port_is_rejected(self):
+        response = _response(port=0)
+        assert parse_binding_response(response, TXID) is None
+
+    def test_an_unknown_address_family_is_rejected(self):
+        value = struct.pack("!BBH", 0, 0x05, 54321 ^ (MAGIC >> 16)) + b"\x01\x02\x03\x04"
+        assert (
+            parse_binding_response(_response(attributes=_attribute(ATTR_XOR_MAPPED, value)), TXID)
+            is None
+        )

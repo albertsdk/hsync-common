@@ -49,8 +49,7 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   `hsync_common/endpoint.py::server_fallback_url` helper builds it.
 - Far-future mtime clamp: `CORRECTED_MTIME_MAX_FUTURE_SKEW`
   (`hsync_common/constants.py::CORRECTED_MTIME_MAX_FUTURE_SKEW`, ADR-0023) is the only
-  definition; the client and server import it (their local
-  `MTIME_MAX_FUTURE_SKEW_SECONDS` names are bindings, not values).
+  definition; consumers reach it through the `clock.py` clamp helpers.
 
 ## endpoint.py (shared `HOST[:PORT]` parser)
 
@@ -176,6 +175,15 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   — only `write` and `tell`), so the serving side can park it on disk through
   `BoundedLiteralSink` (`hsync_common/delta/literals.py::BoundedLiteralSink`),
   which stops writing past `DELTA_MAX_LITERAL_SIZE` without raising.
+- `plan_delta_download` (`hsync_common/delta/plan.py::plan_delta_download`) — the
+  serving side's download-delta decision: bounded match into the literal file,
+  then a `DeltaDownloadRefusal` (`literal_payload_too_large`, or
+  `too_many_changed_blocks` with its ratio; the literal file is deleted and
+  `DeltaDownloadRefusal.payload` builds the `{delta: false, …}` body) or a
+  `DeltaDownloadPlan` (ops, literal size, ratio). Metrics, logging, payload
+  compression and token issuance stay with the callers. Consumers:
+  `hsync-server/hsync_server/api/files/delta/signatures.py::post_delta_signatures`
+  and `hsync-client/hsync_client/p2p/delta.py::handle_delta_signatures_post`.
 - `reconstruct_and_verify` (`hsync_common/delta/reconstruct.py::reconstruct_and_verify`) — the
   receiver-side invariant: apply the ops into the caller's `*.delta.part`, then
   prove the rebuild with `expected_sha256` + `expected_size`, raising
@@ -432,6 +440,13 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   its freshness-cached `get_sha256_hash`, the LAN master `compute_sha256`.
   Consumers: `hsync-server` (`hsync-server/hsync_server/api/files/list.py::get_upload_status`) and
   `hsync-client` (`p2p_server._handle_upload_status`).
+- `parse_upload_byte_count` (`hsync_common/upload_status.py::parse_upload_byte_count`)
+  decodes the upload's `offset`/`size` form fields: absent or empty is `0`, ASCII
+  decimal digits are the value, anything else raises `ValueError` naming the
+  field (no silent restart or uncapped write). Consumer: the `hsync-client` P2P
+  master (`hsync-client/hsync_client/p2p/endpoints/upload.py::_UploadEndpointsMixin._open_upload_destination`);
+  mirrored by `hsync-android/app/src/main/java/com/hsync/android/p2p/P2PUploadForm.kt::parseUploadByteCount`.
+  The server applies the same domain through `Form(ge=0)`.
 
 ## symlink_fs.py (symlink materialisation)
 
@@ -510,7 +525,10 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   `hsync-server` `ssl_utils.generate_self_signed_cert` (rotation) and
   `ensure_certificates` (an operator-provided pair is used as-is, any key type),
   `hsync-client` `ssl_utils.load_or_create_master_cert`. The rendezvous keeps its
-  own combined-PEM load/rotate (single-file identity + key/cert match check).
+  own combined-PEM load/rotate (single-file identity + key/cert match check) but
+  generates through the same in-memory `generate_service_keypair`
+  (`hsync_common/ssl_utils.py::generate_service_keypair`), which
+  `create_service_identity` also uses.
 
 ## tls_context.py (stdlib-only client contexts and probes)
 
@@ -887,6 +905,12 @@ reconciliation, transfers, previews and server lines.
   parsers (`models/version.py`, `models/tombstone.py`, `models/version_store.py`,
   `models/trash.py`) and `clock.py::parse_incoming_corrected_mtime`;
   `coerce_float` returns `inf`/`nan`, so a bounded caller checks `math.isfinite`.
+- `is_strict_int` (`hsync_common/coercion.py::is_strict_int`) is the strict
+  counterpart for typed fields: an `int` (never a `bool`) within
+  `minimum..maximum`. The protocol validators and model parsers use it instead of a
+  local `isinstance` chain; `hsync_common/protocol/peer_download.py::is_wire_int`
+  binds it to the signed 64-bit wire range for `peer_download` and
+  `transfer_progress`.
 - `HSyncError` base (`hsync_common/exceptions.py::HSyncError`) with `to_dict()` JSON
   serialization; each project subclasses it with its own `error_code` /
   `default_message`.
@@ -932,7 +956,9 @@ either consumer:
   IPv4-mapped IPv6 source answered as IPv4.
 - `parse_binding_response(data, transaction_id)` → `MappedAddress` — refuses a
   response that echoes another id, so an off-path datagram cannot set a peer's
-  public endpoint.
+  public endpoint. `MappedAddress` is also the client's single public-address
+  type (`hsync-client/hsync_client/net/stun.py::observed_address` builds one from
+  the rendezvous `ack`).
 - Policy stays in the consumers: the node passes `limits.STUN_MAX_REQUEST_BYTES`
   and owns the per-source token bucket; the client passes its own bound and owns
   the probe timeout/retry budget. No function keeps state.

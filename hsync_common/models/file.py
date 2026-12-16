@@ -367,11 +367,9 @@ class File:
             file_stat = os.stat(file_path)
         except OSError:
             return None
-        # Cache fast path: one stat, no open. A hit is coherent because the
-        # digest is only ever stored under the identity it was verified with.
-        cached = _get_cached_sha256(file_path, content_identity(file_stat, file_path))
-        if cached is not None:
-            return cls._from_snapshot(file_path, file_stat, cached)
+        hit = cls._cached_from_stat(file_path, file_stat)
+        if hit is not None:
+            return hit
 
         snapshot: tuple[os.stat_result, str] | None = None
         for _ in range(_SNAPSHOT_MAX_ATTEMPTS):
@@ -385,6 +383,33 @@ class File:
             return None
         file_stat, sha256sum = snapshot
         return cls._from_snapshot(file_path, file_stat, sha256sum)
+
+    @classmethod
+    def get_cached(cls, file_path: str) -> "File | None":
+        """Return the :meth:`get` result only when the digest cache answers it.
+
+        One ``stat`` and no ``open``: a hit is coherent because a digest is only
+        ever stored under the identity it was verified with. ``None`` means the
+        cache cannot answer (miss, stale identity, unstat-able path), never that
+        the file is absent; the caller then falls back to :meth:`get`.
+
+        Consumers: ``hsync-client``'s local scan
+        (``hsync_client/sync/listings.py::get_files_local``), which answers warm
+        entries inline and sends only the misses to its hashing pool.
+        """
+        try:
+            file_stat = os.stat(file_path)
+        except OSError:
+            return None
+        return cls._cached_from_stat(file_path, file_stat)
+
+    @classmethod
+    def _cached_from_stat(cls, file_path: str, file_stat: os.stat_result) -> "File | None":
+        """The File for *file_stat* if the cached digest matches its identity."""
+        cached = _get_cached_sha256(file_path, content_identity(file_stat, file_path))
+        if cached is None:
+            return None
+        return cls._from_snapshot(file_path, file_stat, cached)
 
     @classmethod
     def _from_snapshot(cls, file_path: str, file_stat: os.stat_result, sha256sum: str) -> "File":

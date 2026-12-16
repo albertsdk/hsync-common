@@ -87,6 +87,9 @@ def covered_by_tree_delete(path: str) -> bool:
 
 
 def reset_tree_deletes() -> None:
-    """Drop every window (tests start and end with an empty registry)."""
+    """Drop every window (tests start and end with an empty registry).
+
+    Consumers: the client, server and common test suites.
+    """
     with _lock:
         _active.clear()

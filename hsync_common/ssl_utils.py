@@ -454,6 +454,28 @@ class ServiceIdentity:
     not_valid_after: datetime
 
 
+def generate_service_keypair(
+    subject_attrs: Sequence[x509.NameAttribute],
+    san_list: Sequence[x509.GeneralName],
+    validity_days: int = SERVICE_CERT_VALIDITY_DAYS,
+) -> tuple[x509.Certificate, ec.EllipticCurvePrivateKey]:
+    """A fresh in-memory ECDSA P-256 key and its self-signed leaf certificate.
+
+    The key type and certificate shape of every HSYNC service identity, without
+    persistence. Consumers: :func:`create_service_identity` and
+    ``hsync-rendezvous`` (``core/identity.py``, which stores its own
+    single-file identity).
+    """
+    private_key = generate_ecdsa_private_key()
+    certificate = build_self_signed_certificate(
+        private_key,
+        subject_attrs=subject_attrs,
+        san_list=san_list,
+        validity_days=validity_days,
+    )
+    return certificate, private_key
+
+
 def create_service_identity(
     cert_path: str | os.PathLike[str],
     key_path: str | os.PathLike[str],
@@ -489,13 +511,7 @@ def create_service_identity(
     Raises:
         OSError: If the files cannot be written.
     """
-    private_key = generate_ecdsa_private_key()
-    certificate = build_self_signed_certificate(
-        private_key,
-        subject_attrs=subject_attrs,
-        san_list=san_list,
-        validity_days=validity_days,
-    )
+    certificate, private_key = generate_service_keypair(subject_attrs, san_list, validity_days)
     cert_pem = serialize_cert_pem(certificate)
     key_pem = serialize_private_key_unencrypted(private_key)
     write_pem_keypair(

@@ -20,6 +20,7 @@ import os
 import unicodedata
 from pathlib import Path
 
+from hsync_common.coercion import is_strict_int
 from hsync_common.hashing import sha256_hex
 
 __all__ = [
@@ -272,6 +273,4 @@ def as_int_field(payload: dict[str, object], key: str, *, minimum: int = 0) -> i
     ``models/history.py::parse_history_entry``.
     """
     value = payload.get(key)
-    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
-        return None
-    return value
+    return value if is_strict_int(value, minimum=minimum) else None

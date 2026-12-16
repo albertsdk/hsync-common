@@ -46,13 +46,13 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any, Literal, NotRequired, TypedDict, TypeGuard, cast
 
+from hsync_common.coercion import is_strict_int
 from hsync_common.endpoint import is_valid_endpoint_host
 from hsync_common.ids import CID_PATTERN, is_valid_cid
 from hsync_common.path_validation import is_valid_bucket_name
 from hsync_common.protocol.p2p import SYNC_DIRECTION_BIDIRECTIONAL
 from hsync_common.protocol.pairing import (
-    SYNC_DIRECTION_DOWNLOAD_ONLY,
-    SYNC_DIRECTION_UPLOAD_ONLY,
+    SYNC_DIRECTIONS,
     parse_fingerprint,
 )
 from hsync_common.protocol.rdv_tokens import (
@@ -67,6 +67,7 @@ __all__ = [
     "BUCKET_TOKEN_LEN",
     "CAPACITY_MAX",
     "CID_PATTERN",
+    "CONNECTED_MAX",
     "PROTOCOL_VERSION_RDV",
     "RDV_ALPN",
     "RDV_IDLE_TIMEOUT",
@@ -145,17 +146,10 @@ _RELAY_ID_PATTERN = f"^[0-9a-f]{{{RELAY_ID_LEN}}}$"
 # (ADR-0030) — the authoritative value stays on the authenticated WSS handshake.
 CAPACITY_MAX = 32
 
-# Canonical sync-direction vocabulary (SSOT: :mod:`hsync_common.protocol.p2p`
-# and :mod:`hsync_common.protocol.pairing`). The election advertisement on
-# ``rdv/1`` reuses the same values as the mDNS TXT record, so both rendezvous
-# plans feed the shared election algorithm one identical vocabulary.
-_SYNC_DIRECTIONS = frozenset(
-    {
-        SYNC_DIRECTION_BIDIRECTIONAL,
-        SYNC_DIRECTION_UPLOAD_ONLY,
-        SYNC_DIRECTION_DOWNLOAD_ONLY,
-    }
-)
+# Advisory ``connected`` count domain (``0..2^53``, inside the exactly
+# representable integer range of a JSON number). Consumers: this module's
+# validators and the hsync-rendezvous frame models.
+CONNECTED_MAX = 2**53
 
 # Wire bounds, mirrored from the rendezvous models. Bucket names are bounded by
 # ``is_valid_bucket_name`` (``MAX_BUCKET_NAME_LENGTH``), not by a length here.
@@ -530,17 +524,11 @@ def _is_str(value: object, *, max_len: int, min_len: int = 1) -> bool:
 
 
 def _is_port(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 65535
-
-
-def _is_int(value: object, *, minimum: int = 0, maximum: int | None = None) -> bool:
-    if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
-        return False
-    return maximum is None or value <= maximum
+    return is_strict_int(value, minimum=1, maximum=65535)
 
 
 def _is_capacity(value: object) -> bool:
-    return _is_int(value, maximum=CAPACITY_MAX)
+    return is_strict_int(value, maximum=CAPACITY_MAX)
 
 
 def _optional_str(value: Mapping[str, Any], clean: Any, key: str, max_len: int) -> bool:
@@ -565,7 +553,7 @@ def _optional_int(
     """Copy an optional bounded integer field; return False when it is malformed."""
     if key not in value or value[key] is None:
         return True
-    if not _is_int(value[key], minimum=minimum, maximum=maximum):
+    if not is_strict_int(value[key], minimum=minimum, maximum=maximum):
         return False
     clean[key] = value[key]
     return True
@@ -583,12 +571,12 @@ def _optional_token(value: Mapping[str, Any], clean: Any) -> bool:
 
 def _optional_connected(value: Mapping[str, Any], clean: Any) -> bool:
     """Copy the optional advisory ``connected`` count (see :func:`_optional_int`)."""
-    return _optional_int(value, clean, "connected")
+    return _optional_int(value, clean, "connected", maximum=CONNECTED_MAX)
 
 
 def _is_sync_direction(value: object) -> bool:
     """True for a canonical sync-direction token (SSOT: ``protocol.pairing``)."""
-    return isinstance(value, str) and value in _SYNC_DIRECTIONS
+    return isinstance(value, str) and value in SYNC_DIRECTIONS
 
 
 def _optional_flag(value: Mapping[str, Any], clean: Any, key: str) -> bool:
@@ -629,7 +617,7 @@ def _read_election_advert(value: Mapping[str, Any], clean: Any, *, optional: boo
         clean["epoch"] = 0
     else:
         epoch = value["epoch"]
-        if not _is_int(epoch, minimum=0, maximum=_MAX_EPOCH):
+        if not is_strict_int(epoch, minimum=0, maximum=_MAX_EPOCH):
             return False
         clean["epoch"] = epoch
     if "sync_direction" not in value:
@@ -927,7 +915,7 @@ def validate_rdv_relay_listening(value: object) -> RdvRelayListening | None:
     """Strictly validate a ``relay_listening`` frame (server→client)."""
     if not _envelope_ok(value, "relay_listening", _RELAY_LISTENING_REQUIRED, frozenset()):
         return None
-    if not _is_int(value["ttl"], minimum=_MIN_TTL, maximum=_MAX_TTL):
+    if not is_strict_int(value["ttl"], minimum=_MIN_TTL, maximum=_MAX_TTL):
         return None
     return RdvRelayListening(
         protocol_version=PROTOCOL_VERSION_RDV,
@@ -943,7 +931,7 @@ def validate_rdv_relay_incoming(value: object) -> RdvRelayIncoming | None:
     if (
         not _is_relay_id(value["relay_id"])
         or not is_valid_cid(value["cid"])
-        or not _is_int(value["expires_in"], minimum=1, maximum=_MAX_TTL)
+        or not is_strict_int(value["expires_in"], minimum=1, maximum=_MAX_TTL)
     ):
         return None
     return RdvRelayIncoming(
@@ -992,7 +980,7 @@ def validate_rdv_ack(value: object) -> RdvAck | None:
     observed = _validate_observed(value["observed_endpoint"])
     if (
         observed is None
-        or not _is_int(value["ttl"], minimum=_MIN_TTL, maximum=_MAX_TTL)
+        or not is_strict_int(value["ttl"], minimum=_MIN_TTL, maximum=_MAX_TTL)
         or not isinstance(value["server_time"], str)
     ):
         return None
@@ -1015,8 +1003,8 @@ def validate_rdv_response(value: object) -> RdvResponse | None:
     peers = value["peers"]
     if (
         not isinstance(peers, list)
-        or not _is_int(value["count"])
-        or not _is_int(value["ttl"], minimum=_MIN_TTL, maximum=_MAX_TTL)
+        or not is_strict_int(value["count"])
+        or not is_strict_int(value["ttl"], minimum=_MIN_TTL, maximum=_MAX_TTL)
     ):
         return None
     clean_peers: list[RdvPeer] = []

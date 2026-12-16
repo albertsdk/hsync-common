@@ -7,9 +7,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from hsync_common.constants import PARTIAL_DOWNLOAD_SUFFIX
 from hsync_common.transfer_paths import transfer_sidecar
-from hsync_common.upload_status import probe_resumable_upload
+from hsync_common.upload_status import parse_upload_byte_count, probe_resumable_upload
 
 
 class TestProbeResumableUpload:
@@ -72,3 +74,14 @@ class TestProbeResumableUpload:
             "offset": 0,
             "message": "Resume disabled for this share",
         }
+
+
+class TestParseUploadByteCount:
+    @pytest.mark.parametrize(("raw", "expected"), [(None, 0), ("", 0), ("0", 0), ("4096", 4096)])
+    def test_valid_values(self, raw: str | None, expected: int) -> None:
+        assert parse_upload_byte_count(raw, "offset") == expected
+
+    @pytest.mark.parametrize("raw", ["-1", "abc", "1.5", " 7", "+7", "１２", "9" * 5000])
+    def test_malformed_values_are_refused(self, raw: str) -> None:
+        with pytest.raises(ValueError, match="invalid 'size' field"):
+            parse_upload_byte_count(raw, "size")

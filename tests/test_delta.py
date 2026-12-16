@@ -47,8 +47,10 @@ from hsync_common.models.delta import (
     OP_TYPE_DATA,
     BlockSignature,
     DeltaOp,
+    InvalidDeltaMetadata,
     delta_download_payload,
     delta_signatures_payload,
+    parse_delta_apply_instructions,
     parse_op_payload,
     sanitize_delta_op,
     sanitize_signature_list,
@@ -534,6 +536,49 @@ class TestSanitizers:
         assert (
             parse_op_payload([{"type": "wat", "offset": 0, "length": 1, "data_offset": 0}]) is None
         )
+
+
+_APPLY_META = {
+    "base_sha256": "a" * 64,
+    "new_sha256": "b" * 64,
+    "new_size": 8,
+    "payload_size": 3,
+    "ops": [DeltaOp.copy(0, 5).to_dict(), DeltaOp.data(0, 3).to_dict()],
+}
+
+
+class TestDeltaApplyInstructions:
+    """Both delta-apply receivers (server REST, client P2P master) share this rule."""
+
+    def test_valid_metadata_yields_the_instructions(self):
+        parsed = parse_delta_apply_instructions(_APPLY_META)
+        assert (parsed.base_sha256, parsed.new_sha256) == ("a" * 64, "b" * 64)
+        assert (parsed.new_size, parsed.payload_size) == (8, 3)
+        assert parsed.ops == [DeltaOp.copy(0, 5), DeltaOp.data(0, 3)]
+
+    @pytest.mark.parametrize(
+        ("key", "value", "field"),
+        [
+            ("base_sha256", "zz", "sha256"),
+            ("new_sha256", None, "sha256"),
+            ("new_size", -1, "new_size"),
+            # Regression: the P2P master accepted a JSON boolean as a size.
+            ("new_size", True, "new_size"),
+            ("payload_size", "3", "payload_size"),
+            ("payload_size", False, "payload_size"),
+            ("ops", [{"type": "copy"}], "ops"),
+        ],
+    )
+    def test_an_invalid_group_is_named(self, key, value, field):
+        with pytest.raises(InvalidDeltaMetadata) as excinfo:
+            parse_delta_apply_instructions({**_APPLY_META, key: value})
+        assert excinfo.value.field == field
+
+    def test_groups_are_checked_in_wire_order(self):
+        broken = {**_APPLY_META, "new_size": -1, "payload_size": -1, "ops": None}
+        with pytest.raises(InvalidDeltaMetadata) as excinfo:
+            parse_delta_apply_instructions(broken)
+        assert excinfo.value.field == "new_size"
 
 
 # ---------------------------------------------------------------------------

@@ -11,10 +11,14 @@ stdlib LAN master cannot drift.
 
 Consumers: ``hsync-server`` (``api/files/list.py`` upload status) and
 ``hsync-client`` (``p2p_server._handle_upload_status``).
+
+The ``offset``/``size`` form fields of the upload itself are decoded by
+:func:`parse_upload_byte_count`.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
@@ -24,7 +28,7 @@ from .constants import PARTIAL_DOWNLOAD_SUFFIX
 from .hashing import compute_sha256, is_sha256_hex, verify_sha256_digest
 from .transfer_paths import transfer_sidecar
 
-__all__ = ["UploadStatus", "probe_resumable_upload"]
+__all__ = ["UploadStatus", "parse_upload_byte_count", "probe_resumable_upload"]
 
 
 class UploadStatus(TypedDict):
@@ -94,3 +98,27 @@ def probe_resumable_upload(
         "offset": 0,
         "message": "No partial file exists",
     }
+
+
+_BYTE_COUNT = re.compile(r"[0-9]+")
+
+
+def parse_upload_byte_count(raw: str | None, field: str) -> int:
+    """Decode the ``offset`` or ``size`` form field of an upload; absent or empty is 0.
+
+    Anything but ASCII decimal digits raises ``ValueError`` naming *field*: a
+    malformed offset must not silently restart a resumable upload, nor a
+    malformed size silently drop the declared-size cap. The server enforces the
+    same domain through its typed ``Form(ge=0)`` fields.
+
+    Consumers: ``hsync-client`` (P2P master ``_open_upload_destination``);
+    mirrored by ``hsync-android`` (``P2PUploadForm.kt::parseUploadByteCount``).
+    """
+    if not raw:
+        return 0
+    if _BYTE_COUNT.fullmatch(raw) is not None:
+        try:
+            return int(raw)
+        except ValueError:  # beyond the interpreter's int-from-str digit limit
+            pass
+    raise ValueError(f"invalid '{field}' field")

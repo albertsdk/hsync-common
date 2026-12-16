@@ -11,14 +11,21 @@ raising. ``bool`` is rejected on purpose — ``True`` is an ``int`` in Python, b
 a payload carrying ``true`` where a count or a timestamp belongs is malformed,
 not ``1``.
 
+:func:`is_strict_int` is the strict counterpart for typed wire/stored fields:
+the value must already be a bounded ``int`` (again never a ``bool``).
+
 Consumers: ``hsync-common`` models (``version.py``, ``tombstone.py``,
-``version_store.py``, ``trash.py``) and ``clock.py`` (decode of a peer-supplied
-``corrected_mtime``).
+``version_store.py``, ``trash.py``, ``history.py``, ``delta.py``,
+``presence.py``), ``clock.py`` (decode of a peer-supplied ``corrected_mtime``)
+and the ``protocol`` validators (``rendezvous.py``, ``peer_download.py``,
+``transfer_progress.py``).
 """
 
 from __future__ import annotations
 
-__all__ = ["coerce_float", "coerce_int"]
+from typing import TypeGuard
+
+__all__ = ["coerce_float", "coerce_int", "is_strict_int"]
 
 # The scalar kinds a JSON payload or a config/env string can legitimately carry.
 _NUMERIC_TYPES = (int, float, str)
@@ -51,3 +58,10 @@ def coerce_float(raw: object) -> float | None:
         return float(raw)
     except (TypeError, ValueError, OverflowError):
         return None
+
+
+def is_strict_int(value: object, *, minimum: int = 0, maximum: int | None = None) -> TypeGuard[int]:
+    """True for an ``int`` (never a ``bool``) within ``minimum..maximum`` inclusive."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        return False
+    return maximum is None or value <= maximum

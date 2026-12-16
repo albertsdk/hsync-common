@@ -18,6 +18,13 @@ from hsync_common.delta.literals import (
     BoundedLiteralSink,
     match_file_to_bounded_literal,
 )
+from hsync_common.delta.plan import (
+    DeltaDownloadPlan,
+    DeltaDownloadRefusal,
+    DeltaRefusalDict,
+    DeltaRefusalReason,
+    plan_delta_download,
+)
 from hsync_common.delta.reconstruct import (
     MISMATCH_HASH,
     MISMATCH_SIZE,
@@ -51,7 +58,11 @@ __all__ = [
     "MISMATCH_HASH",
     "MISMATCH_SIZE",
     "BoundedLiteralSink",
+    "DeltaDownloadPlan",
+    "DeltaDownloadRefusal",
     "DeltaError",
+    "DeltaRefusalDict",
+    "DeltaRefusalReason",
     "DeltaTokenEntry",
     "DeltaTokenStore",
     "ReconstructionMismatch",
@@ -69,6 +80,7 @@ __all__ = [
     "is_delta_worthwhile",
     "match_file_to_bounded_literal",
     "optimal_block_size",
+    "plan_delta_download",
     "reconstruct_and_verify",
     "signatures_for_data",
 ]

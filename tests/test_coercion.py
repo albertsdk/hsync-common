@@ -7,7 +7,7 @@ import math
 
 import pytest
 
-from hsync_common.coercion import coerce_float, coerce_int
+from hsync_common.coercion import coerce_float, coerce_int, is_strict_int
 
 
 class TestCoerceInt:
@@ -45,3 +45,28 @@ class TestCoerceFloat:
         assert infinite is not None and math.isinf(infinite)
         not_a_number = coerce_float("nan")
         assert not_a_number is not None and math.isnan(not_a_number)
+
+
+class TestIsStrictInt:
+    @pytest.mark.parametrize(
+        ("value", "kwargs"),
+        [(0, {}), (7, {}), (1, {"minimum": 1}), (65535, {"minimum": 1, "maximum": 65535})],
+    )
+    def test_bounded_ints_are_accepted(self, value, kwargs) -> None:
+        assert is_strict_int(value, **kwargs)
+
+    @pytest.mark.parametrize(
+        ("value", "kwargs"),
+        [
+            (True, {}),
+            (False, {}),
+            (-1, {}),
+            (0, {"minimum": 1}),
+            (65536, {"maximum": 65535}),
+            (1.0, {}),
+            ("1", {}),
+            (None, {}),
+        ],
+    )
+    def test_everything_else_is_refused(self, value, kwargs) -> None:
+        assert not is_strict_int(value, **kwargs)

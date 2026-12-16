@@ -34,6 +34,7 @@ from enum import StrEnum
 from .p2p import SYNC_DIRECTION_BIDIRECTIONAL
 
 __all__ = [
+    "SYNC_DIRECTIONS",
     "SYNC_DIRECTION_DOWNLOAD_ONLY",
     "SYNC_DIRECTION_UPLOAD_ONLY",
     "UNSCOPED_PIN_KEY",
@@ -55,6 +56,15 @@ __all__ = [
 # to the master ("write") are relevant to the LAN-key policy below.
 SYNC_DIRECTION_UPLOAD_ONLY = "upload-only"
 SYNC_DIRECTION_DOWNLOAD_ONLY = "download-only"
+
+# Every valid direction, in CLI/UI presentation order. Consumers: the rendezvous
+# validator, the hsync-client CLI/preview validators and the hsync-desktop
+# settings and temporary-share models.
+SYNC_DIRECTIONS: tuple[str, ...] = (
+    SYNC_DIRECTION_BIDIRECTIONAL,
+    SYNC_DIRECTION_UPLOAD_ONLY,
+    SYNC_DIRECTION_DOWNLOAD_ONLY,
+)
 
 # Directions that upload to (write on) the master and therefore require a LAN
 # key unless the explicit ADR-0029 keyless-write opt-in is enabled.

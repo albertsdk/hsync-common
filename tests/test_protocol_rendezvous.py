@@ -11,10 +11,12 @@ against the mirrored validators and must stay byte-identical to the canonical
 """
 
 import json
+import typing
 
 import pytest
 
 from hsync_common.protocol import FIXTURES_DIR, RENDEZVOUS_FIXTURES_DIR
+from hsync_common.protocol import rendezvous as rdv
 from hsync_common.protocol.pairing import fingerprint_matches, parse_fingerprint
 from hsync_common.protocol.rdv_tokens import (
     BUCKET_TOKEN_LEN,
@@ -28,6 +30,7 @@ from hsync_common.protocol.rdv_tokens import (
 )
 from hsync_common.protocol.rendezvous import (
     CAPACITY_MAX,
+    CONNECTED_MAX,
     PROTOCOL_VERSION_RDV,
     derive_bucket_token,
     validate_rdv_ack,
@@ -99,6 +102,39 @@ def test_capacity_hint_domain_bounds():
     assert validate_rdv_frame(register) is not None
     assert validate_rdv_frame({**register, "capacity": CAPACITY_MAX}) is not None
     assert validate_rdv_frame({**register, "capacity": CAPACITY_MAX + 1}) is None
+
+
+def test_connected_count_domain_bounds():
+    """``connected`` is ``0..2^53`` on register, refresh and every relayed peer."""
+    refresh = {
+        "protocol_version": "rdv/1",
+        "type": "refresh",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "bucket": "shared",
+    }
+    peer = {
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "endpoints": [{"proto": "tcp", "host": "198.51.100.7", "port": 443}],
+        "cert_fp": _FP_HEX,
+        "bucket": "shared",
+        "version": "1.0.0",
+        "capacity": 0,
+        "reachable": True,
+        "server_ready": False,
+        "prefer_master": False,
+        "never_master": False,
+        "inbound": True,
+        "epoch": 0,
+        "sync_direction": "bidirectional",
+    }
+    for frame, validate in (
+        (_minimal_register(), validate_rdv_frame),
+        (refresh, validate_rdv_frame),
+        (peer, lambda p: validate_rdv_response(_response_with_peer(p))),
+    ):
+        assert validate({**frame, "connected": CONNECTED_MAX}) is not None
+        assert validate({**frame, "connected": CONNECTED_MAX + 1}) is None
+        assert validate({**frame, "connected": -1}) is None
 
 
 def test_register_without_capacity_or_endpoints_defaults():
@@ -457,3 +493,55 @@ def test_validate_group_passphrase_accepts_the_floor():
     assert passphrase_warning("abcdwxyz1234") == "short"
     validate_group_passphrase("abcdwxyz12345678")
     assert passphrase_warning("abcdwxyz12345678") is None
+
+
+def _typed_dict_keys(typed_dict: type) -> tuple[frozenset[str], frozenset[str]]:
+    """(required, optional) keys from the resolved annotations.
+
+    ``__optional_keys__`` is empty here: the module uses postponed annotations,
+    so ``NotRequired`` is only visible once the hints are resolved.
+    """
+    hints = typing.get_type_hints(typed_dict, include_extras=True)
+    optional = frozenset(k for k, v in hints.items() if typing.get_origin(v) is typing.NotRequired)
+    return frozenset(hints) - optional, optional
+
+
+# The validators' key windows, paired with the TypedDict each one returns.
+_KEY_WINDOWS = {
+    "REFRESH": "RdvRefresh",
+    "LEAVE": "RdvLeave",
+    "QUERY": "RdvQuery",
+    "RELAY_LISTEN": "RdvRelayListen",
+    "RELAY_PING": "RdvRelayPing",
+    "RELAY_CONNECT": "RdvRelayConnect",
+    "RELAY_ATTACH": "RdvRelayAttach",
+    "RELAY_LISTENING": "RdvRelayListening",
+    "RELAY_INCOMING": "RdvRelayIncoming",
+    "RELAY_OK": "RdvRelayOk",
+    "RELAY_ERROR": "RdvRelayError",
+    "ACK": "RdvAck",
+    "RESPONSE": "RdvResponse",
+    "PEER": "RdvPeer",
+}
+
+
+@pytest.mark.parametrize(("window", "typed_dict"), sorted(_KEY_WINDOWS.items()))
+def test_validator_key_windows_match_their_typed_dict(window: str, typed_dict: str) -> None:
+    required, optional = _typed_dict_keys(getattr(rdv, typed_dict))
+    assert getattr(rdv, f"_{window}_REQUIRED") == required
+    assert getattr(rdv, f"_{window}_OPTIONAL", frozenset()) == optional
+
+
+def test_register_defaults_capacity_and_endpoints_on_the_wire() -> None:
+    """The one deliberate gap: optional on the wire, always set in the validated frame."""
+    required, optional = _typed_dict_keys(rdv.RdvRegister)
+    defaulted = frozenset({"capacity", "endpoints"})
+    assert required - defaulted == rdv._REGISTER_REQUIRED
+    assert optional | defaulted == rdv._REGISTER_OPTIONAL
+
+
+@pytest.mark.parametrize(
+    ("keys", "typed_dict"), [("_ENDPOINT_KEYS", "Endpoint"), ("_OBSERVED_KEYS", "ObservedEndpoint")]
+)
+def test_endpoint_key_sets_match_their_typed_dict(keys: str, typed_dict: str) -> None:
+    assert getattr(rdv, keys) == _typed_dict_keys(getattr(rdv, typed_dict))[0]

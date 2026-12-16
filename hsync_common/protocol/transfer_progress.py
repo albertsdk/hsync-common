@@ -25,7 +25,7 @@ from __future__ import annotations
 from typing import Final, Literal, NotRequired, TypedDict, cast
 
 from hsync_common.path_validation import validate_remote_relpath
-from hsync_common.protocol.peer_download import P2P_WIRE_INT_MAX
+from hsync_common.protocol.peer_download import is_wire_int
 
 __all__ = [
     "P2P_FILE_PROGRESS_TYPE",
@@ -61,11 +61,6 @@ class P2PFileProgressFrame(TypedDict):
     transfer_id: NotRequired[str]
 
 
-def _is_byte_count(value: object) -> bool:
-    """True for a non-negative wire integer (never a bool or a float)."""
-    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= P2P_WIRE_INT_MAX
-
-
 def validate_p2p_file_progress(value: object) -> P2PFileProgressFrame | None:
     """Strictly validate a ``file_progress`` frame, or return ``None``.
 
@@ -97,7 +92,7 @@ def validate_p2p_file_progress(value: object) -> P2PFileProgressFrame | None:
         return None
     transferred = value.get("transferred")
     total = value.get("total")
-    if not _is_byte_count(transferred) or not _is_byte_count(total):
+    if not is_wire_int(transferred) or not is_wire_int(total):
         return None
     if total and transferred > total:
         return None

@@ -451,7 +451,10 @@ def set_active_matcher(matcher: IgnoreMatcher | None) -> None:
 
 
 def get_active_matcher() -> IgnoreMatcher | None:
-    """Return the currently active :class:`IgnoreMatcher`, if any."""
+    """Return the currently active :class:`IgnoreMatcher`, if any.
+
+    Consumers: tests (client watcher pruning, common ignore suite).
+    """
     with _active_lock:
         return _active_matcher
 

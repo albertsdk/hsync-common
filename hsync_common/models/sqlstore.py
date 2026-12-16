@@ -179,7 +179,7 @@ def sqlite_transaction(conn: sqlite3.Connection) -> Iterator[None]:
     """Wrap *conn* in a reserved write transaction (``BEGIN IMMEDIATE``).
 
     Commits on clean exit and rolls back on any exception. Consumers: the
-    client P2P inventory store.
+    client P2P inventory store and the server auth store.
     """
     conn.execute("BEGIN IMMEDIATE")
     try:

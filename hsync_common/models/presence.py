@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from hsync_common.coercion import is_strict_int
+
 
 class ConnectionState(StrEnum):
     """Whether the serving node has a live, admitted path to the device."""
@@ -228,7 +230,7 @@ def _enum_value(value: object, field_name: str) -> str:
 
 
 def _non_negative_int(value: object, field_name: str) -> int:
-    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+    if not is_strict_int(value):
         raise ValueError(f"{field_name} must be a non-negative integer")
     return value
 

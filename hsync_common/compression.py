@@ -282,6 +282,9 @@ def compress_data(data: bytes, *, level: int = COMPRESSION_LEVEL) -> bytes:
 def decompress_data(data: bytes, max_output_size: int = 100 * 1024 * 1024) -> bytes:
     """Decompress Zstandard-compressed data.
 
+    Consumers: the client, server and common test suites (payload oracle);
+    production paths stream through the capped decoders instead.
+
     Args:
         data: Compressed bytes.
         max_output_size: Optional hard cap on the decompressed size in

@@ -286,6 +286,51 @@ class TestFileGetSha256Cache:
         clear_sha256_cache()
 
 
+class TestFileGetCached:
+    """``File.get_cached`` answers only from a current cache entry, never reads."""
+
+    def test_miss_then_hit_matches_get(self, tmp_path):
+        clear_sha256_cache()
+        target = tmp_path / "doc.txt"
+        target.write_bytes(b"content")
+
+        assert File.get_cached(str(target)) is None
+        full = File.get(str(target))
+        hit = File.get_cached(str(target))
+
+        assert full is not None and hit is not None
+        assert hit.to_dict() == full.to_dict()
+        clear_sha256_cache()
+
+    def test_a_rewrite_is_not_answered_from_the_stale_entry(self, tmp_path):
+        clear_sha256_cache()
+        target = tmp_path / "doc.txt"
+        target.write_bytes(b"AAAA")
+        assert File.get(str(target)) is not None
+        target.write_bytes(b"BBBBBBBB")
+
+        assert File.get_cached(str(target)) is None
+        clear_sha256_cache()
+
+    def test_a_missing_path_is_a_miss(self, tmp_path):
+        assert File.get_cached(str(tmp_path / "absent.txt")) is None
+
+    def test_never_opens_the_file(self, tmp_path, monkeypatch):
+        import builtins
+
+        clear_sha256_cache()
+        target = tmp_path / "doc.txt"
+        target.write_bytes(b"content")
+        assert File.get(str(target)) is not None
+
+        def _no_open(*_a, **_k):
+            raise AssertionError("get_cached must not open the file")
+
+        monkeypatch.setattr(builtins, "open", _no_open)
+        assert File.get_cached(str(target)) is not None
+        clear_sha256_cache()
+
+
 class TestFileRepr:
     def test_repr_contains_fields(self):
         f = File(filepath="/tmp/r.txt", size=7, sha256sum="deadbeef")

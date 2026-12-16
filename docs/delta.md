@@ -23,6 +23,7 @@ the same file already exists on the target peer.
 |--------|---------|
 | `hsync_common.delta.decision` | Block-size selection, change-ratio computation, worthwhileness gate. |
 | `hsync_common.delta.rolling_checksum` | rsync-style rolling checksum engine, matching, and delta reconstruction. |
+| `hsync_common.delta.plan` | Serving-side download-delta decision: match into a bounded literal file, then plan or refuse. |
 | `hsync_common.models.delta` | Wire models: `BlockSignature`, `DeltaOp`, `DeltaInstructions`, `DeltaApplyMetadata`. |
 
 ---
@@ -87,6 +88,32 @@ if is_delta_worthwhile(ops, base_size, literal_size, block_size):
     # send delta instructions
 else:
     # fall back to full transfer
+```
+
+---
+
+### `hsync_common.delta.plan`
+
+#### `plan_delta_download(new_path, signatures, block_size, literal_path)`
+
+Match the served file against the peer's base signatures, writing the literal
+payload to `literal_path`, and decide whether the delta is worth sending.
+
+- Returns a `DeltaDownloadPlan` (`ops`, `literal_size`, `ratio`): the raw
+  literal payload stays at `literal_path`.
+- Returns a `DeltaDownloadRefusal` when the literal payload exceeds the 1 GB cap
+  (`literal_payload_too_large`) or too many blocks changed
+  (`too_many_changed_blocks`). The literal file is deleted, and `payload()`
+  returns the response body the peer receives.
+
+```python
+from hsync_common.delta import DeltaDownloadRefusal, plan_delta_download
+
+plan = plan_delta_download(new_path, signatures, block_size, literal_path)
+if isinstance(plan, DeltaDownloadRefusal):
+    body = plan.payload()  # {"delta": False, "reason": ...}
+else:
+    ...  # serve plan.ops and the literal file
 ```
 
 ---
