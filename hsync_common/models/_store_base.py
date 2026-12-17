@@ -203,10 +203,12 @@ class CausalStoreBase[T]:
         db = self._backend()
         if db is None or self.folder_id is None or not self._dirty:
             return
-        db.ensure_folder(self.folder_id, self.canonical_path)
         deleted = sorted(self._deleted_keys)
         upserts = sorted(self._dirty_keys)
+        # Inside the transaction: under ``synchronous=FULL`` a separate
+        # autocommit write would cost one more fsync per save.
         with db.transaction():
+            db.ensure_folder(self.folder_id, self.canonical_path)
             if deleted:
                 self._delete_rows(db, self.folder_id, deleted)
             for key in upserts:

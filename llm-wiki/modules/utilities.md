@@ -19,8 +19,10 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   `.hsyncignore` (`hsync_common/constants.py::HSYNCIGNORE_FILENAME`),
   `.hsyncfolder` (`hsync_common/constants.py::HSYNCFOLDER_FILENAME`), plus the state-layout
   names `HSYNC_STATE_DIR_ENV` / `HSYNC_STATE_DB_ENV` and the
-  `syncstate`/`server` subdir + `index.db`/`auth.db` filenames
-  (`hsync_common/constants.py::SYNCSTATE_DIRNAME`); leftover `.hsynctombstones` / `.hsyncstate`
+  `syncstate`/`server` subdir + `index.db`/auth DB filenames
+  (`hsync_common/constants.py::SYNCSTATE_DIRNAME`,
+  `hsync_common/constants.py::AUTH_DB_FILENAME`, whose stem is an invalid bucket
+  name so no `<bucket>.db` can collide with it); leftover `.hsynctombstones` / `.hsyncstate`
   (`hsync_common/constants.py::HSYNCTOMBSTONES_FILENAME`) stay
   rejected on the wire (ADR-0025).
 - State-dir resolution: `default_state_dir` (`hsync_common/state_paths.py::default_state_dir`)
@@ -258,7 +260,7 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   `None`). Consumers wrap it only for their own concern: client
   `hsync-client/hsync_client/utils/permissions.py::set_permissions`/`set_permissions_on_dir` (sync,
   `skip_if_equal=True`, debug log) and server
-  `hsync-server/hsync_server/api/utils.py::set_permissions`/`set_directory_permissions`
+  `hsync-server/hsync_server/api/fs_metadata.py::set_permissions`/`set_directory_permissions`
   (`await to_thread(...)`). Metadata-only `PATCH …/files/permissions` (client
   `patch_permissions_remote`, server `api/files/permissions.py`) routes through
   the same wrappers.
@@ -386,7 +388,7 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   (`hsync-client/hsync_client/transfer/download.py::_prepare_download_target`,
   `hsync-client/hsync_client/delta_transfer.py`,
   `hsync-client/hsync_client/p2p/delta.py::handle_delta_apply`,
-  `hsync-client/hsync_client/p2p/server.py::P2PEndpointMixin._open_upload_destination`).
+  `hsync-client/hsync_client/p2p/endpoints/upload.py::_UploadEndpointsMixin._open_upload_destination`).
 
 ## fs.py (durable writes, recovery records, converging delete)
 
@@ -812,7 +814,7 @@ reconciliation, transfers, previews and server lines.
   `TRASH_QUOTA_PERCENT_DEFAULT`, `TRASH_QUOTA_FLOOR_MB_DEFAULT`,
   `TRASH_MAX_SIZE_MB_DEFAULT`.
 - The **trash bounds** (`TRASH_*`) are read by `hsync-client`
-  (`hsync-client/hsync_client/trash.py::trash_settings` and
+  (`hsync-client/hsync_client/sync/trash.py::trash_settings` and
   `hsync_common/models/trash.py::TrashSettings.budget`) and by `hsync-desktop`
   (`hsync-desktop/hsync_desktop/settings/cli_args.py::get_trash_retention_days`);
   the defaults are re-exported by `hsync-desktop/hsync_desktop/config.py` for the
@@ -977,7 +979,7 @@ either consumer:
 - Policy stays in the consumers: the node passes `limits.STUN_MAX_REQUEST_BYTES`
   and owns the per-source token bucket; the client passes its own bound and owns
   the probe timeout/retry budget. No function keeps state.
-- Consumers: `hsync-rendezvous/python` (`hsync-rendezvous/python/src/hsync_rendezvous/stun.py::StunResponder`),
+- Consumers: `hsync-rendezvous/python` (`hsync-rendezvous/python/src/hsync_rendezvous/transport/stun.py::StunResponder`),
   `hsync-client` (`stun.py` probe/parse, `p2p_direct.py` master answer), tests.
 
 
@@ -1029,7 +1031,7 @@ bucket-relative paths, deterministic order, streamed JSON array body:
   `--min-free-disk-space` (client), `HSYNC_MIN_FREE_DISK_SPACE` (server,
   `hsync-server/hsync_server/config.py::Settings.validate_min_free_disk_space`), the desktop spin box
   (whole MB, emitted as `"<n>MB"`) and the WD OS5 form.
-- Consumers: `hsync-server` `hsync-server/hsync_server/api/utils.py::ensure_disk_space`,
+- Consumers: `hsync-server` `hsync-server/hsync_server/api/limits.py::ensure_disk_space`,
   `hsync-client` `transfer.py` (per-download guard), `p2p_server.py`
   (LAN-master upload guard) and `hsync-client/hsync_client/main_logic.py::_check_disk_space` (startup
   check) — all in bytes.

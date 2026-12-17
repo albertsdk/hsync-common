@@ -119,7 +119,7 @@ def server_state_db_path(bucket: str, state_dir: Path) -> Path:
 
 
 def server_auth_db_path(state_dir: Path) -> Path:
-    """Return the global server auth DB ``<state_dir>/server/auth.db``.
+    """Return the global server auth DB ``<state_dir>/server/_auth.db``.
 
     Auth (API keys) is installation-global, not per bucket, so it never uses the
     per-bucket file. ``state_dir`` is resolved by the caller. Consumers:

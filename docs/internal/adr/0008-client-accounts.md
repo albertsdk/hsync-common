@@ -17,7 +17,7 @@ multi-tenant SaaS. The authentication mechanism must be:
 - **Cross-platform**: the Python CLI, desktop GUI, and Android app must all
   support it with minimal code changes (the wire format stays `Bearer <token>`).
 - **Self-contained**: no external database or identity provider — all auth state
-  lives in the server's global auth DB (`<state_dir>/server/auth.db`).
+  lives in the server's global auth DB (`<state_dir>/server/_auth.db`).
 
 Options considered:
 

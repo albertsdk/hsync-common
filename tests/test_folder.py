@@ -23,6 +23,7 @@ from hsync_common.models.folder import (
     state_db_override,
     write_folder_marker,
 )
+from hsync_common.path_validation import is_valid_bucket_name
 
 
 class TestIsFolderId:
@@ -72,7 +73,13 @@ class TestStateDir:
         assert default_state_dir() == tmp_path / "state"
         state_dir = tmp_path / "state"
         assert server_state_db_path("photos", state_dir) == state_dir / "server" / "photos.db"
-        assert server_auth_db_path(state_dir) == state_dir / "server" / "auth.db"
+        assert server_auth_db_path(state_dir) == state_dir / "server" / "_auth.db"
+
+    def test_auth_db_cannot_collide_with_a_bucket_db(self, tmp_path):
+        auth = server_auth_db_path(tmp_path)
+        assert not is_valid_bucket_name(auth.stem)
+        # Case-insensitive filesystems fold names: no casing of it is valid either.
+        assert not is_valid_bucket_name(auth.stem.upper())
 
     def test_state_db_override(self, tmp_path, monkeypatch):
         monkeypatch.setenv(HSYNC_STATE_DB_ENV, str(tmp_path / "one.db"))

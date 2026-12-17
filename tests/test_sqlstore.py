@@ -3,16 +3,18 @@
 import gc
 import sqlite3
 import warnings
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 
 import pytest
 
 from hsync_common.models.sqlstore import (
     SCHEMA_USER_VERSION,
     StateDb,
+    close_state_db,
     get_state_db,
     incremental_vacuum_state_db,
     open_state_db,
+    remove_state_db,
     reset_state_db_cache,
     state_db_freelist_count,
     vacuum_state_db,
@@ -381,3 +383,133 @@ class TestCounterFloorCache:
         finally:
             first.close()
             second.close()
+
+
+class TestTransaction:
+    def test_lock_timeout_propagates_instead_of_running_unprotected(self, tmp_path):
+        path = tmp_path / "state DB"
+        holder = StateDb(path)
+        waiter = StateDb(path)
+        try:
+            waiter.conn.execute("PRAGMA busy_timeout=0")
+            holder.begin_immediate()
+            ran = False
+            with pytest.raises(sqlite3.OperationalError, match="locked"):
+                with waiter.transaction():
+                    ran = True
+            assert ran is False
+            assert not waiter.conn.in_transaction
+        finally:
+            holder.rollback()
+            holder.close()
+            waiter.close()
+
+    def test_nested_transaction_joins_and_outer_rollback_undoes_it(self, state_db):
+        with pytest.raises(RuntimeError):
+            with state_db.transaction():
+                with state_db.transaction():
+                    state_db.ensure_folder("f1")
+                assert state_db.conn.in_transaction
+                raise RuntimeError
+        assert state_db.folder_canonical_path("f1") is None
+
+    def test_interrupt_rolls_back_and_leaves_no_open_transaction(self, state_db):
+        with pytest.raises(KeyboardInterrupt):
+            with state_db.transaction():
+                state_db.ensure_folder("f1")
+                raise KeyboardInterrupt
+        assert not state_db.conn.in_transaction
+        with state_db.transaction():
+            state_db.ensure_folder("f2")
+        assert state_db.folder_canonical_path("f1") is None
+        assert state_db.folder_canonical_path("f2") == ""
+
+
+class TestBucketBinding:
+    def test_concurrent_first_use_across_connections_mints_one_id(self, tmp_path):
+        path = tmp_path / "state DB"
+        dbs = [StateDb(path) for _ in range(4)]
+        try:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                ids = set(pool.map(lambda db: db.ensure_bucket_id("photos"), dbs * 5))
+            assert len(ids) == 1
+            folders = dbs[0].conn.execute("SELECT COUNT(*) FROM folders").fetchone()[0]
+            assert folders == 1
+        finally:
+            for db in dbs:
+                db.close()
+
+    def test_forget_bucket_drops_history_and_rebinds_fresh(self, state_db):
+        old = state_db.ensure_bucket_id("photos")
+        state_db.upsert_version(
+            old,
+            "a.txt",
+            base_hash="h",
+            version_id="v",
+            origin_cid=None,
+            ts=1.0,
+            vclock="{}",
+            corrected_mtime=0.0,
+        )
+        state_db.upsert_tombstone(
+            old, "b.txt", sha256sum="h", version_id="v", origin_cid=None, ts=1.0, vclock="{}"
+        )
+        state_db.raise_counter("clock", 7)
+
+        state_db.forget_bucket("photos")
+
+        assert state_db.iter_versions(old) == []
+        assert state_db.iter_tombstones(old) == []
+        assert state_db.folder_canonical_path(old) is None
+        assert state_db.ensure_bucket_id("photos") != old
+        assert state_db.counter("clock") == 7
+
+    def test_forget_unknown_bucket_is_a_no_op(self, state_db):
+        kept = state_db.ensure_bucket_id("kept")
+        state_db.forget_bucket("missing")
+        assert state_db.ensure_bucket_id("kept") == kept
+
+
+class TestStateDbFileLifecycle:
+    def test_close_state_db_drops_the_cached_connection(self, tmp_path):
+        path = tmp_path / "state DB"
+        first = get_state_db(path)
+        close_state_db(path)
+        with pytest.raises(sqlite3.ProgrammingError):
+            first.conn.execute("SELECT 1")
+        assert get_state_db(path) is not first
+
+    def test_close_state_db_without_a_cached_connection_is_a_no_op(self, tmp_path):
+        close_state_db(tmp_path / "never opened.db")
+
+    def test_remove_state_db_deletes_file_and_sidecars(self, tmp_path):
+        path = tmp_path / "state DB"
+        get_state_db(path).ensure_bucket_id("photos")
+        (tmp_path / "state DB-journal").write_bytes(b"")
+        remove_state_db(path)
+        assert list(tmp_path.iterdir()) == []
+
+    def test_open_racing_a_removal_never_caches_the_unlinked_file(self, tmp_path, monkeypatch):
+        path = tmp_path / "state DB"
+        doomed = get_state_db(path)
+        doomed.ensure_bucket_id("photos")
+        racer = ThreadPoolExecutor(max_workers=1)
+        racing = []
+        real_close = StateDb.close
+
+        def close_while_another_thread_opens(self):
+            racing.append(racer.submit(get_state_db, path))
+            real_close(self)
+            # Give the racer its chance to open before the unlink.
+            wait(racing, timeout=0.5)
+
+        monkeypatch.setattr(StateDb, "close", close_while_another_thread_opens)
+        try:
+            remove_state_db(path)
+            reopened = racing[0].result(timeout=5)
+        finally:
+            racer.shutdown(wait=True)
+        monkeypatch.undo()
+        assert reopened is not doomed
+        assert reopened._bucket_folder_id("photos") is None
+        assert path.exists()

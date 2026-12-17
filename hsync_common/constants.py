@@ -174,7 +174,10 @@ HSYNC_STATE_DB_ENV = "HSYNC_STATE_DB"
 SYNCSTATE_DIRNAME = "syncstate"
 SERVER_STATE_SUBDIR = "server"
 STATE_INDEX_DB_FILENAME = "index.db"
-AUTH_DB_FILENAME = "auth.db"
+# Shares ``SERVER_STATE_SUBDIR`` with the ``<bucket>.db`` files, so its stem must
+# be an invalid bucket name (a leading ``_`` is): otherwise a bucket could
+# open, and its deletion remove, the accounts database.
+AUTH_DB_FILENAME = "_auth.db"
 
 # Sync trash (ADR-0056): a deletion applied by the engine moves the bytes into a
 # per-device store instead of unlinking them, so it stays recoverable. The store

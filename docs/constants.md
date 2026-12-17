@@ -31,9 +31,9 @@ transfer thresholds.
 | `HSYNC_STATE_DIR_ENV` | `"HSYNC_STATE_DIR"` | Environment override for the installation state directory. |
 | `HSYNC_STATE_DB_ENV` | `"HSYNC_STATE_DB"` | Environment override for a single, process-wide sync-state DB (client and server). |
 | `SYNCSTATE_DIRNAME` | `"syncstate"` | Per-device subdir holding the client's per-folder DBs and index. |
-| `SERVER_STATE_SUBDIR` | `"server"` | Server state subdir holding per-bucket DBs and `auth.db`. |
+| `SERVER_STATE_SUBDIR` | `"server"` | Server state subdir holding per-bucket DBs and `_auth.db`. |
 | `STATE_INDEX_DB_FILENAME` | `"index.db"` | Per-device `canonical_path → folder UUID` index DB. |
-| `AUTH_DB_FILENAME` | `"auth.db"` | Global server auth DB filename. |
+| `AUTH_DB_FILENAME` | `"_auth.db"` | Global server auth DB filename. The leading `_` makes it an invalid bucket name, so it never collides with a `<bucket>.db`. |
 | `TRASH_DIRNAME` | `"trash"` | Subdir of the state dir holding the device-local sync trash (ADR-0056). |
 | `TRASH_DIR_ENV` | `"HSYNC_TRASH_DIR"` | Environment override for the trash root, so it can live on another volume. |
 | `TRASH_ENTRY_FILENAME` | `"entry.json"` | Per-entry record inside the trash (the front-ends' contract). |

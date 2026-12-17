@@ -340,7 +340,7 @@ Engine-owned artifacts (`.hsyncignore`, `.hsyncfolder`, leftover
 | `SYNCSTATE_DIRNAME`          | `"syncstate"`        | Per-device subdir for per-folder DBs     |
 | `SERVER_STATE_SUBDIR`        | `"server"`           | Server subdir (per-bucket DBs + auth)    |
 | `STATE_INDEX_DB_FILENAME`    | `"index.db"`         | Per-device `path → folder UUID` index    |
-| `AUTH_DB_FILENAME`           | `"auth.db"`          | Global server auth DB                    |
+| `AUTH_DB_FILENAME`           | `"_auth.db"`         | Global server auth DB                    |
 | `HSYNCTOMBSTONES_FILENAME`   | `".hsynctombstones"` | Legacy name; rejected on the wire        |
 | `HSYNCSTATE_FILENAME`        | `".hsyncstate"`      | Legacy name; rejected on the wire        |
 | `PARTIAL_DOWNLOAD_SUFFIX`    | `".part"`            | Suffix for in-progress downloads         |

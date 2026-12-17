@@ -51,7 +51,7 @@ keeps one DB per bucket plus a global auth DB. A process-wide
 | Platform | DB location | Marker in bucket |
 |---|---|---|
 | Client / p2p master (Python) | ``<device_dir>/syncstate/<folder_uuid>.db`` (``<device_dir>`` = ``$HSYNC_DEVICE_DIR`` or ``$XDG_STATE_HOME/hsync/device``); ``<device_dir>/syncstate/index.db`` maps ``canonical_path`` → UUID for re-anchoring | ``.hsyncfolder`` (UUIDv4 text + newline) |
-| Server (Python) | ``{state_dir}/server/<bucket>.db`` (``get_state_dir()``; env ``HSYNC_STATE_DIR``); ``{state_dir}/server/auth.db`` (global auth) | none; the file is named by the (validated) bucket name |
+| Server (Python) | ``{state_dir}/server/<bucket>.db`` (``get_state_dir()``; env ``HSYNC_STATE_DIR``); ``{state_dir}/server/_auth.db`` (global auth; the leading ``_`` keeps it outside the bucket-name space) | none; the file is named by the (validated) bucket name |
 | Android | ``<filesDir>/syncstate/<uuid>.db`` | same ``.hsyncfolder`` marker (SAF/path) |
 
 ``HSYNC_STATE_DB``, when set, is the whole DB path for that process (client or

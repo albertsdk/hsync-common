@@ -32,3 +32,18 @@ def test_clear_drops_stores_and_locks():
 
     assert registry.peek("folder-a") is None
     assert registry.lock("folder-a") is not lock
+
+
+def test_evict_drops_one_store_and_keeps_its_lock():
+    registry: PerKeyStores[object] = PerKeyStores()
+    first = registry.get_or_create("a", object)
+    other = registry.get_or_create("b", object)
+    lock = registry.lock("a")
+
+    registry.evict("a")
+    registry.evict("missing")
+
+    assert registry.peek("a") is None
+    assert registry.get_or_create("a", object) is not first
+    assert registry.peek("b") is other
+    assert registry.lock("a") is lock

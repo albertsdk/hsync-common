@@ -29,12 +29,15 @@ __all__ = [
     "INCREMENTAL_VACUUM_INTERVAL_S",
     "INCREMENTAL_VACUUM_PAGES",
     "SCHEMA_USER_VERSION",
+    "SQLITE_SIDECAR_SUFFIXES",
     "StateDb",
     "apply_sqlite_pragmas",
+    "close_state_db",
     "get_state_db",
     "incremental_vacuum_state_db",
     "open_sqlite_connection",
     "open_state_db",
+    "remove_state_db",
     "reset_state_db_cache",
     "sqlite_transaction",
     "state_db_freelist_count",
@@ -56,6 +59,11 @@ SCHEMA_USER_VERSION = 2
 # ``hsync-client`` (end of sync cycle) and ``hsync-server`` (background task).
 INCREMENTAL_VACUUM_INTERVAL_S = 3600.0
 INCREMENTAL_VACUUM_PAGES = 1000
+
+# Files SQLite keeps next to a database (WAL, shared-memory index, rollback
+# journal). A DB moved or removed without them loses or corrupts committed
+# data. Consumers: :func:`remove_state_db`, ``hsync-client`` (state quarantine).
+SQLITE_SIDECAR_SUFFIXES = ("-wal", "-shm", "-journal")
 
 # Keys per DELETE statement. Bounded so a large prune cannot exceed SQLite's
 # statement-variable limit.
@@ -240,6 +248,37 @@ def reset_state_db_cache() -> None:
         _db_cache.clear()
 
 
+def close_state_db(db_path: str | Path) -> None:
+    """Close and drop the cached connection for *db_path*, if any.
+
+    Must run before the file is moved or removed: an open WAL connection
+    checkpoints into, and deletes sidecars of, the path it was opened with.
+    Consumers: :func:`remove_state_db`, ``hsync-client`` (state quarantine).
+    """
+    with _db_cache_lock:
+        _close_cached(db_path)
+
+
+def remove_state_db(db_path: str | Path) -> None:
+    """Close *db_path*'s cached connection, then delete the file and sidecars.
+
+    The cache lock is held throughout, so a concurrent :func:`get_state_db`
+    cannot cache a connection to a file about to be unlinked.
+    Consumers: ``hsync-server`` (bucket deletion drops the per-bucket DB).
+    """
+    with _db_cache_lock:
+        _close_cached(db_path)
+        for suffix in ("", *SQLITE_SIDECAR_SUFFIXES):
+            Path(f"{db_path}{suffix}").unlink(missing_ok=True)
+
+
+def _close_cached(db_path: str | Path) -> None:
+    """Pop and close *db_path*'s cached connection; caller holds the cache lock."""
+    db = _db_cache.pop(str(Path(db_path).resolve()), None)
+    if db is not None:
+        db.close()
+
+
 def incremental_vacuum_state_db(db_path: str | Path, pages: int = INCREMENTAL_VACUUM_PAGES) -> int:
     """Reclaim up to *pages* free pages from the installation DB (best-effort).
 
@@ -328,27 +367,25 @@ class StateDb:
     def transaction(self) -> Iterator[None]:
         """Yield inside a reserved write transaction.
 
-        Opens ``BEGIN IMMEDIATE``; when a transaction is already open (a
-        nested flush inside a caller-held transaction) the resulting
-        ``sqlite3.OperationalError`` is tolerated and the caller's transaction
-        is used as-is. Commits on clean exit, rolls back on error.
+        Opens ``BEGIN IMMEDIATE``; when a transaction is already open on this
+        connection (a nested flush inside a caller-held transaction) the
+        caller's transaction is joined and left to the caller to finish. A
+        ``BEGIN`` that fails for any other reason (e.g. ``database is locked``
+        after the busy timeout) propagates: the body never runs unprotected.
+        Commits on clean exit, rolls back on any exception.
 
         Consumers: ``SyncStateStore.save``, ``TombstoneStore.save``.
         """
         with self._lock:
-            own_txn = False
-            try:
-                self.begin_immediate()
-                own_txn = True
-            except sqlite3.OperationalError:
-                own_txn = False
+            if self._conn.in_transaction:
+                yield
+                return
+            self.begin_immediate()
             try:
                 yield
-                if own_txn:
-                    self.commit()
-            except Exception:
-                if own_txn:
-                    self.rollback()
+                self.commit()
+            except BaseException:
+                self.rollback()
                 raise
 
     def ensure_folder(self, folder_id: str, canonical_path: str = "") -> None:
@@ -389,22 +426,51 @@ class StateDb:
     def ensure_bucket_id(self, bucket_name: str) -> str:
         """Return the server-side folder UUID for *bucket_name*, creating one.
 
+        The miss path re-reads inside ``BEGIN IMMEDIATE`` and writes both rows
+        in that transaction, so another process minting the same bucket can
+        neither win a duplicate insert nor leave an orphan ``folders`` row.
+
         Consumers: ``hsync-server`` (``versions.py`` / ``tombstones.py``).
         """
         with self._lock:
-            row = self._conn.execute(
-                "SELECT folder_id FROM buckets WHERE bucket_name = ?",
-                (bucket_name,),
-            ).fetchone()
-            if row is not None:
-                return str(row["folder_id"])
-            folder_id = str(uuid.uuid4())
-            self.ensure_folder(folder_id, canonical_path=f"bucket:{bucket_name}")
-            self._conn.execute(
-                "INSERT INTO buckets (bucket_name, folder_id) VALUES (?, ?)",
-                (bucket_name, folder_id),
-            )
+            folder_id = self._bucket_folder_id(bucket_name)
+            if folder_id is not None:
+                return folder_id
+            with self.transaction():
+                folder_id = self._bucket_folder_id(bucket_name)
+                if folder_id is not None:
+                    return folder_id
+                folder_id = str(uuid.uuid4())
+                self.ensure_folder(folder_id, canonical_path=f"bucket:{bucket_name}")
+                self._conn.execute(
+                    "INSERT INTO buckets (bucket_name, folder_id) VALUES (?, ?)",
+                    (bucket_name, folder_id),
+                )
             return folder_id
+
+    def _bucket_folder_id(self, bucket_name: str) -> str | None:
+        """Return the folder UUID bound to *bucket_name*. Callers hold :attr:`_lock`."""
+        row = self._conn.execute(
+            "SELECT folder_id FROM buckets WHERE bucket_name = ?",
+            (bucket_name,),
+        ).fetchone()
+        return None if row is None else str(row["folder_id"])
+
+    def forget_bucket(self, bucket_name: str) -> None:
+        """Drop *bucket_name*'s binding, folder row, versions and tombstones.
+
+        A bucket re-created under the same name then mints a fresh folder UUID
+        instead of inheriting the deleted bucket's history. The node-global
+        ``counters`` rows are kept: they must never decrease (ADR-0022).
+        One transaction; ``ON DELETE CASCADE`` removes the versions and
+        tombstones. Consumers: ``hsync-server`` (bucket deletion on a shared
+        ``HSYNC_STATE_DB``).
+        """
+        with self._lock, self.transaction():
+            folder_id = self._bucket_folder_id(bucket_name)
+            self._conn.execute("DELETE FROM buckets WHERE bucket_name = ?", (bucket_name,))
+            if folder_id is not None:
+                self._conn.execute("DELETE FROM folders WHERE folder_id = ?", (folder_id,))
 
     # ── node-global counters (ADR-0022) ─────────────────────────────
     def next_counter(self, name: str) -> int:
