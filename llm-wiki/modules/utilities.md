@@ -175,6 +175,13 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   — only `write` and `tell`), so the serving side can park it on disk through
   `BoundedLiteralSink` (`hsync_common/delta/literals.py::BoundedLiteralSink`),
   which stops writing past `DELTA_MAX_LITERAL_SIZE` without raising.
+- The matcher core (`hsync_common/delta/rolling_checksum.py::_find_matches`) is
+  two nested loops: the outer one opens a fresh window (`zlib.adler32`) at the
+  start and after each copied block, the inner one slides byte by byte with the
+  inlined `adler32_roll` until a strong match. The inner loop is the whole cost
+  of a changed region, so it holds no fresh-window branch or state flag; plain
+  `bytes`/`bytearray` inputs are indexed directly instead of through the
+  `memoryview`.
 - `plan_delta_download` (`hsync_common/delta/plan.py::plan_delta_download`) — the
   serving side's download-delta decision: bounded match into the literal file,
   then a `DeltaDownloadRefusal` (`literal_payload_too_large`, or
@@ -472,6 +479,14 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   (no `.hsyncignore`, no extras) the literal defaults are a frozenset lookup
   and only the glob defaults stay in the spec; a custom pattern may negate a
   default, so the split is disabled as soon as one exists.
+- When no rule is a negation, `reload` also compiles the spec into one regex
+  (`hsync_common/ignore.py::_combined_include_regex`, stored as
+  `_CompiledSpec.fast`): without a `!` rule the last match is an exclusion
+  whenever any rule matches, so the union is the same verdict, and basename
+  globs share their `(?:.+/)?` prefix, scanned once instead of once per rule.
+  `matches` applies pathspec's `normalize_file` and searches it; a negation,
+  mixed flags or an uncompilable union leave `fast` as `None` and the per-rule
+  spec decides. `explain` always uses the spec (it needs the rule index).
 - `matches` (`hsync_common/ignore.py::IgnoreMatcher.matches`) is the scan hot
   path; `explain` (`hsync_common/ignore.py::IgnoreMatcher.explain`) is the
   diagnostic entry point and returns an
@@ -990,7 +1005,9 @@ bucket-relative paths, deterministic order, streamed JSON array body:
   `is_safe_symlink_target` confinement check; `start_dir` (server subdirectory
   listing), `skip_suffixes` (server `BACKUP_SUFFIX`) and
   `include_dir_symlinks` (server lists dir-symlinks, the client's sync scan does
-  not). Consumers: `hsync-client` `sync.iter_bucket_entries` (wrapper) and
+  not). The per-entry link probe is `hsync_common/listing.py::_is_symlink`:
+  `os.path.islink` from Python 3.14, where `Path.is_symlink` is exactly that;
+  older versions keep `Path.is_symlink`, which re-raises some `lstat` errors. Consumers: `hsync-client` `sync.iter_bucket_entries` (wrapper) and
   `p2p_server._handle_list_files`, `hsync-server`
   `api/files/list.py._iter_file_entries`.
 - `file_entry` (`hsync_common/listing.py::file_entry`) / `symlink_entry`

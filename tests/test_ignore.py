@@ -588,3 +588,51 @@ class TestLiteralPattern:
 
         assert m.matches(str(bucket / "draft.tmp")) is False
         assert m.matches(str(bucket / "other.tmp")) is True
+
+
+class TestCombinedRegexFastPath:
+    """The single-regex verdict equals the per-rule ``PathSpec`` verdict."""
+
+    _PATHS = (
+        "a.tmp",
+        "x/y/report.bak",
+        "x/.y.swp",
+        "node_modules/pkg/index.js",
+        "src/node_modules",
+        "dist/app.js",
+        "sub/dist/app.js",
+        "notes.txt",
+        "dir.tmp/inner.txt",
+        "~$draft.docx",
+        "deep/._meta",
+        "secret1.txt",
+        "a(b",
+    )
+
+    @pytest.mark.parametrize(
+        "ignore_text",
+        [None, "node_modules/\n*.log\n/dist\n**/tmp/**\nsecret?.txt\na\\(b\n"],
+    )
+    def test_fast_verdict_equals_the_spec(self, ignore_text):
+        matcher = IgnoreMatcher("/bucket", ignore_text=ignore_text)
+        compiled = matcher._compiled
+
+        assert compiled.fast is not None
+        for path in self._PATHS:
+            for is_dir in (False, True):
+                candidate = path + ("/" if is_dir else "")
+                expected = compiled.spec.match_file(candidate)
+                assert (compiled.fast.search(candidate) is not None) is expected, candidate
+
+    def test_a_negation_keeps_the_per_rule_spec(self):
+        matcher = IgnoreMatcher("/bucket", ignore_text="*.log\n!keep.log\n")
+
+        assert matcher._compiled.fast is None
+        assert matcher.matches("/bucket/x.log")
+        assert not matcher.matches("/bucket/keep.log")
+
+    def test_a_leading_slash_is_normalised_like_the_spec(self):
+        matcher = IgnoreMatcher("/bucket", ignore_text="/dist\n")
+
+        assert matcher.matches("dist/app.js")
+        assert not matcher.matches("sub/dist/app.js")

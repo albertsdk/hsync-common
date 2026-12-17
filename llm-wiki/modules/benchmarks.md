@@ -98,6 +98,23 @@ anomaly needs a cost breakdown.
   (was ~122.62 ms, −6.8 %); 4 MB 10 % at ~97.52 ms (was ~102.07 ms, −4.5 %);
   the front-insertion case (`10%+4KB`, ~27.12 ms) costs no more than plain
   10 % because the window re-synchronises after the shift.
+* Delta `find_matches`, inner-loop restructure (2026-12-17,
+  `hsync_common/delta/rolling_checksum.py::_find_matches`): 1 MB 10 % changed
+  26.57 → 22.28 ms (−16 %), 50 % 117.67 → 97.65 ms (−17 %), 4 MB 10 %
+  99.15 → 85.41 ms (−14 %), `10%+4KB` 27.49 → 23.03 ms (−17 %); identical-file
+  and `apply_delta` unchanged. Output verified identical to the previous
+  matcher on ~4000 fuzzed cases (all input types, sink and mmap paths).
+* Ignore matching, combined regex (2026-12-17,
+  `hsync_common/ignore.py::_combined_include_regex`): `matches(single path)`
+  0.0089 → 0.0029 ms (3.1x), `sweep(5000 paths,bucket)` 43.20 → 13.44 ms,
+  `sweep(5000 paths,defaults)` 18.31 → 7.27 ms. The constructor pays the extra
+  compile once: `matcher_ctor(extra=0)` 0.185 → 0.212 ms, `extra=300`
+  1.49 → 1.68 ms, recovered after ~5 matched paths.
+* Counter floor cache (2026-12-18,
+  `hsync_common/models/sqlstore.py::StateDb.raise_counter`):
+  `SyncStateStore.record` 0.0104 → 0.0037 ms (2.8x); in `hsync-client`, an
+  in-sync 5000-file `get_sync_actions` + `flush` with the state on disk
+  ≈243 → ≈208 ms (−14 %).
 * Ignore (A5 + B2): `matches` single-path at ~0.009 ms (~108k ops/s) with the
   prefix-strip fast path; a 5000-path bucket sweep costs ~43.76 ms with a
   realistic `.hsyncignore` (~23.90 ms with the default-only fallback). B2

@@ -290,6 +290,12 @@ class StateDb:
         self.db_path = Path(db_path)
         self._conn = conn if conn is not None else open_state_db(self.db_path)
         self._lock = threading.RLock()
+        # A committed lower bound of each ``counters`` row, as this connection
+        # last saw it. Every write to the table only raises a value (here or in
+        # another process), so a raise to at most this bound is a no-op the
+        # statement can be skipped for. Only values seen outside a transaction
+        # are kept: a raise inside one could still be rolled back.
+        self._counter_floors: dict[str, int] = {}
 
     @property
     def conn(self) -> sqlite3.Connection:
@@ -422,7 +428,17 @@ class StateDb:
             row = self._conn.execute(
                 "SELECT value FROM counters WHERE name = ?", (name,)
             ).fetchone()
-        return int(row["value"])
+            value = int(row["value"])
+        with self._lock:
+            # After the commit: inside a caller-held transaction it stays
+            # uncommitted, and the note is skipped.
+            self._note_counter_floor(name, value)
+        return value
+
+    def _note_counter_floor(self, name: str, value: int) -> None:
+        """Remember *value* as a floor of *name* if it is already committed."""
+        if not self._conn.in_transaction and value > self._counter_floors.get(name, -1):
+            self._counter_floors[name] = value
 
     def raise_counter(self, name: str, value: int) -> None:
         """Raise *name* to at least *value*; never lowers it.
@@ -431,15 +447,22 @@ class StateDb:
         ``tombstone_store.TombstoneStore.record_by_key``), so the installation
         floor stays above every counter this node has ever published.
         """
+        value = max(int(value), 0)
         with self._lock:
+            # Per persisted clock and mostly a no-op (a steady-state cycle
+            # re-records clocks the floor already covers): skipping it saves a
+            # write transaction each time, and the stored value is the same.
+            if value <= self._counter_floors.get(name, -1):
+                return
             self._conn.execute(
                 """
                 INSERT INTO counters (name, value) VALUES (?, ?)
                 ON CONFLICT(name) DO UPDATE
                   SET value = MAX(counters.value, excluded.value)
                 """,
-                (name, max(int(value), 0)),
+                (name, value),
             )
+            self._note_counter_floor(name, value)
 
     def counter(self, name: str) -> int:
         """Return the current *name* value (0 when never raised)."""
@@ -447,7 +470,11 @@ class StateDb:
             row = self._conn.execute(
                 "SELECT value FROM counters WHERE name = ?", (name,)
             ).fetchone()
-            return 0 if row is None else int(row["value"])
+            if row is None:
+                return 0
+            value = int(row["value"])
+            self._note_counter_floor(name, value)
+            return value
 
     # ── maintenance ─────────────────────────────────────────────────
     def freelist_count(self) -> int:

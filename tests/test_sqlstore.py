@@ -314,3 +314,70 @@ class TestNodeCounters:
             values = list(pool.map(lambda _: state_db.next_counter("vclock"), range(200)))
 
         assert sorted(values) == list(range(1, 201))
+
+
+def _counter_writes(db: StateDb) -> list[str]:
+    """Record the ``counters`` writes *db* sends to SQLite from now on."""
+    writes: list[str] = []
+    db.conn.set_trace_callback(
+        lambda sql: writes.append(sql) if "INSERT INTO counters" in sql else None
+    )
+    return writes
+
+
+class TestCounterFloorCache:
+    """A raise the committed floor already covers sends no statement."""
+
+    def test_a_covered_raise_is_skipped_and_the_value_kept(self, state_db):
+        state_db.raise_counter("vclock", 7)
+        writes = _counter_writes(state_db)
+
+        state_db.raise_counter("vclock", 7)
+        state_db.raise_counter("vclock", 3)
+
+        assert writes == []
+        assert state_db.counter("vclock") == 7
+
+    def test_a_higher_raise_is_still_written(self, state_db):
+        state_db.raise_counter("vclock", 7)
+        writes = _counter_writes(state_db)
+
+        state_db.raise_counter("vclock", 9)
+
+        assert len(writes) == 1
+        assert state_db.counter("vclock") == 9
+
+    def test_a_rolled_back_raise_is_not_trusted(self, state_db):
+        state_db.raise_counter("vclock", 2)
+        state_db.begin_immediate()
+        state_db.raise_counter("vclock", 50)
+        state_db.rollback()
+        assert state_db.counter("vclock") == 2
+
+        state_db.raise_counter("vclock", 50)
+
+        assert state_db.counter("vclock") == 50
+
+    def test_a_reservation_inside_a_rolled_back_transaction_is_not_trusted(self, state_db):
+        state_db.begin_immediate()
+        assert state_db.next_counter("vclock") == 1
+        state_db.rollback()
+
+        state_db.raise_counter("vclock", 1)
+
+        assert state_db.counter("vclock") == 1
+
+    def test_another_connection_raising_further_is_respected(self, tmp_path):
+        first = StateDb(tmp_path / "shared.db")
+        second = StateDb(tmp_path / "shared.db")
+        try:
+            first.raise_counter("vclock", 5)
+            second.raise_counter("vclock", 20)
+
+            first.raise_counter("vclock", 10)
+
+            assert first.counter("vclock") == 20
+            assert second.next_counter("vclock") == 21
+        finally:
+            first.close()
+            second.close()

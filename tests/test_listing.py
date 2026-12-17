@@ -205,3 +205,21 @@ class TestEntryBuilders:
 
         assert entry is not None
         assert entry["filepath"] == "link"
+
+
+class TestSymlinkProbe:
+    """``_is_symlink`` gives ``Path.is_symlink``'s answer on every entry kind."""
+
+    def test_matches_path_is_symlink(self, tmp_path):
+        from pathlib import Path
+
+        from hsync_common.listing import _is_symlink
+
+        regular = tmp_path / "file.txt"
+        regular.write_text("x")
+        link = tmp_path / "link"
+        link.symlink_to(regular)
+        dangling = tmp_path / "dangling"
+        dangling.symlink_to(tmp_path / "missing")
+        for path in (regular, link, dangling, tmp_path / "absent", tmp_path):
+            assert _is_symlink(str(path)) is Path(path).is_symlink(), path
