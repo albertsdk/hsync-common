@@ -21,6 +21,7 @@ permission endpoints), shared tests/fixtures.
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Collection, Iterable, Iterator
 from os import walk
 from pathlib import Path
@@ -144,6 +145,17 @@ def iter_dir_entries(bucket_root: str) -> Iterator[dict]:
             yield {"path": rel, "permissions": dir_obj.permissions}
 
 
+def _is_symlink_path(path: str) -> bool:
+    """``Path(path).is_symlink()`` without building a ``Path`` per entry."""
+    return Path(path).is_symlink()
+
+
+# From 3.14 ``Path.is_symlink`` is ``os.path.islink``; earlier versions re-raise
+# some ``lstat`` errors that ``os.path.islink`` would swallow, so they keep the
+# ``Path`` form and the walk fails the same way it always did.
+_is_symlink = os.path.islink if sys.version_info >= (3, 14) else _is_symlink_path
+
+
 def _resolve_entry_symlink(entry_path: str, bucket_root: str) -> tuple[bool, Symlink | None]:
     """Classify one directory entry: return ``(emit, symlink_or_none)``.
 
@@ -152,7 +164,7 @@ def _resolve_entry_symlink(entry_path: str, bucket_root: str) -> tuple[bool, Sym
     exfiltrate e.g. ``/etc/passwd`` to every peer), so it is skipped with a
     security log line.
     """
-    if not Path(entry_path).is_symlink():
+    if not _is_symlink(entry_path):
         return True, None
     try:
         link = Symlink.get(entry_path)

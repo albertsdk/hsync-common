@@ -25,6 +25,7 @@ of any pattern so empty-directory synchronisation keeps working.
 from __future__ import annotations
 
 import os
+import re
 import threading
 import warnings
 from collections.abc import Iterable
@@ -34,6 +35,7 @@ from pathlib import Path
 
 from pathspec import PathSpec
 from pathspec.patterns.gitignore.spec import GitIgnoreSpecPattern
+from pathspec.util import normalize_file
 
 from hsync_common.constants import (
     DEFAULT_IGNORE_PATTERNS,
@@ -152,6 +154,59 @@ class _CompiledSpec:
     patterns: tuple[str, ...]
     sources: tuple[tuple[str, int], ...]
     literal_names: frozenset[str]
+    # ``spec``'s verdict as one regex, when that is provably the same verdict
+    # (see :func:`_combined_include_regex`); ``None`` keeps ``spec`` in charge.
+    fast: re.Pattern[str] | None = None
+
+
+# The shape gitignore compiles a basename glob (``*.tmp``, ``._*``) into: any
+# leading directories, the name, then end of path or a directory separator.
+_COMPONENT_PREFIX = "^(?:.+/)?"
+_COMPONENT_SUFFIX = "(?:(?P<ps_d>/)|$)"
+# An unescaped named group: dropped from the alternatives, since every rule
+# names its directory marker the same and the boolean verdict never reads it.
+_NAMED_GROUP = re.compile(r"(?<!\\)\(\?P<\w+>")
+
+
+def _combined_include_regex(rules: Iterable[GitIgnoreSpecPattern]) -> re.Pattern[str] | None:
+    """One regex that matches exactly when some rule of *rules* matches.
+
+    ``PathSpec`` tries every rule and keeps the last match. When no rule is a
+    negation (``!pattern``) the last match is an exclusion whenever any rule
+    matches, so the verdict is a plain union, which ``re`` evaluates in one
+    pass. Basename rules share their prefix and suffix, which are factored out
+    so the directory prefix is scanned once instead of once per rule.
+
+    Returns ``None`` whenever the union would not be the same verdict (a
+    negation, mixed regex flags, no rule at all, or a rule that cannot be
+    combined), and the caller keeps the per-rule spec.
+    """
+    sources: list[str] = []
+    flags: set[int] = set()
+    for rule in rules:
+        if rule.include is None:
+            continue
+        if rule.include is False or rule.regex is None:
+            return None
+        sources.append(rule.regex.pattern)
+        flags.add(rule.regex.flags)
+    if not sources or len(flags) != 1:
+        return None
+    components: list[str] = []
+    others: list[str] = []
+    for source in sources:
+        if source.startswith(_COMPONENT_PREFIX) and source.endswith(_COMPONENT_SUFFIX):
+            components.append(source[len(_COMPONENT_PREFIX) : -len(_COMPONENT_SUFFIX)])
+        else:
+            others.append(source)
+    alternatives = [f"(?:{_NAMED_GROUP.sub('(?:', source)})" for source in others]
+    if components:
+        names = "|".join(_NAMED_GROUP.sub("(?:", name) for name in components)
+        alternatives.insert(0, f"{_COMPONENT_PREFIX}(?:{names})(?:/|$)")
+    try:
+        return re.compile("|".join(alternatives), flags.pop())
+    except re.error:
+        return None
 
 
 class IgnoreMatcher:
@@ -295,7 +350,13 @@ class IgnoreMatcher:
         # Swap executed outside the lock: assignment is atomic under the GIL and
         # a _CompiledSpec is immutable once published, so concurrent readers see
         # either the old rules or the new ones — never a half-built mix.
-        self._compiled = _CompiledSpec(new_spec, tuple(texts), tuple(sources), literal_names)
+        self._compiled = _CompiledSpec(
+            new_spec,
+            tuple(texts),
+            tuple(sources),
+            literal_names,
+            _combined_include_regex(compiled_rules),
+        )
 
     def set_extra_patterns(self, patterns: Iterable[str]) -> None:
         """Replace the programmatic patterns and rebuild the spec.
@@ -389,6 +450,10 @@ class IgnoreMatcher:
 
         # gitignore directory patterns need a trailing slash to fire
         candidate = rel + ("/" if is_dir and not rel.endswith("/") else "")
+        fast = compiled.fast
+        if fast is not None:
+            # The normalisation ``PathSpec.match_file`` applies before its rules.
+            return fast.search(normalize_file(candidate)) is not None
         return compiled.spec.match_file(candidate)
 
     def explain(self, path: str, is_dir: bool = False) -> ExclusionReason | None:

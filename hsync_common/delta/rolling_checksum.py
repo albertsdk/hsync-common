@@ -275,6 +275,20 @@ def _emit_tail_literal(
         _emit_literal_run(view, literal_src_start, n, literal_sink, literal_data, literal_len, ops)
 
 
+def _verified_match(
+    view: memoryview,
+    pos: int,
+    block_size: int,
+    candidates: list[tuple[int, str]],
+) -> int:
+    """Base offset of the first candidate whose SHA-256 matches, else ``-1``."""
+    strong = sha256(view[pos : pos + block_size]).hexdigest()
+    for base_offset, expected_strong in candidates:
+        if strong == expected_strong:
+            return base_offset
+    return -1
+
+
 def _find_matches(
     new_data: bytes | bytearray | memoryview | mmap.mmap,
     signatures: list[BlockSignature] | tuple[BlockSignature, ...],
@@ -285,7 +299,6 @@ def _find_matches(
     _require_positive_block_size(block_size)
     table = build_signature_index(signatures, block_size)
     table_get = table.get  # bind locally: O(1) lookup, one attribute resolution saved per window
-    strong_hash = sha256  # bind locally: called once per candidate window (hot loop)
     # Per-byte penalty table: (block_size * byte_out) % MOD without a division
     # in the hot loop (the product reaches ~66M on the 256KB tier).
     byte_penalty = _block_byte_penalty(block_size)
@@ -304,68 +317,69 @@ def _find_matches(
     # 142.5 ms -> 130.5 ms), and it scales with the literal payload.
     literal_src_start: int | None = None
     view = memoryview(new_data)  # zero-copy: window slices are hashed without copying bytes
+    # Per-byte reads go to the object itself when it is a plain buffer: indexing
+    # bytes skips the memoryview item lookup (~10% per read).
+    data = new_data if isinstance(new_data, bytes | bytearray) else view
     n = len(view)
+    last = n - block_size  # start of the last full window
     pos = 0
-    roll_a: int | None = None
-    roll_b: int | None = None
 
-    while pos + block_size <= n:
-        if roll_a is None or roll_b is None:
-            weak = zlib.adler32(view[pos : pos + block_size])
-            roll_a = weak & 0xFFFF
-            roll_b = (weak >> 16) & 0xFFFF
-        else:
-            # adler32_roll inlined: a Python call per unmatched byte is ~25% of
-            # this loop (measured 156 ns vs 119 ns per roll). Keep in sync with
-            # adler32_roll (reference implementation, parity-tested in
-            # tests/test_delta.py against fresh zlib.adler32 windows; any drift
-            # here breaks the committed delta fixtures and apply tests).
-            # No % here: new_a stays in [-255, 2*MOD) so one conditional
-            # add/sub suffices, and the (n * byte_out) % MOD term comes from
-            # the precomputed table (one list lookup instead of a division).
-            byte_out = view[pos - 1]
-            new_a = roll_a - byte_out + view[pos + block_size - 1]
-            if new_a < 0:
-                new_a += mod
-            elif new_a >= mod:
-                new_a -= mod
-            roll_a = new_a
-            # b_tmp in [-MOD, 2*MOD): one conditional correction, no division.
-            b_tmp = roll_b - byte_penalty[byte_out] + new_a - 1
-            if b_tmp < 0:
-                b_tmp += mod
-            elif b_tmp >= mod:
-                b_tmp -= mod
-            roll_b = b_tmp
-            weak = (roll_b << 16) | roll_a
-
-        matched = False
-        candidates = table_get(weak)
-        if candidates:
-            strong = strong_hash(view[pos : pos + block_size]).hexdigest()
-            for base_offset, expected_strong in candidates:
-                if strong == expected_strong:
-                    if literal_src_start is not None:
-                        literal_len = _emit_literal_run(
-                            view,
-                            literal_src_start,
-                            pos,
-                            literal_sink,
-                            literal_data,
-                            literal_len,
-                            ops,
-                        )
-                        literal_src_start = None
-                    ops.append(DeltaOp.copy(base_offset, block_size))
-                    pos += block_size
-                    roll_a = roll_b = None  # force a fresh window after a jump
-                    matched = True
+    while pos <= last:
+        # A fresh window: at the start and after every jump past a copied block.
+        weak = zlib.adler32(view[pos : pos + block_size])
+        roll_a = weak & 0xFFFF
+        roll_b = (weak >> 16) & 0xFFFF
+        match_offset = -1
+        # Slide one byte at a time until a block matches or the windows run out.
+        # This inner loop is the whole cost of a changed region, so it carries
+        # no per-window state flag and no fresh-window branch.
+        while True:
+            candidates = table_get(weak)
+            if candidates:
+                match_offset = _verified_match(view, pos, block_size, candidates)
+                if match_offset >= 0:
                     break
-
-        if not matched:
             if literal_src_start is None:
                 literal_src_start = pos
+            if pos >= last:
+                pos += 1
+                break
+            # adler32_roll inlined: a Python call per unmatched byte is ~25% of
+            # this loop. Keep in sync with adler32_roll (reference
+            # implementation, parity-tested in tests/test_delta.py against fresh
+            # zlib.adler32 windows; any drift here breaks the committed delta
+            # fixtures and apply tests). No %: roll_a stays in [-255, 2*MOD)
+            # and roll_b in [-MOD, 2*MOD), so one conditional correction each
+            # suffices, and (n * byte_out) % MOD comes from the precomputed table.
+            byte_out = data[pos]
+            roll_a = roll_a - byte_out + data[pos + block_size]
             pos += 1
+            if roll_a < 0:
+                roll_a += mod
+            elif roll_a >= mod:
+                roll_a -= mod
+            roll_b = roll_b - byte_penalty[byte_out] + roll_a - 1
+            if roll_b < 0:
+                roll_b += mod
+            elif roll_b >= mod:
+                roll_b -= mod
+            weak = (roll_b << 16) | roll_a
+
+        if match_offset < 0:
+            break
+        if literal_src_start is not None:
+            literal_len = _emit_literal_run(
+                view,
+                literal_src_start,
+                pos,
+                literal_sink,
+                literal_data,
+                literal_len,
+                ops,
+            )
+            literal_src_start = None
+        ops.append(DeltaOp.copy(match_offset, block_size))
+        pos += block_size
 
     # Remaining tail bytes (pos + block_size > n) can never match a window: they
     # extend the open run (or open one) and are coalesced in a single slice.
