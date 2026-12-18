@@ -400,7 +400,7 @@
   },
   "info": {
     "title": "HSYNC - HTTP Sync file server",
-    "version": "1.2.3"
+    "version": "1.2.4"
   },
   "openapi": "3.1.0",
   "paths": {
