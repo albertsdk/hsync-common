@@ -80,9 +80,16 @@ channel (SSOT: `hsync-rendezvous/protocol-spec/rdv-1.md`): `register` carries
 `bidirectional`) and every `query` peer echoes them, so a
 peer discovered through the rendezvous channel ranks exactly like an mDNS
 discovered one. A changed value requires a new
-`register`. They are **unauthenticated claims**, like the advisory `capacity`
-hint: the rendezvous never interprets them, and the data plane authenticates
-identity by certificate pinning. The client mirror and the canonical fixtures
+`register`. The rendezvous never interprets them, and the data plane
+authenticates identity by certificate pinning. A client with a group key signs
+its advertisement with `adv_mac` (`HMAC-SHA256` over `cid`, `bucket`, `group`,
+`cert_fp` and the six election fields, keyed with the group key; ADR-0066). The
+rendezvous relays it unchanged. A keyed client honours a rendezvous peer's
+advertisement only when the MAC verifies; any other rendezvous peer stays
+listed but is non-electable (`server_ready`, `prefer_master` and `inbound`
+false, `never_master` true, `epoch` 0). A keyless client cannot tell a forged
+advertisement from a real one, so for it they remain **unauthenticated
+claims**, like the advisory `capacity` hint. The client mirror and the canonical fixtures
 live in `hsync_common.protocol.rendezvous` / `hsync-rendezvous/fixtures/` (the drift
 test keeps the two copies byte-identical).
 
@@ -934,7 +941,10 @@ group reached through a `rdv/1` rendezvous — and degrades safely on an
 
 - Discovery (mDNS/TXT on a LAN, or the rendezvous channel) is **unauthenticated**:
   any host can advertise any `cid`, `bucket` or flag. Discovery data is
-  therefore a hint, never proof.
+  therefore a hint, never proof. The only exception is the rendezvous election
+  advertisement of a client that holds a group key: it is ignored unless its
+  `adv_mac` verifies, so a stranger on an open bucket cannot take the master
+  role.
 - The p2p transport is **HTTPS/WSS only**: there is no plain-HTTP path. A master
   serves over TLS and advertises its certificate fingerprint in `cert_fp`. TLS
   gives **confidentiality and integrity** against passive eavesdroppers, but the

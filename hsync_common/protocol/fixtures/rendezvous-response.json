@@ -28,7 +28,8 @@
       "prefer_master": false,
       "never_master": false,
       "inbound": true,
-      "sync_direction": "bidirectional"
+      "sync_direction": "bidirectional",
+      "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0"
     }
   ],
   "count": 1,

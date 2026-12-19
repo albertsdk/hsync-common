@@ -1,0 +1,53 @@
+{
+  "key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "vectors": [
+    {
+      "fields": {
+        "bucket": "shared",
+        "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "epoch": 5,
+        "group": "home",
+        "inbound": true,
+        "never_master": false,
+        "prefer_master": false,
+        "server_ready": true,
+        "sync_direction": "bidirectional"
+      },
+      "mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+      "name": "register-fixture"
+    },
+    {
+      "fields": {
+        "bucket": "photos",
+        "cert_fp": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+        "cid": "abcdefghijklmnopqrstu",
+        "epoch": 0,
+        "group": null,
+        "inbound": false,
+        "never_master": false,
+        "prefer_master": true,
+        "server_ready": false,
+        "sync_direction": "download-only"
+      },
+      "mac": "63982839ed9b236b667acbaa11354c87d49e5e6fb1d03633290fbdb1d821373e",
+      "name": "no-group"
+    },
+    {
+      "fields": {
+        "bucket": "photos",
+        "cert_fp": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+        "cid": "abcdefghijklmnopqrstu",
+        "epoch": 0,
+        "group": "",
+        "inbound": false,
+        "never_master": false,
+        "prefer_master": true,
+        "server_ready": false,
+        "sync_direction": "download-only"
+      },
+      "mac": "030407fc47ba520a57b27ecce706328a4a82688ee06f749f5851f3904abf9ad9",
+      "name": "empty-group"
+    }
+  ]
+}

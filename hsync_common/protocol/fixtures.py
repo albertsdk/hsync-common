@@ -66,6 +66,7 @@ from .peer_download import (
     build_p2p_sources_request,
     build_p2p_sources_response,
 )
+from .rdv_tokens import advertisement_mac
 from .tls_trust import TrustPolicy, evaluate_tls_trust, resolve_auto_policy
 from .transfer_progress import build_p2p_file_progress
 
@@ -465,6 +466,71 @@ def _rendezvous_trust_scenarios() -> dict[str, Any]:
             }
             for name, policy, stored, observed in _RENDEZVOUS_TRUST_SCENARIOS
         ]
+    }
+
+
+# The election advertisement of the canonical ``rendezvous-register`` fixture,
+# so that fixture's ``adv_mac`` is the first vector below (the drift test pins
+# it), plus a group-less peer and a non-serving one.
+FIXTURE_ADV_KEY = "0123456789abcdef" * 4
+_ADV_MAC_VECTORS: tuple[tuple[str, dict[str, Any]], ...] = (
+    (
+        "register-fixture",
+        {
+            "cid": "A1b2C3d4E5f6G7h8I9j0K",
+            "bucket": "shared",
+            "group": "home",
+            "cert_fp": ":".join(["AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"] * 2),
+            "server_ready": True,
+            "prefer_master": False,
+            "never_master": False,
+            "inbound": True,
+            "epoch": 5,
+            "sync_direction": "bidirectional",
+        },
+    ),
+    (
+        "no-group",
+        {
+            "cid": "abcdefghijklmnopqrstu",
+            "bucket": "photos",
+            "group": None,
+            "cert_fp": "sha256:" + "0f" * 32,
+            "server_ready": False,
+            "prefer_master": True,
+            "never_master": False,
+            "inbound": False,
+            "epoch": 0,
+            "sync_direction": "download-only",
+        },
+    ),
+    (
+        "empty-group",
+        {
+            "cid": "abcdefghijklmnopqrstu",
+            "bucket": "photos",
+            "group": "",
+            "cert_fp": "sha256:" + "0f" * 32,
+            "server_ready": False,
+            "prefer_master": True,
+            "never_master": False,
+            "inbound": False,
+            "epoch": 0,
+            "sync_direction": "download-only",
+        },
+    ),
+)
+
+
+def _rendezvous_adv_mac_vectors() -> dict[str, Any]:
+    """``advertisement_mac`` test vectors (key, fields, expected MAC)."""
+    key = FIXTURE_ADV_KEY.encode("utf-8")
+    return {
+        "key": FIXTURE_ADV_KEY,
+        "vectors": [
+            {"name": name, "fields": fields, "mac": advertisement_mac(key, **fields)}
+            for name, fields in _ADV_MAC_VECTORS
+        ],
     }
 
 
@@ -895,6 +961,7 @@ def build_fixtures() -> dict[str, dict[str, Any]]:
         "p2p-election-scenarios": _election_scenarios(),
         "p2p-pairing-scenarios": _pairing_scenarios(),
         "p2p-rendezvous-trust-scenarios": _rendezvous_trust_scenarios(),
+        "p2p-rendezvous-adv-mac": _rendezvous_adv_mac_vectors(),
         "causal-resolution-scenarios": _causal_resolution_scenarios(),
         "causal-tombstone-scenarios": _causal_tombstone_scenarios(),
         "ntp-targets-scenarios": _ntp_targets_scenarios(),

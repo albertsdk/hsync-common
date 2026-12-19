@@ -50,20 +50,25 @@ from hsync_common.coercion import is_strict_int
 from hsync_common.endpoint import is_valid_endpoint_host
 from hsync_common.ids import CID_PATTERN, is_valid_cid
 from hsync_common.path_validation import is_valid_bucket_name
-from hsync_common.protocol.p2p import SYNC_DIRECTION_BIDIRECTIONAL
+from hsync_common.protocol.p2p import EPOCH_MAX, SYNC_DIRECTION_BIDIRECTIONAL
 from hsync_common.protocol.pairing import (
     SYNC_DIRECTIONS,
     parse_fingerprint,
 )
 from hsync_common.protocol.rdv_tokens import (
+    ADV_MAC_LEN,
     BUCKET_TOKEN_LEN,
+    advertisement_mac,
     constant_time_equals,
     derive_bucket_token,
+    is_valid_advertisement_mac,
     is_valid_bucket_token,
+    verify_advertisement_mac,
     verify_bucket_token,
 )
 
 __all__ = [
+    "ADV_MAC_LEN",
     "BUCKET_TOKEN_LEN",
     "CAPACITY_MAX",
     "CID_PATTERN",
@@ -92,8 +97,10 @@ __all__ = [
     "RdvRelayOk",
     "RdvRelayPing",
     "RdvResponse",
+    "advertisement_mac",
     "constant_time_equals",
     "derive_bucket_token",
+    "is_valid_advertisement_mac",
     "is_valid_bucket_token",
     "validate_rdv_ack",
     "validate_rdv_frame",
@@ -106,6 +113,7 @@ __all__ = [
     "validate_rdv_relay_ok",
     "validate_rdv_relay_ping",
     "validate_rdv_response",
+    "verify_advertisement_mac",
     "verify_bucket_token",
 ]
 
@@ -156,9 +164,6 @@ CONNECTED_MAX = 2**53
 _MAX_GROUP_LEN = 128
 _MAX_CERT_FP_LEN = 256
 _MAX_VERSION_LEN = 64
-# Leadership term bound: a Lamport counter, far below the exact-integer JSON
-# limit; anything larger is a malformed advertisement, not a mandate.
-_MAX_EPOCH = 2**53
 _MAX_ENDPOINTS = 16
 _MIN_QUERY_LIMIT = 1
 _MAX_QUERY_LIMIT = 50
@@ -199,6 +204,10 @@ class RdvRegister(TypedDict):
     claim any value, and the data plane authenticates identity by certificate
     pinning). A changed advertisement requires a new ``register`` — ``refresh``
     never mutates them.
+
+    ``adv_mac`` (:func:`advertisement_mac`) is the group-key MAC over the
+    identity and the advertisement; the node relays it verbatim and a client
+    holding the key refuses the election claims of a peer whose MAC fails.
     """
 
     protocol_version: Literal["rdv/1"]
@@ -218,6 +227,7 @@ class RdvRegister(TypedDict):
     inbound: NotRequired[bool]
     epoch: NotRequired[int]
     sync_direction: NotRequired[str]
+    adv_mac: NotRequired[str]
 
 
 class RdvRefresh(TypedDict):
@@ -285,7 +295,8 @@ class RdvPeer(TypedDict):
     pins), ``inbound`` (it has a confirmed externally dialable endpoint),
     ``epoch`` (the leadership term, ``0`` = unknown) and ``sync_direction``.
     They feed the shared election algorithm exactly like the mDNS TXT values;
-    none of them is authenticated.
+    the node does not authenticate them. ``adv_mac`` is relayed verbatim from the
+    ``register`` when the peer sent one; only a key holder can verify it.
     """
 
     cid: str
@@ -303,6 +314,7 @@ class RdvPeer(TypedDict):
     epoch: int
     sync_direction: str
     group: NotRequired[str]
+    adv_mac: NotRequired[str]
 
 
 class RdvResponse(TypedDict):
@@ -449,6 +461,7 @@ _REGISTER_OPTIONAL = frozenset(
         "inbound",
         "epoch",
         "sync_direction",
+        "adv_mac",
     }
 )
 _REFRESH_REQUIRED = frozenset({"protocol_version", "type", "cid", "bucket"})
@@ -490,7 +503,7 @@ _PEER_REQUIRED = frozenset(
         "sync_direction",
     }
 )
-_PEER_OPTIONAL = frozenset({"group", "connected"})
+_PEER_OPTIONAL = frozenset({"group", "connected", "adv_mac"})
 _ENDPOINT_KEYS = frozenset({"proto", "host", "port"})
 _OBSERVED_KEYS = frozenset({"proto", "ip", "port"})
 
@@ -569,6 +582,16 @@ def _optional_token(value: Mapping[str, Any], clean: Any) -> bool:
     return True
 
 
+def _optional_adv_mac(value: Mapping[str, Any], clean: Any) -> bool:
+    """Copy the optional ``adv_mac`` (``null`` = absent, as the node relays it)."""
+    if "adv_mac" not in value or value["adv_mac"] is None:
+        return True
+    if not is_valid_advertisement_mac(value["adv_mac"]):
+        return False
+    clean["adv_mac"] = value["adv_mac"]
+    return True
+
+
 def _optional_connected(value: Mapping[str, Any], clean: Any) -> bool:
     """Copy the optional advisory ``connected`` count (see :func:`_optional_int`)."""
     return _optional_int(value, clean, "connected", maximum=CONNECTED_MAX)
@@ -617,7 +640,7 @@ def _read_election_advert(value: Mapping[str, Any], clean: Any, *, optional: boo
         clean["epoch"] = 0
     else:
         epoch = value["epoch"]
-        if not is_strict_int(epoch, minimum=0, maximum=_MAX_EPOCH):
+        if not is_strict_int(epoch, minimum=0, maximum=EPOCH_MAX):
             return False
         clean["epoch"] = epoch
     if "sync_direction" not in value:
@@ -730,6 +753,8 @@ def _validate_peer(value: object) -> RdvPeer | None:
         return None
     if not _optional_connected(value, clean):
         return None
+    if not _optional_adv_mac(value, clean):
+        return None
     return clean
 
 
@@ -775,6 +800,7 @@ def validate_rdv_register(value: object) -> RdvRegister | None:
         and _optional_token(value, clean)
         and _optional_connected(value, clean)
         and _read_election_advert(value, clean, optional=True)
+        and _optional_adv_mac(value, clean)
     ):
         return None
     return clean

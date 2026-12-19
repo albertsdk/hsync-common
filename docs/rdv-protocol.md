@@ -46,7 +46,7 @@ byte-for-byte with the canonical ones.
 
 | Frame | Direction | Fields |
 | ----- | --------- | ------ |
-| `register` | client → server | `cid`, `bucket`, `group?`, `bucket_token?`, `cert_fp`, `version`, `capacity`, `endpoints[{proto,host,port}]`, `connected?` |
+| `register` | client → server | `cid`, `bucket`, `group?`, `bucket_token?`, `cert_fp`, `version`, `capacity`, `endpoints[{proto,host,port}]`, `connected?`, `server_ready?`, `prefer_master?`, `never_master?`, `inbound?`, `epoch?`, `sync_direction?`, `adv_mac?` |
 | `refresh` | client → server | `cid`, `bucket`, `group?`, `bucket_token?`, `connected?` |
 | `leave` | client → server | `cid`, `bucket`, `bucket_token?` (no response frame) |
 | `query` | client → server | `bucket`, `group?`, `bucket_token?`, `limit?` (1–50, default 20) |
@@ -55,7 +55,7 @@ byte-for-byte with the canonical ones.
 | `relay_connect` | client → server | `cid`, `bucket`, `target_cid`, `group?`, `bucket_token?` |
 | `relay_attach` | client → server | `cid`, `bucket`, `relay_id`, `bucket_token?` |
 | `ack` | server → client | `observed_endpoint{proto,ip,port}`, `ttl`, `server_time`, `retry_after?` |
-| `response` | server → client | `peers[{cid, endpoints[{proto,host,port}], cert_fp, bucket, group?, version, capacity, reachable, server_ready, prefer_master, never_master, inbound, sync_direction}]`, `count`, `ttl`, `error?`, `retry_after?` |
+| `response` | server → client | `peers[{cid, endpoints[{proto,host,port}], cert_fp, bucket, group?, version, capacity, reachable, server_ready, prefer_master, never_master, inbound, epoch, sync_direction, adv_mac}]`, `count`, `ttl`, `error?`, `retry_after?` |
 | `relay_listening` | server → client | `ttl` |
 | `relay_incoming` | server → client | `relay_id`, `cid`, `expires_in` |
 | `relay_ok` | server → client | `relay_id` |

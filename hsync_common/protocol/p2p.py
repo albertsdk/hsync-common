@@ -50,6 +50,7 @@ from dataclasses import dataclass
 from hsync_common.protocol.rest import REST_BUCKET_EVENTS_PATH_TEMPLATE
 
 __all__ = [
+    "EPOCH_MAX",
     "P2P_FILES_SOURCES_SUFFIX",
     "P2P_WS_EVENTS_PATH",
     "SYNC_DIRECTION_BIDIRECTIONAL",
@@ -59,6 +60,13 @@ __all__ = [
     "p2p_ws_events_path",
     "rank_election_candidates",
 ]
+
+# Upper bound of the leadership term on every wire that carries it (TXT,
+# ``rdv/1``): a Lamport counter stays far below it, and it is the largest integer
+# a JSON number represents exactly. A node clamps its next term here instead of
+# advertising a value every validator would reject.
+# Consumers: ``hsync_common.protocol.rendezvous``, ``hsync-client`` (term bump).
+EPOCH_MAX = 2**53
 
 # Canonical default/preferred sync direction; a bidirectional peer can serve
 # every other peer and is therefore favoured during election.
