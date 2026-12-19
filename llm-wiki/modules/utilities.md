@@ -143,7 +143,7 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   server `_verify_upload_checksum`.
 - `sha256_hex` (`hsync_common/hashing.py::sha256_hex`): the producer twin — the
   privacy-preserving key derivation shared by the tombstones
-  (`_util.tombstone_key`), the server (`auth._cache_key`, `arbitration.conflicted_copy_name`),
+  (`_util.tombstone_key`, `models/arbitration.conflicted_copy_name`), the server (`auth._cache_key`),
   the client (`p2p_inventory.default_p2p_inventory_path`, `identity.InstanceLock`),
   and the desktop (`deletion_risk` posture id). The only inline
   `hashlib.sha256(...).hexdigest()` left is over **bytes** (e.g.
@@ -205,10 +205,9 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
 ## compression.py (Zstandard, level 3)
 
 - `should_compress` (`hsync_common/compression.py::should_compress`) — size/extension gate.
-- `compress_data`/`decompress_data` (`hsync_common/compression.py::compress_data`), `compress_file` (`hsync_common/compression.py::compress_file`),
+- `compress_data`/`decompress_data` (`hsync_common/compression.py::compress_data`),
   `compress_file_to_file` (`hsync_common/compression.py::compress_file_to_file`) — streaming src→dst compression with
-  memory bounded by the read chunk (production upload paths; `compress_file`
-  itself is memory-capped test-only).
+  memory bounded by the read chunk (production upload paths).
 - `decompress_data(data, max_output_size=...)` enforces a hard cap on the
   decompressed size via a capped streaming read — mandatory for wire-supplied
   payloads (anti decompression-bomb). `decompress_stream`
@@ -579,8 +578,6 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   shared by the client process and the desktop's fatal-exit classification. `exit_code_for_result`
   (`hsync_common/exit_codes.py::exit_code_for_result`) owns the severity order
   (folder unavailable > transfer errors > deletion guard > conflicts > OK).
-  `hsync-client/hsync_client/cli/exitcodes.py` re-exports it so existing client
-  imports stay valid.
 
 ## logger.py
 
@@ -761,7 +758,10 @@ reconciliation, transfers, previews and server lines.
   `hsync-client/hsync_client/arbitration.py`, so only the store/CID binding stays
   project-specific.
 - `conflicted_copy_name` (`hsync_common/models/arbitration.py::conflicted_copy_name`) — canonical
-  `<stem>_conflicted_copy_<ts>_<cid>.<ext>` loser path (ADR-0021).
+  `<stem>_conflicted_copy_<ts>_<cid>.<ext>` loser path (ADR-0021). A name that would exceed the
+  component limit (`hsync_common/transfer_paths.py::needs_compact_name`) uses the stem's digest
+  instead, keeping the marker; the extension is kept only when it still fits. The server and the
+  P2P master (client) both call it directly, so their conflict copies are bounded identically.
 - Consumers: `hsync-server/hsync_server/arbitration.py` and `hsync-client/hsync_client/arbitration.py`
   (thin store/CID bindings), shared tests.
 
@@ -958,8 +958,8 @@ reconciliation, transfers, previews and server lines.
 - `discover_igd(timeout=2.0, local_ip=None)` (`hsync_common/upnp.py::discover_igd`) — M-SEARCH over SSDP,
   then a reply gate that refuses an off-LAN source, a non-http(s)/non-private-IP
   `LOCATION`, and a `LOCATION` host different from the reply source
-  (`_location_host_matches_source`). `_first_igd_location` takes an optional
-  `fetch` seam (tests/fuzz).
+  (`_location_host_matches_source`). Tests and the `hsync-rendezvous` SSDP fuzz
+  target monkeypatch `_igd_service_from_location` (looked up at call time).
 - Validators: `is_lan_unicast_address` (RFC1918 + ULA `fc00::/7`; no link-local,
   loopback or public), `is_private_http_location` (http(s) IP-literal only; no
   hostname/userinfo), `_control_url_on_base` (relative only; no host escape),

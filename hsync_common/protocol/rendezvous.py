@@ -146,7 +146,6 @@ _RDV_ERRORS = ("token_required", "rate_limited", "overloaded", "relay_unavailabl
 # by the node per pairing. It is only meaningful to the two paired peers, so a
 # guess that does not match a live pending session attaches to nothing.
 RELAY_ID_LEN = 32
-_RELAY_ID_PATTERN = f"^[0-9a-f]{{{RELAY_ID_LEN}}}$"
 
 # Advisory service-capacity hint domain (``0..32``; ``0`` = not a peer-download
 # seeder). Mirrors the authenticated ``serve_slots`` range (1..32); the rendezvous

@@ -319,7 +319,7 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
 - Rendezvous trust primitives (ADR-0034): `parse_fingerprint` (`hsync_common/protocol/pairing.py::parse_fingerprint`)
   normalizes `sha256:<hex>` / bare hex to lowercase 64-char hex (rejects invalid),
   `fingerprint_matches` (`hsync_common/protocol/pairing.py::fingerprint_matches`) compares constant-time against a pin
-  set, `FingerprintMismatch` (`hsync_common/protocol/pairing.py::FingerprintMismatch`) is the shared fatal-exception.
+  set.
   Consumers: `hsync-client` rendezvous pinning; future C/Android parity.
 - P2P master trust is the `TrustPolicy` of the self-signed transports
   (`hsync_common/protocol/tls_trust.py::TrustPolicy`, ADR-0040): `evaluate_tls_trust`

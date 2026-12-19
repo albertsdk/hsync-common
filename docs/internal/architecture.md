@@ -252,7 +252,6 @@ The `compression` module provides Zstandard (zstd) compression with level 3
 |-------------------|--------------------------------------------------|
 | `compress_data`   | Compress raw bytes                               |
 | `decompress_data` | Decompress zstd-compressed bytes (optional hard cap on output size for untrusted payloads) |
-| `compress_file`   | Read and compress a file from disk               |
 | `should_compress` | Decide if compression is beneficial (10 KB gate) |
 
 The module also exports `PRECOMPRESSED_EXTENSIONS` — a frozen set of ~80 file

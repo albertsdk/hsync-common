@@ -355,32 +355,16 @@ def decompress_stream(
             yield chunk
 
 
-def compress_file(filepath: str) -> bytes:
-    """Read and compress a file.
-
-    Test-only parity oracle: this one-shot, whole-file compressor has no
-    production caller. It is retained as the synchronous reference against which
-    ``hsync_server.compression.async_compress_stream`` (the real streaming,
-    memory-bounded implementation) is validated — see
-    ``hsync-server/tests/test_compression.py``. Production code must use
-    ``compress_data``, :func:`compress_file_to_file` or the server's
-    ``async_compress_stream`` instead.
-    """
-    with open(filepath, "rb") as f:
-        return compress_data(f.read())
-
-
 def compress_file_to_file(
     src: str, dst: str, read_size: int = 1024 * 1024, *, level: int = COMPRESSION_LEVEL
 ) -> int:
     """Stream-compress *src* into *dst*, returning the compressed size.
 
-    Streaming counterpart of :func:`compress_file` for production upload
-    paths: neither the source file nor the compressed frame is ever fully
-    resident in memory (memory stays bounded by the *read_size* working
-    chunks), so arbitrarily large files can be compressed for transfer
-    without a RAM spike, and the first compressed bytes are available before
-    the whole input has been read.
+    Streaming file compressor for production upload paths: neither the
+    source file nor the compressed frame is ever fully resident in memory
+    (memory stays bounded by the *read_size* working chunks), so arbitrarily
+    large files can be compressed for transfer without a RAM spike, and the
+    first compressed bytes are available before the whole input has been read.
 
     Args:
         src: Path of the file to compress.

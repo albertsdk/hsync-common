@@ -209,14 +209,7 @@ def discover_igd(timeout: float = 2.0, local_ip: str | None = None) -> IgdServic
         sock.close()
 
 
-def _first_igd_location(
-    sock: socket.socket,
-    timeout: float,
-    local_ip: str,
-    *,
-    fetch: Callable[[str, str], IgdService | None] | None = None,
-) -> IgdService | None:
-    resolve = fetch if fetch is not None else _igd_service_from_location
+def _first_igd_location(sock: socket.socket, timeout: float, local_ip: str) -> IgdService | None:
     deadline = time.monotonic() + timeout
     while True:
         remaining = deadline - time.monotonic()
@@ -239,7 +232,7 @@ def _first_igd_location(
         # different private host a spoofed reply could name.
         if not _location_host_matches_source(location, addr[0]):
             continue
-        service = resolve(location, local_ip)
+        service = _igd_service_from_location(location, local_ip)
         if service is not None:
             return service
 

@@ -16,7 +16,6 @@ from hsync_common.compression import (
     MIN_SIZE_FOR_UPLOAD,
     PRECOMPRESSED_EXTENSIONS,
     compress_data,
-    compress_file,
     compress_file_to_file,
     compression_level,
     decompress_data,
@@ -159,19 +158,6 @@ class TestDecompressStream:
     def test_negative_cap_rejected(self):
         with pytest.raises(ValueError):
             list(decompress_stream(io.BytesIO(b""), -1))
-
-
-class TestCompressFile:
-    def test_compress_file_roundtrip(self, tmp_path):
-        content = b"File content for testing compression"
-        f = tmp_path / "test.txt"
-        f.write_bytes(content)
-        compressed = compress_file(str(f))
-        assert decompress_data(compressed) == content
-
-    def test_compress_file_nonexistent_raises(self):
-        with pytest.raises(FileNotFoundError):
-            compress_file("/nonexistent/path/file.txt")
 
 
 class TestShouldCompress:

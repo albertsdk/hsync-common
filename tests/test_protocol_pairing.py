@@ -15,7 +15,6 @@ from hsync_common.protocol.pairing import (
     SYNC_DIRECTION_DOWNLOAD_ONLY,
     SYNC_DIRECTION_UPLOAD_ONLY,
     UNSCOPED_PIN_KEY,
-    FingerprintMismatch,
     PinDecision,
     evaluate_pin,
     fingerprint_matches,
@@ -102,10 +101,6 @@ class TestFingerprintMatches:
 
     def test_missing_observed_never_matches(self):
         assert fingerprint_matches("", [_HEX64]) is False
-
-
-def test_fingerprint_mismatch_is_an_exception():
-    assert issubclass(FingerprintMismatch, Exception)
 
 
 class TestWritePolicy:

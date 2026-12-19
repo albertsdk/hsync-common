@@ -38,7 +38,7 @@ Key properties:
 | Property | Detail |
 |---|---|
 | **Lifetime** | Ephemeral — regenerated on every restart |
-| **Origin** | Generated locally (Python: `get_cid()`, Kotlin: `ClientId.newClientId()`) |
+| **Origin** | Generated locally (Python: `mint_cid()`, Kotlin: `ClientId.newClientId()`) |
 | **Secrecy** | Not a secret — the CID is broadcast openly on mDNS and embedded in every event |
 | **Uniqueness** | Statistically unique per session (~125 bits of entropy) |
 | **Authenticity** | May be authenticated (bound to a shared `API_KEY` or `P2P_KEY`) or unauthenticated (hello mode) |
