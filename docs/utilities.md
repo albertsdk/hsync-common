@@ -74,7 +74,7 @@ Safety checks to prevent path manipulation attacks:
 |-------|-------------|
 | Path traversal | Rejects paths containing `../` or absolute paths |
 | Null bytes | Rejects paths with embedded null bytes (`\0`) |
-| Symlink escape | Validates that resolved symlink targets stay within the allowed directory (`is_safe_symlink_target` — the SSOT used by the client scan/upload guards, the p2p master listing/download, and the server listing/download/WS-event paths) |
+| Symlink escape | Validates that resolved symlink targets stay within the allowed directory (`is_safe_symlink_target` — the SSOT used by the client scan/upload guards, the p2p master listing/download, and the server listing/download/WS-event paths). A target with a `..` after a name (`sub/x/..`) is refused, because swapping `sub/x` for a link later would re-aim it; `..` is allowed only at the start of a relative target. `links_stay_confined` refuses a rename that would move a relative link to where it points outside the bucket |
 | Component validation | Rejects empty path components and reserved names |
 | Length limits | Enforces maximum path and filename length limits |
 

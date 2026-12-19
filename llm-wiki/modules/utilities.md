@@ -348,7 +348,19 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   target is converted to a path relative to the link's directory for wire
   replication — the sender's filesystem layout must never reach peers — and the
   result always uses POSIX separators; an escaping target or one carrying an
-  embedded NUL returns `None`),
+  embedded NUL returns `None`; a relative late-binding target also returns
+  `None`),
+  `has_late_binding_parent_ref` (`hsync_common/path_validation.py::has_late_binding_parent_ref`):
+  a target that has a `..` after a name component (`s/x/..`, `/b/x/../..`)
+  re-resolves through whatever `s/x` becomes later, so a check passed now can be
+  escaped by a later swap of `s/x` for a link. `is_safe_symlink_target` and
+  `wire_symlink_target` reject such targets outright: `..` is accepted only as a
+  leading run of a relative target,
+  `links_stay_confined` (`hsync_common/path_validation.py::links_stay_confined`):
+  moving a directory rebases the relative links inside it, so every rename
+  (server WS `rename` handler, server REST rename, client P2P master rename,
+  client inbound `renamed` event) checks each link — or the link being moved —
+  at its destination before applying the move,
   `is_safe_symlink_target` (SSOT, shared with the server; an embedded NUL is
   rejected explicitly, since `Path.resolve(strict=False)` is lexical on a missing
   target). Confinement compares the Win32 extended-length form without its
@@ -793,7 +805,13 @@ reconciliation, transfers, previews and server lines.
   (`issue` / `issue_from_file` / `lookup` / `is_expired` / `consume` /
   `discard` / `reset`). `DeltaTokenEntry` (`hsync_common/delta/token_store.py::DeltaTokenEntry`)
   carries `bucket`/`compressed`/`meta`; `TokenStoreFull` /
-  `TokenStoreStorageFull` are the two capacity refusals.
+  `TokenStoreStorageFull` are the two capacity refusals. The optional
+  per-account caps (`max_tokens_per_account`, `max_storage_bytes_per_account`,
+  enforced by `DeltaTokenStore._reserve_account_locked` against the
+  `account_id` passed to `issue`/`issue_from_file`) stop one account from
+  filling the global budget; `0` disables them. The server maps either refusal
+  to the `delta_budget_exhausted` member of
+  `hsync_common/delta/plan.py::DeltaRefusalReason`.
 - Consumers: `hsync-server/api/files/delta/tokens.py` (metrics + bucket dir) and
   `hsync-client/p2p_delta.py` (process temp dir), tests.
 

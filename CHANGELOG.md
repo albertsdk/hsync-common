@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `links_stay_confined` checks that a move keeps every symlink under it inside the bucket.
+- `DeltaTokenStore` per-account caps (`max_tokens_per_account`, `max_storage_bytes_per_account`) and the `delta_budget_exhausted` refusal reason.
+
+### Security
+
+- Symlink confinement refuses late-binding targets (`..` after a name, `has_late_binding_parent_ref`).
+
 ## [1.2.0] - 2026-12-05
 
 ### Added
