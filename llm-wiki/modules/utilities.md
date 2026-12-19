@@ -359,8 +359,9 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   `links_stay_confined` (`hsync_common/path_validation.py::links_stay_confined`):
   moving a directory rebases the relative links inside it, so every rename
   (server WS `rename` handler, server REST rename, client P2P master rename,
-  client inbound `renamed` event) checks each link — or the link being moved —
-  at its destination before applying the move,
+  client inbound `renamed` event) refuses a move that turns a link confined now
+  into one escaping at its destination; a link that already points outside is
+  refused wherever it is used, so it does not block the move,
   `is_safe_symlink_target` (SSOT, shared with the server; an embedded NUL is
   rejected explicitly, since `Path.resolve(strict=False)` is lexical on a missing
   target). Confinement compares the Win32 extended-length form without its

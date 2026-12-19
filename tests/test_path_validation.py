@@ -721,6 +721,15 @@ class TestLinksStayConfined:
         os.symlink("../f", bucket / "d" / "ln")
         assert links_stay_confined(bucket / "d" / "ln", bucket / "ln", str(bucket)) is False
 
+    def test_a_link_already_pointing_outside_does_not_block_the_move(self, tmp_path):
+        # A local, never-synced link (``venv -> /usr/lib``) is refused wherever it
+        # is used; refusing the rename of its parent would only diverge the trees.
+        bucket = tmp_path / "b"
+        (bucket / "proj").mkdir(parents=True)
+        os.symlink("/usr/lib", bucket / "proj" / "venv")
+        os.symlink("a/../b", bucket / "proj" / "late")
+        assert links_stay_confined(bucket / "proj", bucket / "archive" / "proj", str(bucket))
+
     def test_plain_file_is_always_confined(self, tmp_path):
         bucket = tmp_path / "b"
         bucket.mkdir()

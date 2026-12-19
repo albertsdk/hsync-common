@@ -887,21 +887,22 @@ def is_safe_symlink_target(symlink_path: str, target: str, bucket_dir: str) -> b
 
 
 def links_stay_confined(src_root: Path, dst_root: Path, bucket_dir: str) -> bool:
-    """True when every symlink under *src_root* still resolves inside *bucket_dir* once moved.
+    """True unless moving *src_root* to *dst_root* would carry a confined link outside.
 
     A move rebases relative link targets: ``d/e/g -> ../../x`` refers to the
     bucket's own ``x``, but to ``x`` in the parent of the bucket (another
-    tenant's bucket) once ``d/e`` is moved to ``e``.
-    Each link is checked from its *destination* parent, so a move that would
-    retarget a link outside the bucket can be refused before it happens.
-    ``os.walk`` does not descend into links, so each one is inspected at the
-    depth where it is stored.
+    tenant's bucket) once ``d/e`` is moved to ``e``. Each link is checked at its
+    current location and at its *destination*; only a link confined now and
+    escaping after the move refuses it. A link that already points outside (a
+    local, never-synced ``venv -> /usr/lib``) is refused wherever it is used, so
+    it must not block an otherwise legitimate rename. ``os.walk`` does not
+    descend into links, so each one is inspected at the depth where it is stored.
 
     Consumers: ``hsync-server`` (WS ``renamed`` handler, REST rename endpoint)
     and ``hsync-client`` (P2P master rename endpoint, inbound ``renamed`` event).
     """
     if src_root.is_symlink():
-        return is_safe_symlink_target(str(dst_root), os.readlink(src_root), bucket_dir)
+        return _move_keeps_link_confined(src_root, dst_root, bucket_dir)
     if not src_root.is_dir():
         return True
     for dirpath, dirnames, filenames in os.walk(src_root):
@@ -910,6 +911,14 @@ def links_stay_confined(src_root: Path, dst_root: Path, bucket_dir: str) -> bool
             if not entry.is_symlink():
                 continue
             moved_entry = dst_root / entry.relative_to(src_root)
-            if not is_safe_symlink_target(str(moved_entry), os.readlink(entry), bucket_dir):
+            if not _move_keeps_link_confined(entry, moved_entry, bucket_dir):
                 return False
     return True
+
+
+def _move_keeps_link_confined(link: Path, moved_link: Path, bucket_dir: str) -> bool:
+    """False only when *link* is confined now and would escape at *moved_link*."""
+    target = os.readlink(link)
+    if not is_safe_symlink_target(str(link), target, bucket_dir):
+        return True
+    return is_safe_symlink_target(str(moved_link), target, bucket_dir)
