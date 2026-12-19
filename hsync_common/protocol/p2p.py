@@ -92,6 +92,26 @@ def p2p_ws_events_path(bucket: str, cid: str) -> str:
     return P2P_WS_EVENTS_PATH.format(bucket=bucket, cid=cid)
 
 
+# WebSocket close code a master sends to every slave when its process shuts down
+# gracefully (RFC 6455 "Going Away"). A slave that receives it drops the master
+# from its roster at once and elects the successor, instead of waiting out the
+# heartbeat window: the master closes its WSS sessions before its mDNS goodbye,
+# so a reconnecting slave would otherwise ignore that goodbye. A role yield is
+# not a departure and keeps the normal close (1000).
+# Consumers: ``hsync-client`` (master WSS server sends it, slave WSS client
+# honours it) and the ``hsync-android`` mirror
+# (``Protocol.P2P_WS_CLOSE_GOING_AWAY``, same roles).
+P2P_WS_CLOSE_GOING_AWAY = 1001
+
+# ``Retry-After`` delay in seconds on a serving listener's admission refusals
+# (503 per-peer in-flight share, 429 request rate). A slot frees as soon as one
+# of the peer's own requests completes, so the requester comes back shortly; it
+# treats a refusal naming a ``Retry-After`` as a deferral, not a failed attempt.
+# Consumers: ``hsync-client`` (P2P listener) and the ``hsync-android`` listener
+# mirror (``Protocol.P2P_ADMISSION_RETRY_AFTER_S``).
+P2P_ADMISSION_RETRY_AFTER_S = 1
+
+
 @dataclass(frozen=True)
 class ElectionCandidate:
     """A node participating in (or excluded from) LAN master election.

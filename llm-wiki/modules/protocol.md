@@ -256,6 +256,16 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   template, the client builds the concrete path, and the Android mirror
   (`PeerDownloadContracts.kt`) matches it. The bucket prefix comes from
   `protocol.rest`.
+- Departure close code: `P2P_WS_CLOSE_GOING_AWAY` (`hsync_common/protocol/p2p.py::P2P_WS_CLOSE_GOING_AWAY`)
+  is the close a master sends its slaves when its process shuts down, so they
+  elect the successor without waiting for the peer timeout (semantics in
+  `docs/p2p-protocol.md`, *Failover timing*). Android mirror:
+  `hsync-android/app/src/main/java/com/hsync/android/data/api/Protocol.kt::P2P_WS_CLOSE_GOING_AWAY`.
+- Admission delay: `P2P_ADMISSION_RETRY_AFTER_S` (`hsync_common/protocol/p2p.py::P2P_ADMISSION_RETRY_AFTER_S`)
+  is the `Retry-After` a serving listener sends on its 503/429 admission
+  refusals; a requester treats it as a deferral (`docs/p2p-protocol.md`,
+  *Load shedding*). Android mirror:
+  `hsync-android/app/src/main/java/com/hsync/android/data/api/Protocol.kt::P2P_ADMISSION_RETRY_AFTER_S`.
 - p2p-only endpoint `P2P_FILES_SOURCES_SUFFIX` (`hsync_common/protocol/p2p.py::P2P_FILES_SOURCES_SUFFIX`): source resolution
   has no hsync-server counterpart; its concrete path is built with
   `rest_bucket_path`.

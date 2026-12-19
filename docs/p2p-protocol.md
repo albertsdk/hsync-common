@@ -730,6 +730,30 @@ immediately, but only demotes a master whose record is already stale: a
 transient local-link blip leaves the incumbent in place, so the surviving peers
 do not split-brain.
 
+**Graceful departure.** A master whose process shuts down closes every slave
+WebSocket with close code `P2P_WS_CLOSE_GOING_AWAY` (RFC 6455 *Going Away*,
+`hsync_common.protocol.p2p`). That close is positive evidence that the master
+stopped, so a slave that receives it removes the master from its candidate set
+at once and elects the successor without waiting out the peer timeout. For a
+short quarantine it then ignores further records of that CID, because the
+master's last mDNS updates are still published while it shuts down; a master
+that restarts is re-admitted by its next heartbeat after the window. The mDNS
+goodbye cannot replace this signal: the master closes its WebSockets before it
+unregisters, and a slave that reconnected in between is marked live, so the
+goodbye reaches it as "WSS-connected" and is ignored. A role yield (ADR-0027) is
+not a departure — the node stays a live peer — and keeps the normal close
+(`1000`). A peer that does not honour the code falls back to the
+heartbeat-window failover above.
+
+**Crash with a refused port.** A master that crashes sends no close. A slave
+whose WebSocket drops without `1001` dials the master's port once. If the
+connection is **refused**, the host is up but no process listens, so the master
+is gone: the slave treats it as a departure (same removal and quarantine) and
+elects the successor at once. A timeout or an unreachable host proves nothing,
+because a link blip looks the same, and leaves the master to the
+heartbeat-window failover. A relayed session is not probed: its port is a local
+tunnel.
+
 **Cross-network liveness.** A peer discovered through the rendezvous channel is
 only re-seen when its CID is drawn in the node's random sample, and samples
 arrive at the rendezvous lease cadence
@@ -925,6 +949,19 @@ Slave-originated changes now propagate in **sub-second** time on Linux (the
 common `on_closed` case), aligned with the near-instant master→slave path; the
 conservative 5 s guard remains only for platforms/fallbacks without a close
 signal.
+
+### Load shedding (`Retry-After`)
+
+The serving listener admits a bounded share of its workers per requesting
+host, and a bounded request rate. A request over either limit is refused
+before any work: `503` (in-flight share) or `429` (rate), both carrying a
+`Retry-After` delay in seconds (`P2P_ADMISSION_RETRY_AFTER_S`,
+`hsync_common.protocol.p2p`). A requester treats a refusal that names a
+`Retry-After` as a **deferral**: it waits that long and re-sends without
+counting the refusal as a failed attempt, within a bounded total time. A
+refusal without `Retry-After` (for example a listener that is not serving
+any role, during a master handover) is a failure that the requester retries
+only within its normal attempt budget. Waiting on it is pointless.
 
 ## Security
 
