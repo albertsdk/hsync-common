@@ -23,6 +23,7 @@ from typing import Any
 
 from hsync_common.clock import parse_ntp_targets
 from hsync_common.delta import find_matches, signatures_for_data
+from hsync_common.models.arbitration import conflicted_copy_name
 from hsync_common.models.delta import DeltaApplyMetadata, DeltaInstructions
 from hsync_common.models.event import Event, EventName
 from hsync_common.models.file import File
@@ -873,6 +874,42 @@ def _ntp_targets_scenarios() -> dict[str, Any]:
     return {"scenarios": scenarios}
 
 
+# Cross-language conflicted-copy naming scenarios (ADR-0021). ``expected`` is
+# computed from ``conflicted_copy_name``; every path carries a directory because
+# the Python callers pass absolute paths (a bare name would gain a ``./`` prefix),
+# and names ending in a period are omitted because path validation rejects them.
+_CONFLICT_COPY_TS = "20250120T080000Z"
+_CONFLICT_COPY_SCENARIOS: tuple[tuple[str, str, str | None], ...] = (
+    ("with-extension", "docs/report.txt", "TestClientA1234567890"),
+    ("without-extension", "docs/README", "TestClientA1234567890"),
+    ("dotfile", "home/.bashrc", "TestClientA1234567890"),
+    ("dotfile-with-extension", "home/.config.json", "TestClientA1234567890"),
+    ("multiple-extensions", "a/archive.tar.gz", "TestClientA1234567890"),
+    ("unicode-name", "d/caf\u00e9.txt", "TestClientA1234567890"),
+    ("unsafe-cid", "d/f.txt", "bad/cid!@#"),
+    ("missing-cid", "d/f.txt", None),
+    ("full-length-name", "d/" + "x" * 251 + ".txt", "TestClientA1234567890"),
+    ("multibyte-full-length-name", "d/" + "\u00e9" * 124 + ".txt", "TestClientA1234567890"),
+    ("overlong-suffix", "d/a." + "y" * 250, "TestClientA1234567890"),
+)
+
+
+def _conflict_copy_name_scenarios() -> dict[str, Any]:
+    """Serialized conflicted-copy naming scenarios with computed expectations."""
+    return {
+        "ts": _CONFLICT_COPY_TS,
+        "scenarios": [
+            {
+                "name": name,
+                "path": path,
+                "cid": cid,
+                "expected": conflicted_copy_name(path, cid, _CONFLICT_COPY_TS),
+            }
+            for name, path, cid in _CONFLICT_COPY_SCENARIOS
+        ],
+    }
+
+
 def _p2p_group_presence_payload() -> dict[str, Any]:
     """A deterministic roster covering every connection/inventory/activity axis."""
     return GroupPresence(
@@ -991,6 +1028,7 @@ def build_fixtures() -> dict[str, dict[str, Any]]:
         "causal-resolution-scenarios": _causal_resolution_scenarios(),
         "causal-tombstone-scenarios": _causal_tombstone_scenarios(),
         "ntp-targets-scenarios": _ntp_targets_scenarios(),
+        "conflict-copy-name-scenarios": _conflict_copy_name_scenarios(),
         "delta-signatures": _delta_signatures(),
         "delta-instructions": _delta_instructions(),
         "delta-apply-metadata": _delta_apply_metadata(),

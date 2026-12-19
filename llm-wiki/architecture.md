@@ -63,7 +63,9 @@ these constants:
 - Consumers: client `sync.py`/`sync_state.py`/`arbitration.py`, server
   `versions.py`/`arbitration.py`, Android `Version.kt`/`Arbitration.kt`
   mirrors. `protocol/fixtures.py` generates `causal-resolution-scenarios.json`
-  to pin Python and Kotlin to the same decision matrix.
+  to pin Python and Kotlin to the same decision matrix, and
+  `conflict-copy-name-scenarios.json` (from `conflicted_copy_name`) to pin the
+  conflicted-copy names, length bound included.
 - See [ADR-0022](../docs/internal/adr/0022-causal-vector-clock-conflict-model.md)
   and [decisions.md](decisions.md).
 
