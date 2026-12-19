@@ -128,12 +128,13 @@ caps plus an operator-set byte rate.
 - For each `relay_incoming` the listener opens a fresh stream whose single framed
   line is `relay_attach`; the node then bridges the two streams with a fixed
   64 KiB buffer and `drain()` on both sides.
-- `relay_listen` is accepted only from the current owner of the `(cid, bucket,
-  group)` record, `relay_attach` must match `relay_id` + listener `cid`/`bucket` +
+- `relay_listen` is accepted only from the current owner of a live `(cid, bucket,
+  group)` record (no record → silently dropped), a `relay_connect` reaches only the
+  listener of the same `(target_cid, bucket, group)`, `relay_attach` must match `relay_id` + listener `cid`/`bucket` +
   the listener's source IP, and every relay frame carries the optional
   `bucket_token` (uniform `token_required` on protected/private buckets).
 - `relay_unavailable` means "no relay here": disabled on the node, no listener for
-  that `target_cid`, or the listener did not attach within `expires_in`.
+  that `target_cid` in that `(bucket, group)`, or the listener did not attach within `expires_in`.
 
 ## Bucket tokens
 
