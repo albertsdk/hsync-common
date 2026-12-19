@@ -139,9 +139,18 @@ caps plus an operator-set byte rate.
 ## Bucket tokens
 
 Protected buckets derive the token as
-`HMAC-SHA256(key, "rdv/1" || bucket)[:32]` hex (64 chars); the mirror exposes
-`derive_bucket_token` / `verify_bucket_token` and the daemon compares in
-constant time. Refusals are uniform and never reveal whether a bucket exists.
+`HMAC-SHA256(key, "rdv/1-token" || node_fp || bucket)` hex (64 chars), where
+`node_fp` is the 32-byte SHA-256 of the certificate the node presents: a token
+is valid on one node only and cannot be replayed on another node that shares the
+group key. The mirror exposes `derive_bucket_token` / `verify_bucket_token` and
+the daemon compares in constant time. Refusals are uniform and never reveal
+whether a bucket exists.
+
+The client sends a token only to a node that asks for one: it sends its frames
+without a token and, on a `token_required` refusal, repeats the exchange once
+with the token derived from the certificate it verified on that connection,
+then keeps sending it to that node. An open node therefore never receives
+anything derived from the group key.
 
 The group key is the token's only entropy, so the node's key source enforces
 `MIN_GROUP_KEY_CHARS` (`hsync_common/protocol/rdv_tokens.py::MIN_GROUP_KEY_CHARS`,

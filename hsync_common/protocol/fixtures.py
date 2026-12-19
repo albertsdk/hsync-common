@@ -66,7 +66,7 @@ from .peer_download import (
     build_p2p_sources_request,
     build_p2p_sources_response,
 )
-from .rdv_tokens import advertisement_mac
+from .rdv_tokens import advertisement_mac, derive_bucket_token
 from .tls_trust import TrustPolicy, evaluate_tls_trust, resolve_auto_policy
 from .transfer_progress import build_p2p_file_progress
 
@@ -534,6 +534,31 @@ def _rendezvous_adv_mac_vectors() -> dict[str, Any]:
     }
 
 
+# Bucket-token vectors: one key, two node identities and two buckets, so a
+# mirror pins both the node binding and the bucket input.
+_TOKEN_NODE_FPS = (
+    "sha256:" + "ab" * 32,
+    "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+)
+
+
+def _rendezvous_bucket_token_vectors() -> dict[str, Any]:
+    """``derive_bucket_token`` test vectors (key, node fingerprint, bucket, token)."""
+    key = FIXTURE_ADV_KEY.encode("utf-8")
+    return {
+        "key": FIXTURE_ADV_KEY,
+        "vectors": [
+            {
+                "node_fp": node_fp,
+                "bucket": bucket,
+                "token": derive_bucket_token(key, bucket, node_fp),
+            }
+            for node_fp in _TOKEN_NODE_FPS
+            for bucket in ("shared", "photos")
+        ],
+    }
+
+
 # Deterministic delta-transfer example shared by the three delta fixtures.
 # The base is 1 MB of pseudo-random bytes (fixed LCG seed) with 4 KB blocks —
 # the same shape documented by the wire examples — and the edit replaces the
@@ -962,6 +987,7 @@ def build_fixtures() -> dict[str, dict[str, Any]]:
         "p2p-pairing-scenarios": _pairing_scenarios(),
         "p2p-rendezvous-trust-scenarios": _rendezvous_trust_scenarios(),
         "p2p-rendezvous-adv-mac": _rendezvous_adv_mac_vectors(),
+        "p2p-rendezvous-bucket-token": _rendezvous_bucket_token_vectors(),
         "causal-resolution-scenarios": _causal_resolution_scenarios(),
         "causal-tombstone-scenarios": _causal_tombstone_scenarios(),
         "ntp-targets-scenarios": _ntp_targets_scenarios(),

@@ -4,9 +4,11 @@
 """``rdv/1`` bucket-token primitives shared by the rendezvous and its clients.
 
 The bucket token is derived from the group key (the raw ``HSYNC_P2P_KEY``, or the
-64-hex key derived from ``HSYNC_P2P_PASSPHRASE``):
-``HMAC-SHA256(key, "rdv/1" || bucket)[:32]``, hex-encoded (64 chars). The key
-itself is never transported on the wire; only the derived token is.
+64-hex key derived from ``HSYNC_P2P_PASSPHRASE``) and bound to the node it is
+sent to: ``HMAC-SHA256(key, "rdv/1-token" || node_fp || bucket)``, hex-encoded
+(64 chars), where ``node_fp`` is the 32-byte SHA-256 digest of the node's TLS
+certificate. The key itself is never transported on the wire; only the derived
+token is, and a token collected by one node authorizes nothing on another.
 
 The same key also authenticates a peer's **election advertisement**
 (:func:`advertisement_mac`): the node relays the MAC verbatim, so a client that
@@ -54,24 +56,40 @@ __all__ = [
 # hex(32 bytes) = 64 chars. Absent = open bucket.
 BUCKET_TOKEN_LEN = 64
 
-# A group key is the ONLY entropy behind a bucket token
-# (``hex(HMAC-SHA256(key, "rdv/1" || bucket)[:32])``): with a guessable key a
-# token seen anywhere (an instrumented client, a process dump) can be brute
-# forced offline. 32 characters carries >=128 bits for any random or
-# passphrase-grade value, and is the single threshold both the node (key file)
-# and the client (``HSYNC_P2P_KEY``) enforce.
+# A group key is the ONLY secret behind a bucket token (see
+# ``derive_bucket_token``): with a guessable key a token seen by a node (or an
+# instrumented client, a process dump) can be brute forced offline. 32
+# characters carries >=128 bits for any random or passphrase-grade value, and is
+# the single threshold both the node (key file) and the client
+# (``HSYNC_P2P_KEY``) enforce.
 MIN_GROUP_KEY_CHARS = 32
 
 _BUCKET_TOKEN_RE = re.compile(rf"^[0-9a-f]{{{BUCKET_TOKEN_LEN}}}$")
 
-# Domain separation: the same key derives different tokens per protocol channel.
-_TOKEN_DOMAIN = b"rdv/1"
+# Domain separation: the same key derives different values per purpose.
+_TOKEN_DOMAIN = b"rdv/1-token"
 
 
-def derive_bucket_token(key: bytes, bucket: str) -> str:
-    """Derive the 64-char hex bucket token for the given group key + bucket."""
-    digest = hmac.new(key, _TOKEN_DOMAIN + bucket.encode("utf-8"), hashlib.sha256).digest()
-    return digest[:32].hex()
+def derive_bucket_token(key: bytes, bucket: str, node_fp: str) -> str:
+    """Derive the 64-char hex bucket token of ``bucket`` for one node.
+
+    ``node_fp`` is the node's certificate fingerprint (any spelling
+    :func:`~hsync_common.protocol.pairing.parse_fingerprint` accepts): the client
+    uses the certificate of the connection it verified, the node its own. A
+    token is therefore valid on that node only, and the tokens a group sends to
+    different nodes cannot be linked to each other.
+
+    Raises:
+        ValueError: when ``node_fp`` is not a SHA-256 fingerprint.
+
+    Consumers: ``hsync-client`` (``RendezvousClient``), ``hsync-rendezvous``
+    (``AuthorizationPolicy``), shared fixtures/tests.
+    """
+    fingerprint = parse_fingerprint(node_fp)
+    if fingerprint is None:
+        raise ValueError("node_fp is not a SHA-256 fingerprint")
+    message = _TOKEN_DOMAIN + bytes.fromhex(fingerprint) + bucket.encode("utf-8")
+    return hmac.new(key, message, hashlib.sha256).hexdigest()
 
 
 def is_valid_bucket_token(value: str) -> bool:
@@ -153,8 +171,8 @@ def derive_group_key(passphrase: str) -> str:
     """Derive the 64-char hex group key from a user-typed passphrase.
 
     scrypt (``n=2**15, r=8, p=1``) with the fixed versioned salt above. The
-    result is byte-identical in shape to a raw ``HSYNC_P2P_KEY`` (64 hex), so
-    ``derive_bucket_token`` and the Bearer comparison need no changes.
+    result has the shape of a raw ``HSYNC_P2P_KEY`` (64 hex), so
+    ``derive_bucket_token`` and the Bearer comparison treat both alike.
     """
     normalized = _normalize_passphrase(passphrase)
     digest = hashlib.scrypt(
@@ -231,8 +249,7 @@ def verify_bucket_token(expected: str, provided: str | None) -> bool:
 # hex(HMAC-SHA256) = 64 chars, the same wire grammar as a bucket token.
 ADV_MAC_LEN = 64
 
-# Distinct from ``_TOKEN_DOMAIN``: a bucket name never starts with "-", so no
-# token input can equal an advertisement input either.
+# Distinct from ``_TOKEN_DOMAIN``: neither domain is a prefix of the other.
 _ADV_DOMAIN = b"rdv/1-adv"
 
 

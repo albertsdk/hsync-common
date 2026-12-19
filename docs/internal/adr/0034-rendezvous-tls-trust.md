@@ -15,9 +15,9 @@ certificate fingerprint (ADR-0035) rather than through WebPKI; `--ca-cert` canno
 work (a self-signed leaf is not a CA, and its fixed SAN does not match a dialed
 hostname).
 
-The trust gap is security-relevant, not cosmetic: the `bucket_token`
-(`HMAC-SHA256(HSYNC_P2P_KEY, "rdv/1" || bucket)`) travels inside `register` and
-`query` frames, so a MITM or DNS-spoofed rendezvous could learn a secret derived
+The trust gap is security-relevant, not cosmetic: the `bucket_token` (an HMAC
+of the bucket under `HSYNC_P2P_KEY`, see `docs/rdv-protocol.md`) travels inside
+`register` and `query` frames, so a MITM or DNS-spoofed rendezvous could learn a secret derived
 from the p2p key before the client ever verifies who it is talking to. Trust must
 therefore be established **before any frame is written**.
 

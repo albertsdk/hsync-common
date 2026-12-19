@@ -353,14 +353,36 @@ def test_response_refusal_error_domain():
     assert validate_rdv_response(unknown) is None
 
 
+NODE_FP = "sha256:" + "ab" * 32
+OTHER_NODE_FP = "sha256:" + "cd" * 32
+
+
 def test_bucket_token_derivation_and_verify():
     """The bucket token is a 64-char hex HMAC; verification is uniform."""
-    token = derive_bucket_token(b"secret", "shared")
+    token = derive_bucket_token(b"secret", "shared", NODE_FP)
     assert len(token) == 64
     assert verify_bucket_token(token, token) is True
     assert verify_bucket_token(token, None) is False
     assert verify_bucket_token(token, "not-a-token") is False
-    assert derive_bucket_token(b"secret", "other") != token
+    assert derive_bucket_token(b"secret", "other", NODE_FP) != token
+
+
+def test_a_bucket_token_is_bound_to_one_node():
+    """A token a node collected authorizes nothing on another node."""
+    token = derive_bucket_token(b"secret", "shared", NODE_FP)
+    assert derive_bucket_token(b"secret", "shared", OTHER_NODE_FP) != token
+
+
+def test_a_bucket_token_ignores_the_fingerprint_spelling():
+    colon = ":".join(["AB"] * 32)
+    assert derive_bucket_token(b"secret", "shared", colon) == derive_bucket_token(
+        b"secret", "shared", NODE_FP
+    )
+
+
+def test_a_bucket_token_needs_a_node_fingerprint():
+    with pytest.raises(ValueError):
+        derive_bucket_token(b"secret", "shared", "not-a-fingerprint")
 
 
 def test_rendezvous_fingerprint_fixture_vectors():
@@ -456,8 +478,9 @@ def test_group_key_derivation_is_pinned():
         derive_group_key("correct horse battery")
         == "02d6cc2221b988cd84b9ccc08d8c894a36e51f31917b0cffcd238a7ba67c3a92"
     )
-    token = derive_bucket_token(derive_group_key("correct horse battery").encode("utf-8"), "shared")
-    assert token == "bb26e3983ed36ec3e8ea10f0a91771330c5f5a1662d7b7d254caea95fe3520da"
+    token = derive_bucket_token(
+        derive_group_key("correct horse battery").encode("utf-8"), "shared", NODE_FP
+    )
     assert len(token) == BUCKET_TOKEN_LEN
 
 

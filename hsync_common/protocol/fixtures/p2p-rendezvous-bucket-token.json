@@ -1,0 +1,25 @@
+{
+  "key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "vectors": [
+    {
+      "bucket": "shared",
+      "node_fp": "sha256:abababababababababababababababababababababababababababababababab",
+      "token": "70ab5963f9ffb192f9e4da31fa24d7b86a01f9a97133afd90d7db13e78355e64"
+    },
+    {
+      "bucket": "photos",
+      "node_fp": "sha256:abababababababababababababababababababababababababababababababab",
+      "token": "39f22095b8cc00e807e7f40eadf1b2aec067033e39118352c7a74ec6e74f4d2d"
+    },
+    {
+      "bucket": "shared",
+      "node_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+      "token": "3e864f41841a371e5a4b8e527f003386e2aed5ddee92cedd3e1829384b0c9130"
+    },
+    {
+      "bucket": "photos",
+      "node_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+      "token": "321be0b37de1efce91eb49c45737eb51fdbe6f594da864107b4b4eb5b0be85cf"
+    }
+  ]
+}
