@@ -1,29 +1,30 @@
-# Rdv/1 rendezvous protocol (client mirror)
+# Rdv/1 rendezvous protocol
 
 Reference for the `rdv/1` channel the `hsync p2p` client uses to discover peers
 across networks through a rendezvous node.
 
-> **The authoritative specification is
-> [`hsync-rendezvous/protocol-spec/rdv-1.md`](https://github.com/albertsdk/hsync-rendezvous/blob/main/protocol-spec/rdv-1.md)**
-> and the canonical golden fixtures are
-> [`hsync-rendezvous/fixtures/`](https://github.com/albertsdk/hsync-rendezvous/tree/main/fixtures). This page
-> describes the mirror that ships in `hsync-common` for the client; it never
-> replaces the spec.
+The frame shapes are defined once, in `hsync-common`, and both ends of the wire
+use them: the client builds its requests and parses the node's replies with
+them, and the rendezvous node parses requests and serializes replies with them.
+The behaviour of the node (sessions, authorization, rate limits, relay) is
+specified in
+[`hsync-rendezvous/protocol-spec/rdv-1.md`](https://github.com/albertsdk/hsync-rendezvous/blob/main/protocol-spec/rdv-1.md).
 
-## Where the mirror lives
+## Where the contract lives
 
 | Artifact | Path |
 | -------- | ---- |
-| Frame models + validators | `hsync_common/protocol/rendezvous.py` |
-| Mirrored golden fixtures | `hsync_common/protocol/fixtures/rendezvous-*.json` |
-| Drift test (bytes vs the canonical fixtures) | `tests/test_protocol_rendezvous.py` |
-| Consumer | `hsync-client` (`hsync p2p`, rdv rendezvous plan) |
+| Frame models | `hsync_common/protocol/rendezvous.py` |
+| JSON Schema (generated) | `hsync_common/protocol/rdv/rdv-schema.json` |
+| Golden fixtures (generated): one valid frame per type, the invalid-frame vectors, the fingerprint scenarios | `hsync_common/protocol/fixtures/rendezvous-*.json` |
+| Tests | `tests/test_protocol_rendezvous.py` |
+| Consumers | `hsync-client` (`hsync p2p`, rdv rendezvous plan), `hsync-rendezvous` (the node) |
 
-The rendezvous daemon keeps its own model of the frames (it does not import this
-mirror); its Python v1 reuses only generic `hsync-common` utilities — the TLS
-identity helpers, the CID pattern and the canonical bucket-name rule. The two
-copies are kept honest by the drift test, which compares the mirrored fixtures
-byte-for-byte with the canonical ones.
+The schema and the fixtures are generated from the models and copied verbatim
+into `hsync-rendezvous` (`fixtures/`, `protocol-spec/rdv-1.schema.json`), where
+the node's language-neutral black-box suite replays them: an implementation in
+any language conforms when it answers every valid request vector and silently
+drops every invalid one.
 
 ## Transport
 
@@ -55,15 +56,26 @@ byte-for-byte with the canonical ones.
 | `relay_connect` | client → server | `cid`, `bucket`, `target_cid`, `group?`, `bucket_token?` |
 | `relay_attach` | client → server | `cid`, `bucket`, `relay_id`, `bucket_token?` |
 | `ack` | server → client | `observed_endpoint{proto,ip,port}`, `ttl`, `server_time`, `retry_after?` |
-| `response` | server → client | `peers[{cid, endpoints[{proto,host,port}], cert_fp, bucket, group?, version, capacity, reachable, server_ready, prefer_master, never_master, inbound, epoch, sync_direction, adv_mac}]`, `count`, `ttl`, `error?`, `retry_after?` |
+| `response` | server → client | `peers[{cid, endpoints[{proto,host,port}], cert_fp, bucket, group?, version, capacity, connected, reachable, server_ready, prefer_master, never_master, inbound, epoch, sync_direction, adv_mac?}]`, `count`, `ttl`, `error?` (`token_required`/`rate_limited`/`overloaded`), `retry_after?` |
 | `relay_listening` | server → client | `ttl` |
 | `relay_incoming` | server → client | `relay_id`, `cid`, `expires_in` |
 | `relay_ok` | server → client | `relay_id` |
 | `relay_error` | server → client | `error` (`token_required`/`rate_limited`/`overloaded`/`relay_unavailable`), `retry_after?` |
 
-Every frame carries `protocol_version` (`rdv/1`) and a `type` discriminator;
-unknown fields make the frame invalid (`extra="forbid"` in the daemon,
-strict validators in the mirror).
+`?` marks an optional field. Every frame carries `protocol_version` (`rdv/1`) and
+a `type` discriminator, and a frame either validates whole or is rejected whole:
+
+- **No coercion.** JSON types are never converted: `1` is not `true` and `"5"` is
+  not `5`.
+- **No undeclared field.** An unknown field makes the frame invalid.
+- **`null` means absent, and only where a field is optional.** A client omits an
+  absent optional value; the node writes it as `null`. `null` for a required
+  field, or for an optional field with a default (`capacity`, `endpoints`, the
+  election advertisement, `limit`), is invalid.
+- **Every relayed peer is complete.** A `response` peer carries every field
+  except `group` and `adv_mac`, which are `null` when the peer sent none; `count`
+  equals the number of `peers`.
+- `group` is 1 to 128 characters.
 
 ## Register, then register again
 
@@ -142,8 +154,8 @@ Protected buckets derive the token as
 `HMAC-SHA256(key, "rdv/1-token" || node_fp || bucket)` hex (64 chars), where
 `node_fp` is the 32-byte SHA-256 of the certificate the node presents: a token
 is valid on one node only and cannot be replayed on another node that shares the
-group key. The mirror exposes `derive_bucket_token` / `verify_bucket_token` and
-the daemon compares in constant time. Refusals are uniform and never reveal
+group key. `hsync_common.protocol.rdv_tokens` exposes `derive_bucket_token` /
+`verify_bucket_token`, and the node compares in constant time. Refusals are uniform and never reveal
 whether a bucket exists.
 
 The client sends a token only to a node that asks for one: it sends its frames

@@ -56,7 +56,7 @@ consequences accepted. Code answers "how"; these records answer "why".
 | [0030](0030-p2p-seeder-capacity-advertisement.md) | p2p seeder capacity advertisement and requester admission | Accepted |
 | [0031](0031-p2p-peer-offload-lane-cost.md) | p2p peer-offload lane cost: attribution and accepted trade-off | Accepted |
 | [0032](0032-rdv-protocol.md) | The rdv/1 rendezvous protocol and the hsync-common mirror | Accepted |
-| [0033](0033-rendezvous-python-reuses-hsync-common.md) | The rendezvous Python v1 reuses hsync-common utilities | Accepted |
+| [0033](0033-rdv-frame-models-in-hsync-common.md) | The rdv/1 frame models live in hsync-common | Accepted |
 | [0034](0034-rendezvous-tls-trust.md) | Rendezvous TLS trust: fingerprint pinning and opt-in TOFU | Accepted |
 | [0035](0035-rendezvous-trust-policy.md) | Rendezvous trust policy: SSH-like `ask` and `known_hosts` | Accepted |
 | [0036](0036-server-tls-trust-unification.md) | Unified SSH-style TLS trust for the sync server (`chain`, `hsync trust`) | Accepted |

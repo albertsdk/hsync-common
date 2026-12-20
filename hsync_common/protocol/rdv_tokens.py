@@ -15,13 +15,13 @@ The same key also authenticates a peer's **election advertisement**
 holds the group key can tell a group member's ``server_ready``/``epoch`` claim
 from a forged one injected by any third party that knows the bucket name.
 
-These primitives are protocol-neutral (no frame models), so both the canonical
-rendezvous implementation and the dependency-free client mirror import them from
-here instead of copying the algorithms (ADR-0033 keeps the *models* separate,
-not the cryptography).
+These primitives are kept apart from the frame models
+(:mod:`hsync_common.protocol.rendezvous`), which only enforce the token and MAC
+shapes.
 
-Consumers: ``hsync-rendezvous/python`` (``protocol.py`` / ``tokens.py``),
-``hsync_common.protocol.rendezvous`` (client mirror), tests.
+Consumers: ``hsync-rendezvous`` (authorization, group keys), ``hsync-client``
+(token on demand, advertisement MAC), the ``rdv/1`` models (grammar lengths),
+tests.
 """
 
 from __future__ import annotations
@@ -313,7 +313,7 @@ def advertisement_mac(
 def is_valid_advertisement_mac(value: object) -> bool:
     """True iff ``value`` is a well-formed 64-char lowercase hex MAC.
 
-    Consumers: ``hsync_common.protocol.rendezvous`` (frame validators), tests.
+    Consumers: :func:`verify_advertisement_mac`, tests.
     """
     return isinstance(value, str) and _BUCKET_TOKEN_RE.fullmatch(value) is not None
 

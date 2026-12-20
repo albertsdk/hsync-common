@@ -10,16 +10,13 @@ import json
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from hsync_common.protocol import FIXTURES_DIR
-from hsync_common.protocol.fixtures import FIXTURE_ADV_KEY
 from hsync_common.protocol.p2p import EPOCH_MAX
-from hsync_common.protocol.rendezvous import (
-    advertisement_mac,
-    validate_rdv_register,
-    validate_rdv_response,
-    verify_advertisement_mac,
-)
+from hsync_common.protocol.rdv_fixtures import FIXTURE_ADV_KEY
+from hsync_common.protocol.rdv_tokens import advertisement_mac, verify_advertisement_mac
+from hsync_common.protocol.rendezvous import RDV_FRAME_ADAPTER, RDV_REPLY_ADAPTER
 
 KEY = FIXTURE_ADV_KEY.encode("utf-8")
 _ADV_KEYS = (
@@ -115,17 +112,19 @@ def test_out_of_domain_inputs_never_verify() -> None:
 
 
 @pytest.mark.parametrize("bad", ["A" * 64, "0" * 63, 7, True])
-def test_validators_reject_a_malformed_adv_mac(bad: Any) -> None:
+def test_models_reject_a_malformed_adv_mac(bad: Any) -> None:
     register = _load("rendezvous-register")
     register["adv_mac"] = bad
-    assert validate_rdv_register(register) is None
+    with pytest.raises(ValidationError):
+        RDV_FRAME_ADAPTER.validate_json(json.dumps(register))
     response = _load("rendezvous-response")
     response["peers"][0]["adv_mac"] = bad
-    assert validate_rdv_response(response) is None
+    with pytest.raises(ValidationError):
+        RDV_REPLY_ADAPTER.validate_json(json.dumps(response))
 
 
-def test_validators_treat_null_as_absent() -> None:
+def test_models_treat_null_as_absent() -> None:
     response = _load("rendezvous-response")
     response["peers"][0]["adv_mac"] = None
-    validated = validate_rdv_response(response)
-    assert validated is not None and "adv_mac" not in validated["peers"][0]
+    model = RDV_REPLY_ADAPTER.validate_json(json.dumps(response))
+    assert model.peers[0].adv_mac is None

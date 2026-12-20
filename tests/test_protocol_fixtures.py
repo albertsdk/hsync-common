@@ -25,16 +25,10 @@ from hsync_common.protocol.schemas import (
     build_ws_schema,
 )
 
-_REGEN_HINT = "Regenerate with: poetry run python scripts/export_protocol_schemas.py"
+_REGEN_HINT = "Regenerate with: poetry run python scripts/sync_protocol_mirrors.py"
 
 _FIXTURES = build_fixtures()
 _FIXTURE_NAMES = sorted(_FIXTURES)
-# The Android mirror additionally carries the ``rendezvous-*`` contract fixtures
-# (mirrors of the canonical hsync-rendezvous ones, not built from this source);
-# the Android parity tests must cover them too.
-_ANDROID_FIXTURE_NAMES = sorted(
-    set(_FIXTURES) | {p.stem for p in FIXTURES_DIR.glob("rendezvous-*.json")}
-)
 
 
 class TestFixtureDrift:
@@ -51,11 +45,7 @@ class TestFixtureDrift:
         assert dump_contract(_FIXTURES[name]) == committed, f"Fixture '{name}' drift. {_REGEN_HINT}"
 
     def test_no_orphan_snapshots(self):
-        # ``rendezvous-*`` are a mirror of the canonical hsync-rendezvous fixtures
-        # (guarded by tests/test_protocol_rendezvous.py), not built from source.
-        committed = {
-            p.stem for p in FIXTURES_DIR.glob("*.json") if not p.stem.startswith("rendezvous-")
-        }
+        committed = {p.stem for p in FIXTURES_DIR.glob("*.json")}
         assert committed == set(_FIXTURE_NAMES), f"Orphan/missing fixtures. {_REGEN_HINT}"
 
 
@@ -207,7 +197,7 @@ class TestDeltaFixtureCoherence:
 
 # The Android contract test consumes these fixtures as cross-language inputs, so
 # they must be byte-identical copies of the Python ones (kept in sync via
-# scripts/sync_android_fixtures.py). Skipped when the Android tree is absent
+# scripts/sync_protocol_mirrors.py). Skipped when the Android tree is absent
 # (e.g. hsync-common checked out on its own).
 @pytest.mark.skipif(
     not ANDROID_FIXTURES_DIR.is_dir(),
@@ -216,7 +206,7 @@ class TestDeltaFixtureCoherence:
 class TestAndroidFixtureParity:
     """The Android fixture resources are verbatim copies of the Python ones."""
 
-    @pytest.mark.parametrize("name", _ANDROID_FIXTURE_NAMES)
+    @pytest.mark.parametrize("name", _FIXTURE_NAMES)
     def test_android_copy_matches(self, name):
         android = ANDROID_FIXTURES_DIR / f"{name}.json"
         assert android.is_file(), f"Missing Android fixture {android}. Copy it from {FIXTURES_DIR}."
@@ -226,6 +216,4 @@ class TestAndroidFixtureParity:
 
     def test_no_extra_android_fixtures(self):
         android = {p.stem for p in ANDROID_FIXTURES_DIR.glob("*.json")}
-        assert android == set(_ANDROID_FIXTURE_NAMES), (
-            f"Android fixture set diverged. {_REGEN_HINT}"
-        )
+        assert android == set(_FIXTURE_NAMES), f"Android fixture set diverged. {_REGEN_HINT}"

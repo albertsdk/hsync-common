@@ -67,6 +67,7 @@ from .peer_download import (
     build_p2p_sources_request,
     build_p2p_sources_response,
 )
+from .rdv_fixtures import FIXTURE_ADV_KEY, REGISTER_ADVERTISEMENT, build_rdv_fixtures
 from .rdv_tokens import advertisement_mac, derive_bucket_token
 from .tls_trust import TrustPolicy, evaluate_tls_trust, resolve_auto_policy
 from .transfer_progress import build_p2p_file_progress
@@ -470,26 +471,10 @@ def _rendezvous_trust_scenarios() -> dict[str, Any]:
     }
 
 
-# The election advertisement of the canonical ``rendezvous-register`` fixture,
-# so that fixture's ``adv_mac`` is the first vector below (the drift test pins
-# it), plus a group-less peer and a non-serving one.
-FIXTURE_ADV_KEY = "0123456789abcdef" * 4
+# The advertisement of the ``rendezvous-register`` fixture (whose ``adv_mac``
+# is therefore the first vector), plus a group-less peer and a non-serving one.
 _ADV_MAC_VECTORS: tuple[tuple[str, dict[str, Any]], ...] = (
-    (
-        "register-fixture",
-        {
-            "cid": "A1b2C3d4E5f6G7h8I9j0K",
-            "bucket": "shared",
-            "group": "home",
-            "cert_fp": ":".join(["AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"] * 2),
-            "server_ready": True,
-            "prefer_master": False,
-            "never_master": False,
-            "inbound": True,
-            "epoch": 5,
-            "sync_direction": "bidirectional",
-        },
-    ),
+    ("register-fixture", REGISTER_ADVERTISEMENT),
     (
         "no-group",
         {
@@ -1035,4 +1020,5 @@ def build_fixtures() -> dict[str, dict[str, Any]]:
         # Not a wire message: the sync-trash record/policy contract of ADR-0056,
         # published so the Android store cannot silently fork it.
         "trash-contract": build_trash_contract(),
+        **build_rdv_fixtures(),
     }

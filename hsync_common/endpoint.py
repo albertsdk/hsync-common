@@ -193,8 +193,9 @@ def is_valid_endpoint_host(value: str) -> bool:
     client will dial, so a shape a resolver cannot turn into an address is an
     invalid value rather than a dial-time error on someone else's host.
 
-    Consumers: ``hsync-rendezvous`` (``protocol.Endpoint``), the rendezvous mirror in
-    :mod:`hsync_common.protocol.rendezvous`, and the shared fixtures/tests.
+    Consumers: the ``rdv/1`` ``EndpointHost`` field type in
+    :mod:`hsync_common.protocol.rendezvous` (client and node), ``hsync-client``
+    (endpoint candidates), and the shared fixtures/tests.
     """
     host = value
     if host.startswith("[") and host.endswith("]"):

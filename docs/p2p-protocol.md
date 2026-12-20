@@ -74,7 +74,7 @@ invalid and must not be contacted. Non-serving slaves need not advertise either.
 ## Cross-network channel (`rdv/1`)
 
 The same election inputs reach the election through the `rdv/1` rendezvous
-channel (SSOT: `hsync-rendezvous/protocol-spec/rdv-1.md`): `register` carries
+channel ([rdv-protocol.md](rdv-protocol.md)): `register` carries
 `server_ready`, `prefer_master`, `never_master`, `inbound` and `epoch`, plus
 `sync_direction` (optional; defaults `false`/`false`/`false`/`false`/`0`/
 `bidirectional`) and every `query` peer echoes them, so a
@@ -89,9 +89,7 @@ advertisement only when the MAC verifies; any other rendezvous peer stays
 listed but is non-electable (`server_ready`, `prefer_master` and `inbound`
 false, `never_master` true, `epoch` 0). A keyless client cannot tell a forged
 advertisement from a real one, so for it they remain **unauthenticated
-claims**, like the advisory `capacity` hint. The client mirror and the canonical fixtures
-live in `hsync_common.protocol.rendezvous` / `hsync-rendezvous/fixtures/` (the drift
-test keeps the two copies byte-identical).
+claims**, like the advisory `capacity` hint.
 
 The mDNS record and the `rdv/1` channel are complementary, not exclusive: a
 client always advertises and browses mDNS, and adds the rendezvous channel when one
@@ -820,9 +818,10 @@ cd hsync-common
 .venv/bin/python scripts/export_protocol_schemas.py
 ```
 
-To regenerate **and** copy the fixtures into `hsync-android` in one step, run
-`scripts/sync_android_fixtures.py` (`--check` verifies only); the
-`TestAndroidFixtureParity` test enforces byte-for-byte equality.
+To regenerate **and** copy the fixtures into `hsync-android` (and the
+rendezvous fixtures and schema into `hsync-rendezvous`) in one step, run
+`scripts/sync_protocol_mirrors.py` (`--check` verifies only); the parity tests
+enforce byte-for-byte equality.
 
 ## Causal tombstones (deletion gossip)
 
