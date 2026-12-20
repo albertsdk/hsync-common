@@ -718,6 +718,13 @@ class TestLinksStayConfined:
         os.symlink("../f", bucket / "d" / "e" / "g")
         assert links_stay_confined(bucket / "d" / "e", bucket / "x" / "e", str(bucket))
 
+    def test_regular_entries_beside_links_are_skipped(self, tmp_path):
+        bucket = tmp_path / "b"
+        (bucket / "d" / "sub").mkdir(parents=True)
+        (bucket / "d" / "f").write_text("x")
+        os.symlink("sub", bucket / "d" / "ln")
+        assert links_stay_confined(bucket / "d", bucket / "x" / "d", str(bucket))
+
     def test_moved_link_itself_is_checked(self, tmp_path):
         bucket = tmp_path / "b"
         (bucket / "d").mkdir(parents=True)
