@@ -102,3 +102,46 @@ For protocol/API contracts, authentication, secrets, destructive sync, persisten
 * Commit messages follow Conventional Commits: `type(scope): description`
   (feat, fix, docs, style, refactor, test, chore, perf, ci, build). Keep the
   message concise: precise, but no elaboration.
+
+---
+
+## 🛠️ ruff / pre-commit workflow
+
+All Python projects use ruff plus a `.pre-commit-config.yaml` hook set
+(`hsync-wd-os5` included).
+
+### Exit codes — what they actually mean
+* `ruff check --fix .` exits **0** when every violation was auto-fixed, and
+  **1** when violations REMAIN. A non-zero exit code is therefore a **real
+  finding you must read and resolve** — never mask it.
+* `ruff format .` exits **0** even when it rewrites files.
+* The **pre-commit hooks** are what fail on a modified file: a hook that rewrites
+  a staged file aborts the commit. That is the condition to work around, not
+  ruff's own exit code.
+* `ruff` is NOT on `PATH`; it only exists inside each project's `.venv`. A bare
+  `ruff …` yields `command not found` (exit 127). Always invoke it as
+  `.venv/bin/python -m ruff`.
+
+### Commit sequence — run these as separate commands and read each result
+```
+cd hsync-common && .venv/bin/python -m ruff check --fix .
+cd hsync-common && .venv/bin/python -m ruff format .
+cd hsync-common && git status --short && git diff --cached
+cd hsync-common && git add <paths> && git commit -m "type(scope): message"
+```
+* If step 1 exits non-zero, fix the reported violations before continuing.
+* If the commit is aborted because a hook rewrote files, re-stage and retry once:
+  `cd hsync-common && git add <paths> && git commit -m "type(scope): message"`.
+
+### Never do this
+* **Never** append `|| true` to a `ruff check` command: it discards real lint
+  findings and hides a missing binary.
+* **Never** chain the sequence with `;` on one line
+  (`cd X && a ; b ; git add -A ; git commit`). Only the first segment is guarded,
+  so a failed `cd` leaves `ruff format .` running across the whole monorepo and
+  `git add -A` / `git commit` executing in the wrong repository — and `git commit`
+  would run even after a failed `git add`.
+* **Never** run `ruff format .` or `ruff check .` from the workspace root.
+
+ruff is configured via `pyproject.toml` in each project. Do NOT edit ruff config
+unless explicitly asked.

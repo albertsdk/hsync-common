@@ -88,6 +88,7 @@ Commands (inside the project, through its local virtualenv; `ruff` is not on
 .venv/bin/python -m pytest -q                      # then the full suite
 .venv/bin/python -m ruff check .
 .venv/bin/python -m ruff format --check .
+.venv/bin/python -m mypy hsync_common
 ```
 
 ## Changelog
