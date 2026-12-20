@@ -20,6 +20,7 @@ from hsync_common.protocol import (
     RENDEZVOUS_FIXTURES_DIR,
     RENDEZVOUS_SCHEMA_MIRROR_PATH,
     dump_contract,
+    rdv_fixtures,
 )
 from hsync_common.protocol.pairing import SYNC_DIRECTIONS, fingerprint_matches, parse_fingerprint
 from hsync_common.protocol.rdv_fixtures import build_rdv_fixtures
@@ -167,6 +168,14 @@ class TestConformanceVectors:
             "relay_ok",
             "relay_error",
         }
+
+    def test_generation_refuses_a_vector_the_models_accept(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        vector = ("capacity-at-max", "register", "capacity", CAPACITY_MAX)
+        monkeypatch.setattr(rdv_fixtures, "_INVALID", (vector,))
+        with pytest.raises(AssertionError, match="'capacity-at-max' is accepted"):
+            build_rdv_fixtures()
 
 
 class TestStrictTyping:

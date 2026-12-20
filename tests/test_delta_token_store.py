@@ -122,6 +122,18 @@ class TestPerAccountLimits:
             store.issue(bucket="b", payload=b"de", compressed=False, account_id="A")
         assert store.issue(bucket="b", payload=b"abcd", compressed=False, account_id="B")
 
+    def test_account_is_unbounded_without_per_account_caps(self, tmp_path):
+        store = _store(tmp_path, max_tokens=3)
+        for _ in range(3):
+            store.issue(bucket="b", payload=b"x", compressed=False, account_id="A")
+        assert store.count == 3
+
+    def test_vanished_payload_does_not_count_against_the_account(self, tmp_path):
+        store = _store(tmp_path, max_storage_bytes_per_account=4)
+        first = store.issue(bucket="b", payload=b"abcd", compressed=False, account_id="A")
+        (tmp_path / "payloads" / f"delta_{first}.bin").unlink()
+        assert store.issue(bucket="b", payload=b"abcd", compressed=False, account_id="A")
+
 
 class TestExpiry:
     def test_expired_entries_are_reaped(self, tmp_path):
