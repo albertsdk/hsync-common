@@ -321,6 +321,26 @@ def _symbol_present(path: Path, symbol: str) -> bool:
     )
 
 
+def _anchor_target(project: Path, rel: str) -> tuple[Path, str] | None:
+    """Return ``(project_dir, path)`` an anchor's *rel* path resolves against.
+
+    A cross-project anchor resolves in the sibling repository, and is skipped
+    (``None``) when that repository is not checked out next to *project*. A
+    repository-first path (``hsync-common/hsync_common/x.py``) loses its prefix.
+    """
+    anchor_project = _anchor_project(rel)
+    if anchor_project is None:
+        return project, rel
+    target_project = project
+    if anchor_project != project.name:
+        target_project = project.parent / anchor_project
+        if not target_project.is_dir():
+            return None
+    if rel.startswith(anchor_project + "/"):
+        rel = rel.split("/", 1)[1]
+    return target_project, rel
+
+
 def find_broken_anchors(
     root: Path,
 ) -> tuple[list[tuple[Path, str]], list[tuple[Path, str]], int]:
@@ -341,7 +361,6 @@ def find_broken_anchors(
         project = _project_base(md_file)
         if project is None:
             continue
-        current_project = project.name
         try:
             text = md_file.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):  # pragma: no cover - I/O guard
@@ -364,11 +383,10 @@ def find_broken_anchors(
             if not match:
                 continue
             rel, symbol = match.group(1), match.group(2)
-            anchor_project = _anchor_project(rel)
-            if anchor_project is not None and anchor_project != current_project:
-                # Cross-project anchor: not validated in this repo's scan.
+            target = _anchor_target(project, rel)
+            if target is None:
                 continue
-            anchor_file = _resolve_anchor_file(project, rel)
+            anchor_file = _resolve_anchor_file(*target)
             if anchor_file is None:
                 errors.append((md_file, span))
                 continue

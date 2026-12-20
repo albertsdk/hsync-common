@@ -1,50 +1,40 @@
 # HSYNC Common Library — LLM Wiki (Index)
 
-Agent-optimized knowledge base for `hsync-common`, the shared library that is the
-single source of truth for data models, the wire protocol, and cross-cutting
-utilities consumed by every other HSYNC project (client, server, desktop,
-android).
+`hsync-common` is the shared Python library and the **wire-protocol single
+source of truth** for every HSYNC project: models, protocol constants/frames,
+JSON-Schema and fixture generators, and cross-cutting helpers. Android mirrors
+it in Kotlin.
 
-> End-user / human docs live in [`../docs/`](../docs/internal/architecture.md). This wiki
-> is the **first search surface**: start here, follow the `path::symbol`
-> references to reach code directly.
+This wiki is for agents: a **map** (where things live), the **invariants** and
+the **why** — not a mirror of the code. When wiki and code disagree, the code
+wins: fix the page. Human docs live in [`../docs/`](../docs/internal/architecture.md); link to
+them instead of restating.
 
-**Source references.** Local paths are relative to this repository root and use
-`path/to/file.ext::Symbol`. Cross-repo references are relative to the `hsync/`
-workspace root and start with the sibling repo directory (`hsync-common/…`,
-`hsync-client/…`, `hsync-server/…`, `hsync-rendezvous/…`, `hsync-desktop/…`);
-they are code spans, not hyperlinks.
+**References.** Code refs are backticked `path::Symbol` (methods
+`Class.method`), relative to this repo root. Cross-repo refs start with the
+sibling directory (`hsync-client/…`, `hsync-server/…`, `hsync-android/…`). No line
+numbers.
 
 ## Map
 
-| Doc | Scope |
-| --- | ----- |
-| [architecture.md](architecture.md) | Package layout, layering, consumer contract, how the protocol SSOT flows outward |
-| [data-models.md](data-models.md) | Dataclasses/TypedDicts in `models/` (File, Dir, Symlink, Event, SyncAction, Tombstone, Version) + serialization shapes |
-| [modules/protocol.md](modules/protocol.md) | `protocol/` package: versions, capabilities, handshake, events, p2p election, pairing, JSON-Schema builders, fixtures |
-| [modules/utilities.md](modules/utilities.md) | Cross-cutting helpers: hashing, HTTP range parsing, compression, ignore, path validation, permissions, ssl, logger, labels, env, text, clock, format, endpoint, peer-address normalization, disk free-space guards, bucket listing, upload arbitration, `.hsynckeep` sentinels, delta download tokens, CLI/GUI shared defaults |
-| [modules/fs-profile.md](modules/fs-profile.md) | Filesystem detection (`fs_profile.py`) + change identities (`fs_identity.py`): profile kinds, per-platform probes, identity fields, consumers |
-| [modules/benchmarks.md](modules/benchmarks.md) | L1 micro-benchmark suite (`bench/`): tiers, scenario→code anchors, methodology, findings |
-| [decisions.md](decisions.md) | Pointer to the committed ADRs under `../docs/internal/adr/` (ecosystem-wide decisions) |
+| Page | Read it when working on | Code |
+| --- | --- | --- |
+| [architecture.md](architecture.md) | layering, consumer contract, contract artifacts, SSOT → consumers | `hsync_common/` |
+| [data-models.md](data-models.md) | `File`/`Dir`/`Event`/`SyncAction`, causal versions, tombstones, trash/history records, state DB, delta wire models | `hsync_common/models/` |
+| [modules/protocol.md](modules/protocol.md) | versions, capabilities, handshakes, UI events, election, pairing/trust, `rdv/1`, schemas, fixtures | `hsync_common/protocol/` |
+| [modules/utilities.md](modules/utilities.md) | any shared helper: paths, fs, hashing, compression, ignore, clock, TLS identity, listing, defaults… | `hsync_common/*.py`, `hsync_common/delta/` |
+| [modules/fs-profile.md](modules/fs-profile.md) | per-filesystem change identity (hash-cache validity) | `hsync_common/fs_profile.py`, `fs_identity.py` |
+| [decisions.md](decisions.md) | which ADR governs which code | `../docs/internal/adr/` |
+| [modules/benchmarks.md](modules/benchmarks.md) | **only when measuring performance** | `bench/` |
 
 ## Quick facts
 
-- Package root: `hsync_common/` (package: `hsync_common/__init__.py`).
-- Version SSOT: `HSYNC_VERSION = "1.2.6"` (`hsync_common/constants.py::HSYNC_VERSION`).
-- REST header names SSOT: `HEADER_CLIENT_NAME/CLIENT_VERSION/SERVER_VERSION/PROTOCOL_VERSION`
-  plus full-download `HEADER_CHECKSUM_SHA256` and `HEADER_UNCOMPRESSED_SIZE`
-  (`hsync_common/constants.py::HEADER_CLIENT_NAME`);
-  slug validator `is_valid_client_name` (`hsync_common/constants.py::is_valid_client_name`) is shared with the server middleware.
-- Wire content types SSOT: `CONTENT_TYPE_OCTET_STREAM` / `CONTENT_TYPE_JSON`
-  (`hsync_common/constants.py::CONTENT_TYPE_OCTET_STREAM`) shared by client, server and Android.
-- Protocol versions SSOT: `hsync_common/protocol/handshake.py::PROTOCOL_VERSION_REST`
-  (REST `api/1`, WS `ws/1`, p2p `p2p/2`); rendezvous `rdv/1` in
-  `hsync_common/protocol/rendezvous.py::PROTOCOL_VERSION_RDV`, next to its frame models.
-- Consumed as a Poetry path dependency (`hsync-common = {path = "../hsync-common", develop = true}`) by client, server, desktop; mirrored in Kotlin by android.
-- Contract artifacts (committed snapshots, generated from Python SSOT and drift-tested): `protocol/rest/openapi.json`, `protocol/ws/ws-schema.json`, `protocol/p2p/txt-schema.json`, `protocol/p2p/wss-schema.json`, `protocol/p2p/sources-schema.json`, `protocol/rdv/rdv-schema.json`, `protocol/fixtures/`.
-
-## Conventions used in this wiki
-
-- Every claim is anchored to code via `path::symbol` (never line numbers).
-- No large code blocks are duplicated; intent is described and the code is referenced.
-- Kept in sync with `../docs/` per the Dual-Docs rule in `AGENTS.md`.
+- Version SSOT: `hsync_common/constants.py::HSYNC_VERSION`. Protocol versions:
+  `hsync_common/protocol/handshake.py::PROTOCOL_VERSION_REST`; `rdv/1` in
+  `hsync_common/protocol/rendezvous.py::PROTOCOL_VERSION_RDV`.
+- Header names, content types and the client-name validator live in
+  `hsync_common/constants.py`; consumers never redefine them.
+- Consumed as a Poetry path dependency (`develop = true`) by client, server and
+  desktop; mirrored in Kotlin by android.
+- Contract artifacts (OpenAPI, WS/p2p/rdv schemas, fixtures) are generated from
+  the Python SSOT, committed and drift-tested — see [architecture.md](architecture.md).

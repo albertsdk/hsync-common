@@ -8,19 +8,14 @@ The project maintains two distinct documentation environments. You must understa
 1. **`llm-wiki/` (Internal/Agent Knowledge Base)**: An agent-readable, structured map of the application's architecture, logic, and internal code references.
 2. **`docs/` (End-User Technical Documentation)**: Human-readable documentation, user guides, and public API references meant for the final user.
 
-### 1. Docs-First Workflow (Mandatory)
-* **Read Before Exploring or Modifying Code**: Before exploring or modifying application code, you **MUST** first consult the internal wiki, starting from `llm-wiki/README.md`, and then drill down into the specific `llm-wiki/` file(s) relevant to the task. Administrative, repository-inspection, and documentation-only operations may use a proportionate subset of this workflow.
-* **Index-Driven Navigation**: Use `llm-wiki/README.md` as the map: identify which module/feature/data-model docs are relevant, read them, and follow their `path/to/file.py::symbol` references to reach the right code directly instead of blindly searching the whole repository.
-* **Docs Guide the Search**: Treat `llm-wiki/` as the first search surface. Codebase-wide exploration is a **fallback** for what the wiki does not yet cover.
-* **Rendezvous on Absence**: If a specific doc does not exist or lacks relevant content, note the gap and create/extend it as part of the task. A missing doc is never an excuse to skip the docs-first step.
+### 1. Wiki-First Navigation
+* **Start from the map**: before exploring or changing code, read `llm-wiki/README.md` and the page(s) for the area you touch, then follow their `path::symbol` references into the code. Documentation-only and repository-inspection tasks may skip this.
+* **The code is the source of truth**: the wiki tells you where to look, which invariants hold and why; it does not replace reading the code. When the two disagree, fix the wiki.
 
-### 2. Mandatory Dual-Synchronization
-* **Code & Docs Are One Change**: Whenever you **add, modify, or remove** any relevant element of the application, you **MUST** update the documentation **within the same task**.
-* **Assess the Impact (The Dual Update)**:
-  * *Internal Changes* (Refactoring, internal schemas, private logic): You must update the relevant files in **`llm-wiki/`**.
-  * *User-Facing Changes* (Public APIs, CLI commands, features, configuration files): You must update the internal architecture in **`llm-wiki/`** AND the user guides/technical specs in **`docs/`**.
-* **No Stale Docs**: Leaving either `llm-wiki/` or `docs/` out of sync with the code is **STRICTLY PROHIBITED**. If you cannot fully document a change in both places, the task is **not complete**.
-* **Semantic Changes Only**: Update documentation when the documented architecture, behavior, contract, configuration, or operational procedure changes. Pure formatting, behavior-preserving refactoring, and test-only changes do not require documentation churn unless they reveal that existing documentation is inaccurate.
+### 2. What to Keep in Sync
+* **`docs/` (user docs)**: a change to user-visible behaviour, commands, options, configuration, defaults or procedures updates `docs/` in the same task; removed features lose their docs.
+* **`llm-wiki/` (agent map)**: update it in the same task only when a change alters what the wiki records — module layout or entry points, an invariant or ordering rule, a cross-repo contract, or a decision and its rationale. Behaviour-preserving refactors, new helpers, new tests and changed values need no wiki edit, except fixing references that no longer resolve.
+* **Reference check**: `python scripts/dev/check_doc_links.py` (also `make docs-link-check` from the workspace root, and in CI) fails when a wiki `path::symbol` or relative link stops resolving; run it after moving or renaming code.
 
 ### 3. Directory Structures
 Both doc sets are versioned with their project and committed in the same change
@@ -43,7 +38,7 @@ index `README.md` honest about what actually exists.
   * Add domain-appropriate guides when relevant (e.g. `docs/api.md` for a service exposing endpoints; configuration/security/setup guides) and omit what does not apply (an internal library or an app with no public API needs no `api.md`).
 
 ### 4. Content & Style Rules
-* **For `llm-wiki/` (Concise & Factual)**: Write for an LLM consumer. Use bullet lists, tables, and clear headings. Avoid duplication. Reference the relevant source location using the `path/to/file.py::symbol` pattern (`::` followed by the exact function/class/constant/module-level name; methods qualify their owner, e.g. `file.py::Class.method`). **Never use line numbers** (`file.py:123`): they drift on every edit. Do not duplicate large code blocks; describe intent and point to the code.
+* **For `llm-wiki/` (Map, Not Mirror)**: Write for an LLM consumer, in bullets and tables. Record only what the code does not say quickly: where things live, how components interact, invariants and ordering rules, cross-repo contracts, and the *why*. Do not restate control flow, defaults, flags, env vars or enum members: point to the owning symbol with `path/to/file.py::symbol` (methods `Class.method`; cross-repo paths start with the sibling repo, e.g. `hsync-common/hsync_common/x.py::name`). **Never use line numbers.** Link to `docs/internal/` instead of repeating its diagrams or narratives.
 * **For `docs/` (Clear & Explanatory)**: Write for a human developer/user. Provide context, practical examples, and clear step-by-step guides. Do NOT expose internal routing or private function names here; focus on the public interface.
 * **Keep the Indexes Honest**: When you add, rename, or delete a doc file in either directory, update the respective `README.md` in the same change.
 
@@ -94,4 +89,4 @@ The wiki must describe the code as it is **now**. Accumulated inaccuracies come 
 * **Historical mentions must be explicit.** A sentence about removed code is allowed only with an explicit historical marker (e.g. "the old `x.py` shim was removed"); otherwise delete it with the code.
 * **Unambiguous cross-repo references.** Use a repository-relative link or a fully qualified `repo/path::symbol`; a bare sibling path (e.g. `hsync_client/p2p.py`) becomes ambiguous as soon as either repository renames the module.
 * **One responsibility per page.** Split a page when it describes areas that change independently, so a code change touches the smallest possible doc surface.
-* **Verify reference integrity before completion.** Every `path::symbol` must resolve (file exists, declaration exists), every backticked path and markdown link/anchor must exist, and every quoted derived value must match its owning symbol. Correct or delete stale references in the same task: an unresolved reference is a task defect, not a follow-up.
+* **Verify reference integrity before completion.** Every `path::symbol` must resolve (file exists, declaration exists) and every relative link must exist — `python scripts/dev/check_doc_links.py` checks both; backticked paths, anchors and every quoted derived value must match its owning symbol. Correct or delete stale references in the same task: an unresolved reference is a task defect, not a follow-up.

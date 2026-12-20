@@ -290,7 +290,8 @@ class TestFindBrokenAnchors:
         assert warnings == []
 
     def test_cross_project_anchor_in_enforced_wiki_skipped(self, tmp_path: Path):
-        # An hsync-server wiki anchor pointing at hsync-client is not validated.
+        # An hsync-server wiki anchor pointing at hsync-client is not validated
+        # when hsync-client is not checked out next to it.
         _, wiki, _ = self._make_py_wiki(tmp_path, "hsync-server", "hsync_server")
         (wiki / "README.md").write_text("v `hsync_client/constants.py::ActionLabel`")
 
@@ -299,6 +300,33 @@ class TestFindBrokenAnchors:
         assert errors == []
         assert warnings == []
         assert checked == 0
+
+    @pytest.mark.parametrize(
+        "anchor",
+        ["hsync-common/hsync_common/fs.py::{sym}", "hsync_common/fs.py::{sym}"],
+    )
+    def test_cross_project_anchor_validated_when_sibling_present(self, tmp_path: Path, anchor: str):
+        _, wiki, _ = self._make_py_wiki(tmp_path, "hsync-server", "hsync_server")
+        _, _, common_pkg = self._make_py_wiki(tmp_path, "hsync-common", "hsync_common")
+        (common_pkg / "fs.py").write_text("def atomic_write():\n    pass\n")
+        (wiki / "README.md").write_text(
+            f"ok `{anchor.format(sym='atomic_write')}` bad `{anchor.format(sym='gone')}`"
+        )
+        server_wiki = tmp_path / "hsync-server" / "llm-wiki"
+
+        errors, _, checked = cdl.find_broken_anchors(tmp_path / "hsync-server")
+
+        assert checked == 2
+        assert errors == [(server_wiki / "README.md", anchor.format(sym="gone"))]
+
+    def test_cross_project_anchor_missing_file_fails_when_sibling_present(self, tmp_path: Path):
+        _, wiki, _ = self._make_py_wiki(tmp_path, "hsync-server", "hsync_server")
+        self._make_py_wiki(tmp_path, "hsync-common", "hsync_common")
+        (wiki / "README.md").write_text("v `hsync-common/hsync_common/gone.py::x`")
+
+        errors, _, _ = cdl.find_broken_anchors(tmp_path / "hsync-server")
+
+        assert len(errors) == 1
 
     def test_hsync_rendezvous_legacy_line_is_fatal(self, tmp_path: Path):
         proj = tmp_path / "hsync-rendezvous"
