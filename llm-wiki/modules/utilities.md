@@ -49,6 +49,9 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   startup port resolution, desktop endpoint grammar/trust pre-flight/probe). The fallback
   port is tried only for an address left on the default port; the
   `hsync_common/endpoint.py::server_fallback_url` helper builds it.
+  `hsync_common/endpoint.py::url_host_port` is the one "which default port for this
+  URL" rule: it returns `(host, port)` with the port always resolved (`None` for a
+  URL with no host or an out-of-range port).
 - Far-future mtime clamp: `CORRECTED_MTIME_MAX_FUTURE_SKEW`
   (`hsync_common/constants.py::CORRECTED_MTIME_MAX_FUTURE_SKEW`, ADR-0023) is the only
   definition; consumers reach it through the `clock.py` clamp helpers.
@@ -361,7 +364,8 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   client inbound `renamed` event) refuses a move that turns a link confined now
   into one escaping at its destination; a link that already points outside is
   refused wherever it is used, so it does not block the move,
-  `is_safe_symlink_target` (SSOT, shared with the server; an embedded NUL is
+  `is_safe_symlink_target` (SSOT, shared with the server; a link with no known
+  target is never safe; an embedded NUL is
   rejected explicitly, since `Path.resolve(strict=False)` is lexical on a missing
   target). Confinement compares the Win32 extended-length form without its
   `\\?\`/`\\?\UNC\` prefix (`_comparable_path`), so an in-bucket link is not

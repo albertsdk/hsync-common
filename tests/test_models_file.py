@@ -101,22 +101,22 @@ class TestFileInit:
         assert f.size == 100
         assert f.sha256sum == "abc123"
 
-    def test_none_filepath(self):
-        f = File()
-        assert f.filepath is None
+    def test_empty_filepath_has_no_name(self):
+        f = File("")
+        assert f.filepath == ""
         assert f.name is None
 
     def test_time_as_int(self):
-        f = File(mtime=1_000_000)
+        f = File("a.txt", mtime=1_000_000)
         assert f.mtime == 1_000_000
 
     def test_time_as_datetime(self):
         dt = datetime(2025, 1, 1, tzinfo=UTC)
-        f = File(mtime=dt)
+        f = File("a.txt", mtime=dt)
         assert f.mtime == int(dt.timestamp())
 
     def test_time_as_isoformat_string(self):
-        f = File(mtime="2025-01-01T00:00:00+00:00")
+        f = File("a.txt", mtime="2025-01-01T00:00:00+00:00")
         assert isinstance(f.mtime, int)
         # Pin the exact parsed value: an int cast of "now" would also satisfy
         # isinstance but would be a parsing regression.
@@ -124,10 +124,10 @@ class TestFileInit:
 
     def test_invalid_time_string_raises(self):
         with pytest.raises(ValueError):
-            File(mtime="not-a-timestamp")
+            File("a.txt", mtime="not-a-timestamp")
 
     def test_none_time(self):
-        f = File()
+        f = File("a.txt")
         assert f.ctime is None
         assert f.mtime is None
 
@@ -136,7 +136,7 @@ class TestFileInit:
         # unless explicitly rejected (same guard as TombstoneStore).
         # _parse_time returns None for unrecognized types, so a bool timestamp
         # is treated the same as an explicit None.
-        f = File(mtime=True)
+        f = File("a.txt", mtime=True)
         assert f.mtime is None
 
 

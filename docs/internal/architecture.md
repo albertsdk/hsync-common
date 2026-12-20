@@ -129,7 +129,7 @@ The `File` class represents a file with its synchronization metadata:
 
 | Attribute     | Type             | Description                              |
 |---------------|------------------|------------------------------------------|
-| `filepath`    | `str \| None`    | Full path to the file                    |
+| `filepath`    | `str`            | Full path to the file                    |
 | `name`        | `str \| None`    | Base filename (derived from filepath)    |
 | `ctime`       | `int \| None`    | Creation time (Unix timestamp)           |
 | `mtime`       | `int \| None`    | Modification time (Unix timestamp)       |

@@ -25,7 +25,8 @@ wire shape. Re-exported from `hsync_common/models/__init__.py`.
 ## File
 
 - Attributes: `filepath, name, ctime, mtime, size, sha256sum, permissions`
-  (constructor `models/file.py`). `permissions` is an **octal string**
+  (constructor `models/file.py`); `filepath` is a required `str`, like
+  `Symlink.filepath` (`name` is `None` only for an empty path). `permissions` is an **octal string**
   (e.g. `"644"`), produced via `permissions.canonical_permissions`
   (`File.get`/`Dir.get`, see utilities).
 - SHA-256 cache keyed by `(file_path, content_identity)`: `_get_cached_sha256`

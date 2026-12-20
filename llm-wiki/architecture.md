@@ -100,6 +100,10 @@ its sibling checkout is present.
   live by client/server/desktop without reinstall.
 - Per *Zero Backward Compatibility* (`AGENTS.md`), there are **no compatibility
   shims**: consumers import directly from `hsync_common.*`.
+- The package ships the PEP 561 marker `hsync_common/py.typed`, so every
+  consumer's mypy checks calls against these annotations: a public signature is
+  a typed contract (precise types such as `TypedDict`s, `Literal`s and
+  `Mapping` for read-only parameters, never a bare `dict`).
 - Android does not import Python; it mirrors the SSOT in Kotlin and the shared
   fixtures pin both languages to identical behavior.
 

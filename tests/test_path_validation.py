@@ -618,6 +618,9 @@ class TestWireSymlinkTarget:
 
 
 class TestIsSafeSymlinkTarget:
+    def test_unknown_target_is_unsafe(self, tmp_path):
+        assert not is_safe_symlink_target(str(tmp_path / "ln"), None, str(tmp_path))
+
     def test_relative_target_within_bucket(self, tmp_path):
         assert is_safe_symlink_target(str(tmp_path / "sub" / "ln"), "../f.txt", str(tmp_path))
 

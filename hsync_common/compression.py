@@ -15,7 +15,7 @@ from collections.abc import Iterator
 from io import BytesIO
 from os.path import getsize, splitext
 from threading import local
-from typing import BinaryIO
+from typing import IO
 
 import zstandard as zstd
 from loguru import logger as log
@@ -312,7 +312,7 @@ def decompress_data(data: bytes, max_output_size: int = 100 * 1024 * 1024) -> by
 
 
 def decompress_stream(
-    stream: BinaryIO,
+    stream: IO[bytes],
     max_output_size: int,
     read_size: int = 1024 * 1024,
 ) -> Iterator[bytes]:

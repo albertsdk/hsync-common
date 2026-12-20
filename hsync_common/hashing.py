@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from hashlib import file_digest, sha256
 from hmac import compare_digest
-from typing import BinaryIO, Protocol, TypeGuard
+from typing import IO, Protocol, TypeGuard
 
 from hsync_common.constants import (
     CHUNK_SIZE_LARGE,
@@ -147,7 +147,7 @@ def compute_sha256_stream(stream: BinaryDigestSource) -> str:
 
 
 def digest_of_descriptor(
-    stream: BinaryIO,
+    stream: IO[bytes],
     *,
     length: int | None = None,
     rewind: bool = True,

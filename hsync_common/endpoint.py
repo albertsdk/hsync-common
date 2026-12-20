@@ -303,8 +303,10 @@ def build_https_url(hp: HostPort, default_port: int) -> str:
     return f"https://{_authority_of(hp.host)}:{port}"
 
 
-def url_host_port(url: str, *, https_default: int = 443, http_default: int = 80) -> HostPort | None:
-    """Split *url* into its host and port, defaulting the port by scheme.
+def url_host_port(
+    url: str, *, https_default: int = 443, http_default: int = 80
+) -> tuple[str, int] | None:
+    """Split *url* into its ``(host, port)``, defaulting the port by scheme.
 
     The port is the explicit one when present, else *https_default* for an
     ``https`` URL and *http_default* otherwise. ``None`` when the URL carries no
@@ -323,7 +325,7 @@ def url_host_port(url: str, *, https_default: int = 443, http_default: int = 80)
         return None
     if port is None:
         port = https_default if parsed.scheme == "https" else http_default
-    return HostPort(host=parsed.hostname, port=port)
+    return parsed.hostname, port
 
 
 def server_fallback_url(server_url: str) -> str | None:

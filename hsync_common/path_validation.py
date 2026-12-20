@@ -867,7 +867,7 @@ def wire_symlink_target(symlink_path: str, target: str, bucket_dir: str) -> str 
         return None
 
 
-def is_safe_symlink_target(symlink_path: str, target: str, bucket_dir: str) -> bool:
+def is_safe_symlink_target(symlink_path: str, target: str | None, bucket_dir: str) -> bool:
     """Validate that a symlink target stays within the bucket directory.
 
     Absolute targets must resolve inside *bucket_dir*; relative targets are
@@ -877,12 +877,15 @@ def is_safe_symlink_target(symlink_path: str, target: str, bucket_dir: str) -> b
 
     Args:
         symlink_path: Full path where the symlink will be created.
-        target: The target path the symlink will point to.
+        target: The target path the symlink will point to (a link with no
+            known target is never safe).
         bucket_dir: The bucket directory that must contain the target.
 
     Returns:
         True if the resolved target is within the bucket, False otherwise.
     """
+    if target is None:
+        return False
     return _resolve_target_in_bucket(symlink_path, target, bucket_dir) is not None
 
 

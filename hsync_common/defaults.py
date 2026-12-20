@@ -21,6 +21,8 @@ it emits), tests.
 
 from __future__ import annotations
 
+from typing import Final
+
 __all__ = [
     "BANDWIDTH_MAX_BPS",
     "BANDWIDTH_MIN_BPS",
@@ -116,7 +118,7 @@ SYNC_DIRECTION_DEFAULT = "bidirectional"
 # deletions are ignored), which is what an additive backup target wants. The
 # vocabulary is one contract: the client accepts exactly these values, the
 # desktop offers exactly these options and the Android mirror models them.
-DELETION_POLICY_DEFAULT = "propagate"
+DELETION_POLICY_DEFAULT: Final = "propagate"
 DELETION_POLICIES = ("propagate", "keep")
 
 # Sync trash (ADR-0056). A deletion applied by the engine moves the bytes into a
