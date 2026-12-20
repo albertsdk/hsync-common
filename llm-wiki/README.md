@@ -38,10 +38,10 @@ they are code spans, not hyperlinks.
 - Wire content types SSOT: `CONTENT_TYPE_OCTET_STREAM` / `CONTENT_TYPE_JSON`
   (`hsync_common/constants.py::CONTENT_TYPE_OCTET_STREAM`) shared by client, server and Android.
 - Protocol versions SSOT: `hsync_common/protocol/handshake.py::PROTOCOL_VERSION_REST`
-  (REST `api/1`, WS `ws/1`, p2p `p2p/2`); rendezvous `rdv/1` mirrors `hsync-rendezvous` in
-  `hsync_common/protocol/rendezvous.py::PROTOCOL_VERSION_RDV`.
+  (REST `api/1`, WS `ws/1`, p2p `p2p/2`); rendezvous `rdv/1` in
+  `hsync_common/protocol/rendezvous.py::PROTOCOL_VERSION_RDV`, next to its frame models.
 - Consumed as a Poetry path dependency (`hsync-common = {path = "../hsync-common", develop = true}`) by client, server, desktop; mirrored in Kotlin by android.
-- Contract artifacts (committed snapshots, generated from Python SSOT and drift-tested): `protocol/rest/openapi.json`, `protocol/ws/ws-schema.json`, `protocol/p2p/txt-schema.json`, `protocol/p2p/wss-schema.json`, `protocol/p2p/sources-schema.json`, `protocol/fixtures/`.
+- Contract artifacts (committed snapshots, generated from Python SSOT and drift-tested): `protocol/rest/openapi.json`, `protocol/ws/ws-schema.json`, `protocol/p2p/txt-schema.json`, `protocol/p2p/wss-schema.json`, `protocol/p2p/sources-schema.json`, `protocol/rdv/rdv-schema.json`, `protocol/fixtures/`.
 
 ## Conventions used in this wiki
 

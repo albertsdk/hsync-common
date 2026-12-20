@@ -74,17 +74,22 @@ invalid and must not be contacted. Non-serving slaves need not advertise either.
 ## Cross-network channel (`rdv/1`)
 
 The same election inputs reach the election through the `rdv/1` rendezvous
-channel (SSOT: `hsync-rendezvous/protocol-spec/rdv-1.md`): `register` carries
+channel ([rdv-protocol.md](rdv-protocol.md)): `register` carries
 `server_ready`, `prefer_master`, `never_master`, `inbound` and `epoch`, plus
 `sync_direction` (optional; defaults `false`/`false`/`false`/`false`/`0`/
 `bidirectional`) and every `query` peer echoes them, so a
 peer discovered through the rendezvous channel ranks exactly like an mDNS
 discovered one. A changed value requires a new
-`register`. They are **unauthenticated claims**, like the advisory `capacity`
-hint: the rendezvous never interprets them, and the data plane authenticates
-identity by certificate pinning. The client mirror and the canonical fixtures
-live in `hsync_common.protocol.rendezvous` / `hsync-rendezvous/fixtures/` (the drift
-test keeps the two copies byte-identical).
+`register`. The rendezvous never interprets them, and the data plane
+authenticates identity by certificate pinning. A client with a group key signs
+its advertisement with `adv_mac` (`HMAC-SHA256` over `cid`, `bucket`, `group`,
+`cert_fp` and the six election fields, keyed with the group key; ADR-0066). The
+rendezvous relays it unchanged. A keyed client honours a rendezvous peer's
+advertisement only when the MAC verifies; any other rendezvous peer stays
+listed but is non-electable (`server_ready`, `prefer_master` and `inbound`
+false, `never_master` true, `epoch` 0). A keyless client cannot tell a forged
+advertisement from a real one, so for it they remain **unauthenticated
+claims**, like the advisory `capacity` hint.
 
 The mDNS record and the `rdv/1` channel are complementary, not exclusive: a
 client always advertises and browses mDNS, and adds the rendezvous channel when one
@@ -723,6 +728,30 @@ immediately, but only demotes a master whose record is already stale: a
 transient local-link blip leaves the incumbent in place, so the surviving peers
 do not split-brain.
 
+**Graceful departure.** A master whose process shuts down closes every slave
+WebSocket with close code `P2P_WS_CLOSE_GOING_AWAY` (RFC 6455 *Going Away*,
+`hsync_common.protocol.p2p`). That close is positive evidence that the master
+stopped, so a slave that receives it removes the master from its candidate set
+at once and elects the successor without waiting out the peer timeout. For a
+short quarantine it then ignores further records of that CID, because the
+master's last mDNS updates are still published while it shuts down; a master
+that restarts is re-admitted by its next heartbeat after the window. The mDNS
+goodbye cannot replace this signal: the master closes its WebSockets before it
+unregisters, and a slave that reconnected in between is marked live, so the
+goodbye reaches it as "WSS-connected" and is ignored. A role yield (ADR-0027) is
+not a departure — the node stays a live peer — and keeps the normal close
+(`1000`). A peer that does not honour the code falls back to the
+heartbeat-window failover above.
+
+**Crash with a refused port.** A master that crashes sends no close. A slave
+whose WebSocket drops without `1001` dials the master's port once. If the
+connection is **refused**, the host is up but no process listens, so the master
+is gone: the slave treats it as a departure (same removal and quarantine) and
+elects the successor at once. A timeout or an unreachable host proves nothing,
+because a link blip looks the same, and leaves the master to the
+heartbeat-window failover. A relayed session is not probed: its port is a local
+tunnel.
+
 **Cross-network liveness.** A peer discovered through the rendezvous channel is
 only re-seen when its CID is drawn in the node's random sample, and samples
 arrive at the rendezvous lease cadence
@@ -789,9 +818,10 @@ cd hsync-common
 .venv/bin/python scripts/export_protocol_schemas.py
 ```
 
-To regenerate **and** copy the fixtures into `hsync-android` in one step, run
-`scripts/sync_android_fixtures.py` (`--check` verifies only); the
-`TestAndroidFixtureParity` test enforces byte-for-byte equality.
+To regenerate **and** copy the fixtures into `hsync-android` (and the
+rendezvous fixtures and schema into `hsync-rendezvous`) in one step, run
+`scripts/sync_protocol_mirrors.py` (`--check` verifies only); the parity tests
+enforce byte-for-byte equality.
 
 ## Causal tombstones (deletion gossip)
 
@@ -919,6 +949,19 @@ common `on_closed` case), aligned with the near-instant master→slave path; the
 conservative 5 s guard remains only for platforms/fallbacks without a close
 signal.
 
+### Load shedding (`Retry-After`)
+
+The serving listener admits a bounded share of its workers per requesting
+host, and a bounded request rate. A request over either limit is refused
+before any work: `503` (in-flight share) or `429` (rate), both carrying a
+`Retry-After` delay in seconds (`P2P_ADMISSION_RETRY_AFTER_S`,
+`hsync_common.protocol.p2p`). A requester treats a refusal that names a
+`Retry-After` as a **deferral**: it waits that long and re-sends without
+counting the refusal as a failed attempt, within a bounded total time. A
+refusal without `Retry-After` (for example a listener that is not serving
+any role, during a master handover) is a failure that the requester retries
+only within its normal attempt budget. Waiting on it is pointless.
+
 ## Security
 
 The election above decides *who serves*; this section decides *who to trust*. The
@@ -934,7 +977,10 @@ group reached through a `rdv/1` rendezvous — and degrades safely on an
 
 - Discovery (mDNS/TXT on a LAN, or the rendezvous channel) is **unauthenticated**:
   any host can advertise any `cid`, `bucket` or flag. Discovery data is
-  therefore a hint, never proof.
+  therefore a hint, never proof. The only exception is the rendezvous election
+  advertisement of a client that holds a group key: it is ignored unless its
+  `adv_mac` verifies, so a stranger on an open bucket cannot take the master
+  role.
 - The p2p transport is **HTTPS/WSS only**: there is no plain-HTTP path. A master
   serves over TLS and advertises its certificate fingerprint in `cert_fp`. TLS
   gives **confidentiality and integrity** against passive eavesdroppers, but the

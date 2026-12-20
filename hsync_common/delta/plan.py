@@ -32,7 +32,12 @@ __all__ = [
     "plan_delta_download",
 ]
 
-DeltaRefusalReason = Literal["literal_payload_too_large", "too_many_changed_blocks"]
+# ``delta_budget_exhausted``: the hub's per-account literal-payload budget is
+# full (``DeltaTokenStore`` per-issuer caps); the peer falls back exactly as for
+# an unworthwhile delta. Consumers read ``reason`` as a free-form string.
+DeltaRefusalReason = Literal[
+    "literal_payload_too_large", "too_many_changed_blocks", "delta_budget_exhausted"
+]
 
 
 class DeltaRefusalDict(TypedDict):

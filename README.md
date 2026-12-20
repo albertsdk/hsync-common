@@ -1,30 +1,13 @@
 <p align="center">
-  <img src="docs/assets/hsync-logo-horizontal.svg" alt="HSYNC logo" width="300">
+  <img src="docs/assets/hsync-common-social-preview.png" alt="HSYNC Common — The shared library and wire protocol. Models, protocol, delta transfer, hashing, and ignore rules for every HSYNC app. Python 3.12+, PyPI, BSD-3-Clause. Example: install from PyPI, match a .hsyncignore rule, decide whether a file is worth compressing.">
 </p>
 
-# HSYNC Common Library
-
-**hsync-common** is the shared foundation that all other HSYNC projects build
-upon — data formats, compression, file exclusion rules, and security utilities.
-You don't run it as an application: it is a library used by the client, server
-and desktop application. External integrators can install the published package
-from PyPI; the HSYNC monorepo consumes it as a path dependency.
-
-> [!TIP]
-> **Looking to sync files?** Start with [HSYNC Desktop](https://github.com/albertsdk/hsync-desktop)
-> or [HSYNC Client](https://github.com/albertsdk/hsync-client). This repository is
-> the shared library and wire protocol for integrators — it is not a standalone
-> sync application.
-
-It is also the **single source of truth for the open, versioned wire protocol**:
-the shared models, JSON-Schema builders and committed fixtures live here
-(`hsync_common.protocol`, `docs/protocol.md`, `docs/p2p-protocol.md`), so every
-implementation speaks the same contract. The library sends no telemetry or
-analytics anywhere.
-
-> 👉 **Operational Advisory:** integrators are strongly advised to validate the library's behavior against their own data before relying on it in production.
-
----
+<p align="center">
+  <a href="docs/usage.md">Use the library</a> ·
+  <a href="docs/protocol.md">Protocol</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="https://github.com/albertsdk/hsync">HSYNC ecosystem</a>
+</p>
 
 <p align="center">
   <a href="https://github.com/albertsdk/hsync-common/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/albertsdk/hsync-common/ci.yml?branch=main&amp;label=CI&amp;logo=github" alt="CI build status"></a>
@@ -36,6 +19,26 @@ analytics anywhere.
 </p>
 
 ---
+
+**hsync-common is the shared foundation every HSYNC project builds on**: data
+models, the versioned wire protocol, delta transfer, hashing, compression,
+`.hsyncignore` rules, and security utilities. It is a library, not an
+application: the client, server, desktop app, and rendezvous node consume it,
+and integrators can install it from PyPI. It sends no telemetry or analytics.
+
+> [!TIP]
+> **Looking to sync files?** Start with [HSYNC Desktop](https://github.com/albertsdk/hsync-desktop)
+> or [HSYNC Client](https://github.com/albertsdk/hsync-client).
+
+## What makes hsync-common different
+
+| | Feature | What it means for you |
+| --- | --- | --- |
+| 📜 | **One contract for every app** | The single source of truth for the wire protocol: shared models, JSON-Schema builders, and committed fixtures, so every implementation speaks the same contract. |
+| 📱 | **Mirrored beyond Python** | The Android app reimplements the same contracts in Kotlin against the same fixtures; see [Android Mirroring](docs/android-mirroring.md). |
+| 🧩 | **The code the apps actually run** | rsync-style delta transfer, SHA-256 hashing, zstd compression, and `.hsyncignore` matching are the same functions the client, server, and desktop app use. |
+| 🔐 | **Security primitives** | Path validation against traversal, TLS contexts for trust-on-first-use and pinning, and in-memory rate limiters. |
+| 🧭 | **Decisions on record** | Cross-project design choices are explained in the [Architecture Decision Records](docs/internal/adr/README.md). |
 
 ## Key modules
 
@@ -120,7 +123,7 @@ The other components of the HSYNC ecosystem:
 - [HSYNC Client](https://github.com/albertsdk/hsync-client/blob/main/README.md) — Reference client agent: the `hsync` CLI and its sync engine.
 - [HSYNC Server](https://github.com/albertsdk/hsync-server/blob/main/README.md) — Central sync hub: REST API, WebSocket relay, file storage.
 - [HSYNC Rendezvous](https://github.com/albertsdk/hsync-rendezvous/blob/main/README.md) — Optional Internet rendezvous node for P2P (`rdv/1`; no peer-data log; RAM-only routing).
-- [HSYNC Android](https://github.com/albertsdk/hsync-android/blob/main/README.md) — Android client app. *(in development)*
+- HSYNC Android — Android client app. *(in development; repository not yet public)*
 
 ## Security & Vulnerability Reporting
 
@@ -128,25 +131,27 @@ To report a vulnerability, please use GitHub's **Private Vulnerability Reporting
 
 👉 **[Report a vulnerability](https://github.com/albertsdk/hsync-common/security/advisories/new)**
 
-## 🙋‍♂️ A note from the maintainer
+## A note from the maintainer
 
-This project was born out of the need for a system capable of replicating the contents of a folder from a PC or Android device to a NAS, primarily for backup purposes. Several solutions were already available, but I couldn't find one that met all my requirements. This led to the somewhat questionable decision to develop one from scratch, while also providing an opportunity to gain a deeper understanding of programming languages, algorithms, frameworks, and related technologies.
+HSYNC started from a personal need: replicating a folder from a PC or an Android
+device to a NAS, mainly for backup. None of the tools I tried met all my
+requirements, so I built one, and used it to learn the languages, algorithms,
+and frameworks involved along the way. What began as a hobby has grown into a
+complete ecosystem under continuous development.
 
-Originally conceived as a hobby project, HSYNC has been under continuous development ever since. I believe it has now evolved to the point where its capabilities are comparable to those of commercial solutions, while also offering some distinctive features. As a result, it may also be suitable for deployment in certain production environments.
+HSYNC is developed in spare time. Please keep that in mind when you open an
+issue or a pull request: we are all doing our best to build something useful
+together.
 
-HSYNC is a passion project that I primarily develop and maintain in my spare time. Please keep this in mind when interacting with the project: we're all doing our best to build something great together, but this is not a paid, full-time job for any of us.
-
-## Disclaimer
-
-> [!WARNING]
-> **HSYNC manipulates files and directories** — it creates, overwrites, moves, and deletes data.
-> Misconfiguration, software defects, or other unforeseen conditions may lead to **data loss or
-> corruption**. **Use at your own risk and always keep verified, independent backups.**
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. Although the author has implemented reasonable safety measures, IN NO EVENT SHALL THE AUTHOR OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY — including, without limitation, any direct, indirect, incidental, special, exemplary, or consequential damages, loss of data, or business interruption — WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-This disclaimer supplements, and does not replace, the warranty disclaimer and limitation of liability provisions of the [BSD 3-Clause License](LICENSE), which govern this software.
-
-## License
+## License & disclaimer
 
 Distributed under the [BSD 3-Clause License](LICENSE).
+
+> [!WARNING]
+> HSYNC can create, overwrite, move, and delete files. Misconfiguration, software
+> defects, or unexpected conditions may result in data loss or corruption. Test
+> with non-critical data first and always maintain verified, independent backups.
+
+This disclaimer supplements, and does not replace, the warranty disclaimer and
+limitation of liability of the [BSD 3-Clause License](LICENSE): the software is
+provided "as is", without warranty of any kind.

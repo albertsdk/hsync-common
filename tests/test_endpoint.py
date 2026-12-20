@@ -394,28 +394,20 @@ class TestUrlHostPort:
     """The shared URL -> (host, default-port-by-scheme) derivation."""
 
     def test_https_default_port(self):
-        assert url_host_port("https://h.example.com") == HostPort(host="h.example.com", port=443)
+        assert url_host_port("https://h.example.com") == ("h.example.com", 443)
 
     def test_http_default_port(self):
-        assert url_host_port("http://h.example.com") == HostPort(host="h.example.com", port=80)
+        assert url_host_port("http://h.example.com") == ("h.example.com", 80)
 
     def test_explicit_port_wins(self):
-        assert url_host_port("https://h.example.com:8443") == HostPort(
-            host="h.example.com", port=8443
-        )
+        assert url_host_port("https://h.example.com:8443") == ("h.example.com", 8443)
 
     def test_ipv6_host_is_unbracketed(self):
-        assert url_host_port("https://[2001:db8::1]:8443") == HostPort(
-            host="2001:db8::1", port=8443
-        )
+        assert url_host_port("https://[2001:db8::1]:8443") == ("2001:db8::1", 8443)
 
     def test_custom_scheme_defaults(self):
-        assert url_host_port("https://h.example.com", http_default=9753) == HostPort(
-            host="h.example.com", port=443
-        )
-        assert url_host_port("http://h.example.com", http_default=9753) == HostPort(
-            host="h.example.com", port=9753
-        )
+        assert url_host_port("https://h.example.com", http_default=9753) == ("h.example.com", 443)
+        assert url_host_port("http://h.example.com", http_default=9753) == ("h.example.com", 9753)
 
     def test_missing_hostname_is_none(self):
         assert url_host_port("file:///tmp/x") is None

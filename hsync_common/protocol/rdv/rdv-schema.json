@@ -1,0 +1,1122 @@
+{
+  "$defs": {
+    "Endpoint": {
+      "additionalProperties": false,
+      "description": "An advertised listen endpoint (``register.endpoints[]``, ``peers[].endpoints``).",
+      "properties": {
+        "host": {
+          "description": "IP literal or LDH DNS name a remote peer can dial",
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Host",
+          "type": "string"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Port",
+          "type": "integer"
+        },
+        "proto": {
+          "enum": [
+            "tcp",
+            "udp"
+          ],
+          "title": "Proto",
+          "type": "string"
+        }
+      },
+      "required": [
+        "proto",
+        "host",
+        "port"
+      ],
+      "title": "Endpoint",
+      "type": "object"
+    },
+    "ObservedEndpoint": {
+      "additionalProperties": false,
+      "description": "The source endpoint the node observed (STUN echo in ``ack``).",
+      "properties": {
+        "ip": {
+          "title": "Ip",
+          "type": "string"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Port",
+          "type": "integer"
+        },
+        "proto": {
+          "enum": [
+            "tcp",
+            "udp"
+          ],
+          "title": "Proto",
+          "type": "string"
+        }
+      },
+      "required": [
+        "proto",
+        "ip",
+        "port"
+      ],
+      "title": "ObservedEndpoint",
+      "type": "object"
+    },
+    "RdvAck": {
+      "additionalProperties": false,
+      "description": "Reply to ``register``/``refresh``: the observed endpoint and the record TTL.",
+      "properties": {
+        "observed_endpoint": {
+          "$ref": "#/$defs/ObservedEndpoint"
+        },
+        "protocol_version": {
+          "const": "rdv/1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "retry_after": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retry After"
+        },
+        "server_time": {
+          "title": "Server Time",
+          "type": "string"
+        },
+        "ttl": {
+          "maximum": 3600,
+          "minimum": 1,
+          "title": "Ttl",
+          "type": "integer"
+        },
+        "type": {
+          "const": "ack",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "type",
+        "observed_endpoint",
+        "ttl",
+        "server_time"
+      ],
+      "title": "RdvAck",
+      "type": "object"
+    },
+    "RdvFrame": {
+      "discriminator": {
+        "mapping": {
+          "leave": "#/$defs/RdvLeave",
+          "query": "#/$defs/RdvQuery",
+          "refresh": "#/$defs/RdvRefresh",
+          "register": "#/$defs/RdvRegister",
+          "relay_attach": "#/$defs/RdvRelayAttach",
+          "relay_connect": "#/$defs/RdvRelayConnect",
+          "relay_listen": "#/$defs/RdvRelayListen",
+          "relay_ping": "#/$defs/RdvRelayPing"
+        },
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/RdvRegister"
+        },
+        {
+          "$ref": "#/$defs/RdvRefresh"
+        },
+        {
+          "$ref": "#/$defs/RdvLeave"
+        },
+        {
+          "$ref": "#/$defs/RdvQuery"
+        },
+        {
+          "$ref": "#/$defs/RdvRelayListen"
+        },
+        {
+          "$ref": "#/$defs/RdvRelayPing"
+        },
+        {
+          "$ref": "#/$defs/RdvRelayConnect"
+        },
+        {
+          "$ref": "#/$defs/RdvRelayAttach"
+        }
+      ]
+    },
+    "RdvLeave": {
+      "additionalProperties": false,
+      "description": "Announce departure (honoured only from the record's owner).",
+      "properties": {
+        "bucket": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$",
+          "title": "Bucket",
+          "type": "string"
+        },
+        "bucket_token": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bucket Token"
+        },
+        "cid": {
+          "pattern": "^[A-Za-z0-9]{21}$",
+          "title": "Cid",
+          "type": "string"
+        },
+        "protocol_version": {
+          "const": "rdv/1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "type": {
+          "const": "leave",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "cid",
+        "bucket",
+        "type"
+      ],
+      "title": "RdvLeave",
+      "type": "object"
+    },
+    "RdvPeer": {
+      "additionalProperties": false,
+      "description": "One peer of a ``response`` sample, relayed from its ``register``.\n\n``reachable`` is false when the peer advertised no endpoint: there is then no\naddress a third party can dial. ``capacity`` and the election advertisement\nare advisory and unauthenticated; ``adv_mac`` (when the peer sent one) lets\na key holder authenticate the advertisement.",
+      "properties": {
+        "adv_mac": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Adv Mac"
+        },
+        "bucket": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$",
+          "title": "Bucket",
+          "type": "string"
+        },
+        "capacity": {
+          "maximum": 32,
+          "minimum": 0,
+          "title": "Capacity",
+          "type": "integer"
+        },
+        "cert_fp": {
+          "description": "SHA-256 digest: sha256:<hex>, bare hex or grouped hex",
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Cert Fp",
+          "type": "string"
+        },
+        "cid": {
+          "pattern": "^[A-Za-z0-9]{21}$",
+          "title": "Cid",
+          "type": "string"
+        },
+        "connected": {
+          "maximum": 9007199254740992,
+          "minimum": 0,
+          "title": "Connected",
+          "type": "integer"
+        },
+        "endpoints": {
+          "items": {
+            "$ref": "#/$defs/Endpoint"
+          },
+          "maxItems": 16,
+          "title": "Endpoints",
+          "type": "array"
+        },
+        "epoch": {
+          "maximum": 9007199254740992,
+          "minimum": 0,
+          "title": "Epoch",
+          "type": "integer"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group"
+        },
+        "inbound": {
+          "title": "Inbound",
+          "type": "boolean"
+        },
+        "never_master": {
+          "title": "Never Master",
+          "type": "boolean"
+        },
+        "prefer_master": {
+          "title": "Prefer Master",
+          "type": "boolean"
+        },
+        "reachable": {
+          "title": "Reachable",
+          "type": "boolean"
+        },
+        "server_ready": {
+          "title": "Server Ready",
+          "type": "boolean"
+        },
+        "sync_direction": {
+          "enum": [
+            "bidirectional",
+            "upload-only",
+            "download-only"
+          ],
+          "title": "Sync Direction",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cid",
+        "endpoints",
+        "cert_fp",
+        "bucket",
+        "version",
+        "capacity",
+        "connected",
+        "reachable",
+        "server_ready",
+        "prefer_master",
+        "never_master",
+        "inbound",
+        "epoch",
+        "sync_direction"
+      ],
+      "title": "RdvPeer",
+      "type": "object"
+    },
+    "RdvQuery": {
+      "additionalProperties": false,
+      "description": "Ask for a random sample of the bucket's peers (never a targeted lookup).",
+      "properties": {
+        "bucket": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$",
+          "title": "Bucket",
+          "type": "string"
+        },
+        "bucket_token": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bucket Token"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group"
+        },
+        "limit": {
+          "default": 20,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "protocol_version": {
+          "const": "rdv/1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "type": {
+          "const": "query",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "type",
+        "bucket"
+      ],
+      "title": "RdvQuery",
+      "type": "object"
+    },
+    "RdvRefresh": {
+      "additionalProperties": false,
+      "description": "Renew the record's TTL; ``connected`` is the only value it may update.",
+      "properties": {
+        "bucket": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$",
+          "title": "Bucket",
+          "type": "string"
+        },
+        "bucket_token": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bucket Token"
+        },
+        "cid": {
+          "pattern": "^[A-Za-z0-9]{21}$",
+          "title": "Cid",
+          "type": "string"
+        },
+        "connected": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740992,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Connected"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group"
+        },
+        "protocol_version": {
+          "const": "rdv/1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "type": {
+          "const": "refresh",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "cid",
+        "bucket",
+        "type"
+      ],
+      "title": "RdvRefresh",
+      "type": "object"
+    },
+    "RdvRegister": {
+      "additionalProperties": false,
+      "description": "Announce presence in a bucket (first contact, and any advertisement change).\n\n``capacity`` is the advisory service-capacity hint; the election\nadvertisement and ``adv_mac`` are relayed verbatim on every ``query`` peer.\n``refresh`` never changes them: a new value requires a new ``register``.",
+      "properties": {
+        "adv_mac": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Adv Mac"
+        },
+        "bucket": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$",
+          "title": "Bucket",
+          "type": "string"
+        },
+        "bucket_token": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bucket Token"
+        },
+        "capacity": {
+          "default": 0,
+          "maximum": 32,
+          "minimum": 0,
+          "title": "Capacity",
+          "type": "integer"
+        },
+        "cert_fp": {
+          "description": "SHA-256 digest: sha256:<hex>, bare hex or grouped hex",
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Cert Fp",
+          "type": "string"
+        },
+        "cid": {
+          "pattern": "^[A-Za-z0-9]{21}$",
+          "title": "Cid",
+          "type": "string"
+        },
+        "connected": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740992,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Connected"
+        },
+        "endpoints": {
+          "items": {
+            "$ref": "#/$defs/Endpoint"
+          },
+          "maxItems": 16,
+          "title": "Endpoints",
+          "type": "array"
+        },
+        "epoch": {
+          "default": 0,
+          "maximum": 9007199254740992,
+          "minimum": 0,
+          "title": "Epoch",
+          "type": "integer"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group"
+        },
+        "inbound": {
+          "default": false,
+          "title": "Inbound",
+          "type": "boolean"
+        },
+        "never_master": {
+          "default": false,
+          "title": "Never Master",
+          "type": "boolean"
+        },
+        "prefer_master": {
+          "default": false,
+          "title": "Prefer Master",
+          "type": "boolean"
+        },
+        "protocol_version": {
+          "const": "rdv/1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "server_ready": {
+          "default": false,
+          "title": "Server Ready",
+          "type": "boolean"
+        },
+        "sync_direction": {
+          "default": "bidirectional",
+          "enum": [
+            "bidirectional",
+            "upload-only",
+            "download-only"
+          ],
+          "title": "Sync Direction",
+          "type": "string"
+        },
+        "type": {
+          "const": "register",
+          "title": "Type",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "cid",
+        "bucket",
+        "type",
+        "cert_fp",
+        "version"
+      ],
+      "title": "RdvRegister",
+      "type": "object"
+    },
+    "RdvRelayAttach": {
+      "additionalProperties": false,
+      "description": "Attach a fresh stream to one relayed session; the rest of it is opaque.",
+      "properties": {
+        "bucket": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$",
+          "title": "Bucket",
+          "type": "string"
+        },
+        "bucket_token": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bucket Token"
+        },
+        "cid": {
+          "pattern": "^[A-Za-z0-9]{21}$",
+          "title": "Cid",
+          "type": "string"
+        },
+        "protocol_version": {
+          "const": "rdv/1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "relay_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Relay Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "relay_attach",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "cid",
+        "bucket",
+        "type",
+        "relay_id"
+      ],
+      "title": "RdvRelayAttach",
+      "type": "object"
+    },
+    "RdvRelayConnect": {
+      "additionalProperties": false,
+      "description": "Ask to be paired with ``target_cid``'s listener on a fresh stream.",
+      "properties": {
+        "bucket": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$",
+          "title": "Bucket",
+          "type": "string"
+        },
+        "bucket_token": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bucket Token"
+        },
+        "cid": {
+          "pattern": "^[A-Za-z0-9]{21}$",
+          "title": "Cid",
+          "type": "string"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group"
+        },
+        "protocol_version": {
+          "const": "rdv/1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "target_cid": {
+          "pattern": "^[A-Za-z0-9]{21}$",
+          "title": "Target Cid",
+          "type": "string"
+        },
+        "type": {
+          "const": "relay_connect",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "cid",
+        "bucket",
+        "type",
+        "target_cid"
+      ],
+      "title": "RdvRelayConnect",
+      "type": "object"
+    },
+    "RdvRelayError": {
+      "additionalProperties": false,
+      "description": "Node to client: a relay request was refused.",
+      "properties": {
+        "error": {
+          "enum": [
+            "token_required",
+            "rate_limited",
+            "overloaded",
+            "relay_unavailable"
+          ],
+          "title": "Error",
+          "type": "string"
+        },
+        "protocol_version": {
+          "const": "rdv/1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "retry_after": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retry After"
+        },
+        "type": {
+          "const": "relay_error",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "type",
+        "error"
+      ],
+      "title": "RdvRelayError",
+      "type": "object"
+    },
+    "RdvRelayIncoming": {
+      "additionalProperties": false,
+      "description": "Node to listener: requester ``cid`` wants one session, attachable for ``expires_in`` s.",
+      "properties": {
+        "cid": {
+          "pattern": "^[A-Za-z0-9]{21}$",
+          "title": "Cid",
+          "type": "string"
+        },
+        "expires_in": {
+          "maximum": 3600,
+          "minimum": 1,
+          "title": "Expires In",
+          "type": "integer"
+        },
+        "protocol_version": {
+          "const": "rdv/1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "relay_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Relay Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "relay_incoming",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "type",
+        "relay_id",
+        "cid",
+        "expires_in"
+      ],
+      "title": "RdvRelayIncoming",
+      "type": "object"
+    },
+    "RdvRelayListen": {
+      "additionalProperties": false,
+      "description": "Register a data-relay listener; its stream becomes the control stream.",
+      "properties": {
+        "bucket": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$",
+          "title": "Bucket",
+          "type": "string"
+        },
+        "bucket_token": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bucket Token"
+        },
+        "cid": {
+          "pattern": "^[A-Za-z0-9]{21}$",
+          "title": "Cid",
+          "type": "string"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group"
+        },
+        "protocol_version": {
+          "const": "rdv/1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "type": {
+          "const": "relay_listen",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "cid",
+        "bucket",
+        "type"
+      ],
+      "title": "RdvRelayListen",
+      "type": "object"
+    },
+    "RdvRelayListening": {
+      "additionalProperties": false,
+      "description": "Node to listener: the relay listener is registered.",
+      "properties": {
+        "protocol_version": {
+          "const": "rdv/1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "ttl": {
+          "maximum": 3600,
+          "minimum": 1,
+          "title": "Ttl",
+          "type": "integer"
+        },
+        "type": {
+          "const": "relay_listening",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "type",
+        "ttl"
+      ],
+      "title": "RdvRelayListening",
+      "type": "object"
+    },
+    "RdvRelayOk": {
+      "additionalProperties": false,
+      "description": "Node to requester: the pairing exists and the stream is now opaque.",
+      "properties": {
+        "protocol_version": {
+          "const": "rdv/1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "relay_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Relay Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "relay_ok",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "type",
+        "relay_id"
+      ],
+      "title": "RdvRelayOk",
+      "type": "object"
+    },
+    "RdvRelayPing": {
+      "additionalProperties": false,
+      "description": "Keepalive on a listener control stream (no reply).",
+      "properties": {
+        "bucket": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$",
+          "title": "Bucket",
+          "type": "string"
+        },
+        "cid": {
+          "pattern": "^[A-Za-z0-9]{21}$",
+          "title": "Cid",
+          "type": "string"
+        },
+        "protocol_version": {
+          "const": "rdv/1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "type": {
+          "const": "relay_ping",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "type",
+        "cid",
+        "bucket"
+      ],
+      "title": "RdvRelayPing",
+      "type": "object"
+    },
+    "RdvReply": {
+      "discriminator": {
+        "mapping": {
+          "ack": "#/$defs/RdvAck",
+          "relay_error": "#/$defs/RdvRelayError",
+          "relay_incoming": "#/$defs/RdvRelayIncoming",
+          "relay_listening": "#/$defs/RdvRelayListening",
+          "relay_ok": "#/$defs/RdvRelayOk",
+          "response": "#/$defs/RdvResponse"
+        },
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/RdvAck"
+        },
+        {
+          "$ref": "#/$defs/RdvResponse"
+        },
+        {
+          "$ref": "#/$defs/RdvRelayListening"
+        },
+        {
+          "$ref": "#/$defs/RdvRelayIncoming"
+        },
+        {
+          "$ref": "#/$defs/RdvRelayOk"
+        },
+        {
+          "$ref": "#/$defs/RdvRelayError"
+        }
+      ]
+    },
+    "RdvResponse": {
+      "additionalProperties": false,
+      "description": "Reply to ``query``: a random peer sample, or a uniform refusal (``error``).",
+      "properties": {
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "enum": [
+                "token_required",
+                "rate_limited",
+                "overloaded"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "peers": {
+          "items": {
+            "$ref": "#/$defs/RdvPeer"
+          },
+          "title": "Peers",
+          "type": "array"
+        },
+        "protocol_version": {
+          "const": "rdv/1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "retry_after": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retry After"
+        },
+        "ttl": {
+          "maximum": 3600,
+          "minimum": 1,
+          "title": "Ttl",
+          "type": "integer"
+        },
+        "type": {
+          "const": "response",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "type",
+        "peers",
+        "count",
+        "ttl"
+      ],
+      "title": "RdvResponse",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/RdvFrame"
+    },
+    {
+      "$ref": "#/$defs/RdvReply"
+    }
+  ],
+  "title": "HSYNC rdv/1 rendezvous frames"
+}

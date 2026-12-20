@@ -105,6 +105,10 @@ payload to `literal_path`, and decide whether the delta is worth sending.
   (`literal_payload_too_large`) or too many blocks changed
   (`too_many_changed_blocks`). The literal file is deleted, and `payload()`
   returns the response body the peer receives.
+- A server answers with the same refusal body and the reason
+  `delta_budget_exhausted` when it cannot park one more payload for the
+  account (see `DeltaTokenStore` below). Peers treat every reason alike and
+  fall back to a full download.
 
 ```python
 from hsync_common.delta import DeltaDownloadRefusal, plan_delta_download

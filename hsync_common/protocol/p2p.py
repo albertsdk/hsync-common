@@ -50,6 +50,7 @@ from dataclasses import dataclass
 from hsync_common.protocol.rest import REST_BUCKET_EVENTS_PATH_TEMPLATE
 
 __all__ = [
+    "EPOCH_MAX",
     "P2P_FILES_SOURCES_SUFFIX",
     "P2P_WS_EVENTS_PATH",
     "SYNC_DIRECTION_BIDIRECTIONAL",
@@ -59,6 +60,13 @@ __all__ = [
     "p2p_ws_events_path",
     "rank_election_candidates",
 ]
+
+# Upper bound of the leadership term on every wire that carries it (TXT,
+# ``rdv/1``): a Lamport counter stays far below it, and it is the largest integer
+# a JSON number represents exactly. A node clamps its next term here instead of
+# advertising a value every validator would reject.
+# Consumers: ``hsync_common.protocol.rendezvous``, ``hsync-client`` (term bump).
+EPOCH_MAX = 2**53
 
 # Canonical default/preferred sync direction; a bidirectional peer can serve
 # every other peer and is therefore favoured during election.
@@ -82,6 +90,26 @@ def p2p_ws_events_path(bucket: str, cid: str) -> str:
     mirror; the master registers :data:`P2P_WS_EVENTS_PATH` unchanged.
     """
     return P2P_WS_EVENTS_PATH.format(bucket=bucket, cid=cid)
+
+
+# WebSocket close code a master sends to every slave when its process shuts down
+# gracefully (RFC 6455 "Going Away"). A slave that receives it drops the master
+# from its roster at once and elects the successor, instead of waiting out the
+# heartbeat window: the master closes its WSS sessions before its mDNS goodbye,
+# so a reconnecting slave would otherwise ignore that goodbye. A role yield is
+# not a departure and keeps the normal close (1000).
+# Consumers: ``hsync-client`` (master WSS server sends it, slave WSS client
+# honours it) and the ``hsync-android`` mirror
+# (``Protocol.P2P_WS_CLOSE_GOING_AWAY``, same roles).
+P2P_WS_CLOSE_GOING_AWAY = 1001
+
+# ``Retry-After`` delay in seconds on a serving listener's admission refusals
+# (503 per-peer in-flight share, 429 request rate). A slot frees as soon as one
+# of the peer's own requests completes, so the requester comes back shortly; it
+# treats a refusal naming a ``Retry-After`` as a deferral, not a failed attempt.
+# Consumers: ``hsync-client`` (P2P listener) and the ``hsync-android`` listener
+# mirror (``Protocol.P2P_ADMISSION_RETRY_AFTER_S``).
+P2P_ADMISSION_RETRY_AFTER_S = 1
 
 
 @dataclass(frozen=True)

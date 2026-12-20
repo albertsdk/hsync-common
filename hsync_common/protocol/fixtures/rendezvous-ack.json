@@ -1,7 +1,12 @@
 {
+  "observed_endpoint": {
+    "ip": "198.51.100.7",
+    "port": 54321,
+    "proto": "udp"
+  },
   "protocol_version": "rdv/1",
-  "type": "ack",
-  "observed_endpoint": {"proto": "udp", "ip": "198.51.100.7", "port": 54321},
+  "retry_after": null,
+  "server_time": "2026-10-09T10:00:00Z",
   "ttl": 60,
-  "server_time": "2026-10-09T10:00:00Z"
+  "type": "ack"
 }

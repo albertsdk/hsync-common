@@ -20,6 +20,7 @@ from hsync_common.models.arbitration import (
     plan_self_record,
 )
 from hsync_common.models.version import FileVersion
+from hsync_common.path_validation import MAX_PATH_COMPONENT_BYTES
 
 CID_A = "TestClientA1234567890"
 CID_B = "TestClientB1234567890"
@@ -255,6 +256,19 @@ class TestConflictedCopyName:
 
     def test_unknown_cid_falls_back(self):
         assert conflicted_copy_name("/b/f.txt", None, "ts") == "/b/f_conflicted_copy_ts_unknown.txt"
+
+    def test_a_full_length_name_stays_within_the_component_limit(self):
+        ts = "20250120T080000Z"
+        name = Path(conflicted_copy_name("/b/" + "x" * 251 + ".txt", CID_A, ts)).name
+        assert len(name.encode()) <= MAX_PATH_COMPONENT_BYTES
+        assert is_conflicted_copy(name)
+        assert name.endswith(".txt")
+
+    def test_an_overlong_suffix_is_dropped_rather_than_overflowing(self):
+        ts = "20250120T080000Z"
+        name = Path(conflicted_copy_name("/b/a." + "y" * 250, CID_A, ts)).name
+        assert len(name.encode()) <= MAX_PATH_COMPONENT_BYTES
+        assert is_conflicted_copy(name)
 
 
 class TestIsConflictedCopy:

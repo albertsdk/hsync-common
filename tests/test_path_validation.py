@@ -1,6 +1,7 @@
 """Tests for hsync_common.path_validation."""
 
 import os
+from pathlib import Path
 
 from hsync_common.path_validation import (
     FORBIDDEN_FILENAME_CHARS,
@@ -12,6 +13,7 @@ from hsync_common.path_validation import (
     has_control_chars,
     has_dotdot_component,
     has_forbidden_chars,
+    has_late_binding_parent_ref,
     has_problematic_trailing,
     is_internal_name,
     is_reserved_name,
@@ -20,6 +22,7 @@ from hsync_common.path_validation import (
     is_valid_bucket_name,
     is_valid_filename,
     is_valid_group_name,
+    links_stay_confined,
     open_within,
     resolve_within,
     safe_resolve_path,
@@ -615,6 +618,9 @@ class TestWireSymlinkTarget:
 
 
 class TestIsSafeSymlinkTarget:
+    def test_unknown_target_is_unsafe(self, tmp_path):
+        assert not is_safe_symlink_target(str(tmp_path / "ln"), None, str(tmp_path))
+
     def test_relative_target_within_bucket(self, tmp_path):
         assert is_safe_symlink_target(str(tmp_path / "sub" / "ln"), "../f.txt", str(tmp_path))
 
@@ -675,3 +681,60 @@ class TestExtendedPathPrefix:
         assert _strip_extended_prefix("\\\\?\\C:\\bucket\\a") == "C:\\bucket\\a"
         assert _strip_extended_prefix("\\\\?\\UNC\\server\\share\\a") == "\\\\server\\share\\a"
         assert _strip_extended_prefix("/bucket/a") == "/bucket/a"
+
+
+class TestLateBindingSymlinkTargets:
+    """A ``..`` after a name makes a target's meaning depend on later swaps."""
+
+    def test_classification(self):
+        assert not has_late_binding_parent_ref("../../lib/x")
+        assert not has_late_binding_parent_ref("./../a/b")
+        assert not has_late_binding_parent_ref("a/b/c")
+        assert has_late_binding_parent_ref("a/..")
+        assert has_late_binding_parent_ref("s/x/../y")
+        assert has_late_binding_parent_ref("../a/../b")
+        assert has_late_binding_parent_ref("/srv/bucket/a/../b")
+
+    def test_swap_cannot_retarget_an_accepted_link_outside(self, tmp_path):
+        """Regression: ``a -> s/x/..`` escaped once ``s/x`` became ``s/x -> ..``."""
+        bucket = tmp_path / "attacker"
+        (bucket / "s" / "x").mkdir(parents=True)
+        assert not is_safe_symlink_target(str(bucket / "a"), "s/x/..", str(bucket))
+        assert wire_symlink_target(str(bucket / "a"), "s/x/..", str(bucket)) is None
+        # The swapped-in link itself is still a legitimate leading-``..`` target.
+        assert is_safe_symlink_target(str(bucket / "s" / "x"), "..", str(bucket))
+
+
+class TestLinksStayConfined:
+    def test_move_that_would_rebase_a_link_outside_is_refused(self, tmp_path):
+        bucket = tmp_path / "b"
+        (bucket / "d" / "e").mkdir(parents=True)
+        os.symlink("../../f", bucket / "d" / "e" / "g")
+        assert links_stay_confined(bucket / "d" / "e", bucket / "e2", str(bucket)) is False
+
+    def test_move_inside_the_bucket_is_allowed(self, tmp_path):
+        bucket = tmp_path / "b"
+        (bucket / "d" / "e").mkdir(parents=True)
+        os.symlink("../f", bucket / "d" / "e" / "g")
+        assert links_stay_confined(bucket / "d" / "e", bucket / "x" / "e", str(bucket))
+
+    def test_moved_link_itself_is_checked(self, tmp_path):
+        bucket = tmp_path / "b"
+        (bucket / "d").mkdir(parents=True)
+        os.symlink("../f", bucket / "d" / "ln")
+        assert links_stay_confined(bucket / "d" / "ln", bucket / "ln", str(bucket)) is False
+
+    def test_a_link_already_pointing_outside_does_not_block_the_move(self, tmp_path):
+        # A local, never-synced link (``venv -> /usr/lib``) is refused wherever it
+        # is used; refusing the rename of its parent would only diverge the trees.
+        bucket = tmp_path / "b"
+        (bucket / "proj").mkdir(parents=True)
+        os.symlink("/usr/lib", bucket / "proj" / "venv")
+        os.symlink("a/../b", bucket / "proj" / "late")
+        assert links_stay_confined(bucket / "proj", bucket / "archive" / "proj", str(bucket))
+
+    def test_plain_file_is_always_confined(self, tmp_path):
+        bucket = tmp_path / "b"
+        bucket.mkdir()
+        (bucket / "f").write_text("x")
+        assert links_stay_confined(Path(bucket / "f"), bucket / "g", str(bucket))

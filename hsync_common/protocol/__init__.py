@@ -32,17 +32,20 @@ P2P_TXT_SCHEMA_PATH = PROTOCOL_DIR / "p2p" / "txt-schema.json"
 P2P_WSS_SCHEMA_PATH = PROTOCOL_DIR / "p2p" / "wss-schema.json"
 # Consumed by hsync-client source lookup, the Android mirror, and drift tests.
 P2P_SOURCES_SCHEMA_PATH = PROTOCOL_DIR / "p2p" / "sources-schema.json"
+# Generated from the ``rdv/1`` models (``rendezvous.build_rdv_schema``).
+RDV_SCHEMA_PATH = PROTOCOL_DIR / "rdv" / "rdv-schema.json"
 
 # Canonical directory of the committed golden protocol fixtures (generated from
 # hsync_common.protocol.fixtures; consumed as cross-language test inputs).
 FIXTURES_DIR = PROTOCOL_DIR / "fixtures"
 
-# Canonical rendezvous-protocol fixtures live in the sibling hsync-rendezvous repo
-# (the SSOT for ``rdv/1``; the daemon keeps its own frame models and does not
-# import this mirror, though its Python v1 reuses a few generic hsync-common
-# utilities — ADR-0033). The mirrored copies under FIXTURES_DIR are drift-checked
-# byte-for-byte against these by tests/test_protocol_rendezvous.py.
+# Sibling hsync-rendezvous mirrors of the ``rdv/1`` artifacts: the
+# ``rendezvous-*`` fixtures and the schema, consumed by its language-neutral
+# black-box suite and by the C node, which cannot import these models (ADR-0033).
 RENDEZVOUS_FIXTURES_DIR = FIXTURES_DIR.parents[3] / "hsync-rendezvous" / "fixtures"
+RENDEZVOUS_SCHEMA_MIRROR_PATH = (
+    FIXTURES_DIR.parents[3] / "hsync-rendezvous" / "protocol-spec" / "rdv-1.schema.json"
+)
 
 # Sibling Android test-resource mirror of FIXTURES_DIR. The Android contract
 # test consumes byte-identical copies of the golden fixtures; resolved from the
@@ -93,7 +96,9 @@ __all__ = [
     "P2P_TXT_SCHEMA_PATH",
     "P2P_WSS_SCHEMA_PATH",
     "PROTOCOL_DIR",
+    "RDV_SCHEMA_PATH",
     "RENDEZVOUS_FIXTURES_DIR",
+    "RENDEZVOUS_SCHEMA_MIRROR_PATH",
     "REST_OPENAPI_PATH",
     "WS_SCHEMA_PATH",
     "dump_contract",

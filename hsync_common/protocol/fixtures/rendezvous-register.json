@@ -1,21 +1,30 @@
 {
-  "protocol_version": "rdv/1",
-  "type": "register",
-  "cid": "A1b2C3d4E5f6G7h8I9j0K",
+  "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
   "bucket": "shared",
-  "group": "home",
-  "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
-  "version": "1.0.0",
   "capacity": 20,
-  "endpoints": [
-    {"proto": "udp", "host": "198.51.100.7", "port": 52000},
-    {"proto": "tcp", "host": "198.51.100.7", "port": 443}
-  ],
+  "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+  "cid": "A1b2C3d4E5f6G7h8I9j0K",
   "connected": 3,
-  "server_ready": true,
+  "endpoints": [
+    {
+      "host": "198.51.100.7",
+      "port": 52000,
+      "proto": "udp"
+    },
+    {
+      "host": "198.51.100.7",
+      "port": 443,
+      "proto": "tcp"
+    }
+  ],
   "epoch": 5,
-  "prefer_master": false,
-  "never_master": false,
+  "group": "home",
   "inbound": true,
-  "sync_direction": "bidirectional"
+  "never_master": false,
+  "prefer_master": false,
+  "protocol_version": "rdv/1",
+  "server_ready": true,
+  "sync_direction": "bidirectional",
+  "type": "register",
+  "version": "1.0.0"
 }

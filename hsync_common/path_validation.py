@@ -771,18 +771,44 @@ def open_within(
         return os.open(confined, flags, mode)
 
 
+def has_late_binding_parent_ref(target: str) -> bool:
+    """True when a symlink *target* applies ``..`` after a name or the root.
+
+    The kernel resolves ``a/b/..`` by following ``a/b`` first, so the meaning
+    of such a target depends on whether ``a/b`` is a directory or a link at
+    *dereference* time, not at creation time. A link accepted while ``a/b`` was
+    a directory escapes the bucket once a peer replaces ``a/b`` with an
+    in-bucket link such as ``a/b -> ..``. Leading ``..`` components climb from
+    the link's own (real) parent and stay stable; every later component only
+    descends. Absolute targets therefore may not contain ``..`` at all.
+
+    Consumers: :func:`_resolve_target_in_bucket` (and so every
+    ``is_safe_symlink_target`` / ``wire_symlink_target`` caller in
+    ``hsync-client`` and ``hsync-server``).
+    """
+    seen_name = False
+    for part in Path(target).parts:
+        if part == "..":
+            if seen_name:
+                return True
+        elif part != ".":
+            seen_name = True
+    return False
+
+
 def _resolve_target_in_bucket(symlink_path: str, target: str, bucket_dir: str) -> Path | None:
     """Resolve a symlink *target* and return it when it stays inside *bucket_dir*.
 
     Absolute targets are resolved as-is; relative targets are resolved from the
     link's parent directory. ``None`` signals an unresolvable input (an embedded
-    NUL byte, an over-long component) or a target that escapes the bucket.
-    ``Path.resolve(strict=False)`` is lexical on a missing target, so the NUL
-    check is explicit rather than relying on a syscall error. Single source of
-    truth for the confinement check shared by :func:`wire_symlink_target` and
+    NUL byte, an over-long component), a target whose meaning can change after
+    creation (:func:`has_late_binding_parent_ref`) or a target that escapes the
+    bucket. ``Path.resolve(strict=False)`` is lexical on a missing target, so the
+    NUL check is explicit rather than relying on a syscall error. Single source
+    of truth for the confinement check shared by :func:`wire_symlink_target` and
     :func:`is_safe_symlink_target`.
     """
-    if not target or "\x00" in target:
+    if not target or "\x00" in target or has_late_binding_parent_ref(target):
         return None
     try:
         bucket_path = Path(bucket_dir).resolve()
@@ -809,7 +835,8 @@ def wire_symlink_target(symlink_path: str, target: str, bucket_dir: str) -> str 
     the link's own directory, preserving the reference it denotes while making
     it valid on any peer regardless of where the bucket is mounted. A relative
     target is returned verbatim. Returns ``None`` when the absolute target
-    resolves outside the bucket (the caller must skip the link entirely).
+    resolves outside the bucket, or when the target applies ``..`` after a name
+    (:func:`has_late_binding_parent_ref`); the caller must skip the link.
 
     Args:
         symlink_path: Full path where the symlink lives.
@@ -820,12 +847,14 @@ def wire_symlink_target(symlink_path: str, target: str, bucket_dir: str) -> str 
     replicated target would be a literal filename character on every other peer.
 
     Returns:
-        The wire-safe target string, or ``None`` when escaping the bucket or
-        carrying an embedded NUL byte.
+        The wire-safe target string, or ``None`` when escaping the bucket,
+        late-binding or carrying an embedded NUL byte.
     """
     if not target or "\x00" in target:
         return None
     if not Path(target).is_absolute():
+        if has_late_binding_parent_ref(target):
+            return None
         return target.replace(os.sep, "/")
     resolved = _resolve_target_in_bucket(symlink_path, target, bucket_dir)
     if resolved is None:
@@ -838,18 +867,61 @@ def wire_symlink_target(symlink_path: str, target: str, bucket_dir: str) -> str 
         return None
 
 
-def is_safe_symlink_target(symlink_path: str, target: str, bucket_dir: str) -> bool:
+def is_safe_symlink_target(symlink_path: str, target: str | None, bucket_dir: str) -> bool:
     """Validate that a symlink target stays within the bucket directory.
 
     Absolute targets must resolve inside *bucket_dir*; relative targets are
-    resolved from the symlink's parent directory.
+    resolved from the symlink's parent directory. A target that applies ``..``
+    after a name is refused (:func:`has_late_binding_parent_ref`): its
+    confinement could not be guaranteed after creation.
 
     Args:
         symlink_path: Full path where the symlink will be created.
-        target: The target path the symlink will point to.
+        target: The target path the symlink will point to (a link with no
+            known target is never safe).
         bucket_dir: The bucket directory that must contain the target.
 
     Returns:
         True if the resolved target is within the bucket, False otherwise.
     """
+    if target is None:
+        return False
     return _resolve_target_in_bucket(symlink_path, target, bucket_dir) is not None
+
+
+def links_stay_confined(src_root: Path, dst_root: Path, bucket_dir: str) -> bool:
+    """True unless moving *src_root* to *dst_root* would carry a confined link outside.
+
+    A move rebases relative link targets: ``d/e/g -> ../../x`` refers to the
+    bucket's own ``x``, but to ``x`` in the parent of the bucket (another
+    tenant's bucket) once ``d/e`` is moved to ``e``. Each link is checked at its
+    current location and at its *destination*; only a link confined now and
+    escaping after the move refuses it. A link that already points outside (a
+    local, never-synced ``venv -> /usr/lib``) is refused wherever it is used, so
+    it must not block an otherwise legitimate rename. ``os.walk`` does not
+    descend into links, so each one is inspected at the depth where it is stored.
+
+    Consumers: ``hsync-server`` (WS ``renamed`` handler, REST rename endpoint)
+    and ``hsync-client`` (P2P master rename endpoint, inbound ``renamed`` event).
+    """
+    if src_root.is_symlink():
+        return _move_keeps_link_confined(src_root, dst_root, bucket_dir)
+    if not src_root.is_dir():
+        return True
+    for dirpath, dirnames, filenames in os.walk(src_root):
+        for name in (*dirnames, *filenames):
+            entry = Path(dirpath) / name
+            if not entry.is_symlink():
+                continue
+            moved_entry = dst_root / entry.relative_to(src_root)
+            if not _move_keeps_link_confined(entry, moved_entry, bucket_dir):
+                return False
+    return True
+
+
+def _move_keeps_link_confined(link: Path, moved_link: Path, bucket_dir: str) -> bool:
+    """False only when *link* is confined now and would escape at *moved_link*."""
+    target = os.readlink(link)
+    if not is_safe_symlink_target(str(link), target, bucket_dir):
+        return True
+    return is_safe_symlink_target(str(moved_link), target, bucket_dir)

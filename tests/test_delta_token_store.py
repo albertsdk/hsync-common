@@ -103,6 +103,26 @@ class TestLimits:
         assert list(payload_dir.iterdir()) == []
 
 
+class TestPerAccountLimits:
+    """One issuer cannot take the whole shared budget from the other tenants."""
+
+    def test_token_cap_is_per_account(self, tmp_path):
+        store = _store(tmp_path, max_tokens_per_account=1)
+        store.issue(bucket="b", payload=b"x", compressed=False, account_id="A")
+        with pytest.raises(TokenStoreFull):
+            store.issue(bucket="b", payload=b"x", compressed=False, account_id="A")
+        assert store.issue(bucket="b", payload=b"x", compressed=False, account_id="B")
+        # Issuers without an account identity are not counted per account.
+        assert store.issue(bucket="b", payload=b"x", compressed=False)
+
+    def test_storage_cap_is_per_account(self, tmp_path):
+        store = _store(tmp_path, max_storage_bytes_per_account=4)
+        store.issue(bucket="b", payload=b"abc", compressed=False, account_id="A")
+        with pytest.raises(TokenStoreStorageFull):
+            store.issue(bucket="b", payload=b"de", compressed=False, account_id="A")
+        assert store.issue(bucket="b", payload=b"abcd", compressed=False, account_id="B")
+
+
 class TestExpiry:
     def test_expired_entries_are_reaped(self, tmp_path):
         store = _store(tmp_path, ttl=10)

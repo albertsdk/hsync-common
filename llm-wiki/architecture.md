@@ -63,7 +63,9 @@ these constants:
 - Consumers: client `sync.py`/`sync_state.py`/`arbitration.py`, server
   `versions.py`/`arbitration.py`, Android `Version.kt`/`Arbitration.kt`
   mirrors. `protocol/fixtures.py` generates `causal-resolution-scenarios.json`
-  to pin Python and Kotlin to the same decision matrix.
+  to pin Python and Kotlin to the same decision matrix, and
+  `conflict-copy-name-scenarios.json` (from `conflicted_copy_name`) to pin the
+  conflicted-copy names, length bound included.
 - See [ADR-0022](../docs/internal/adr/0022-causal-vector-clock-conflict-model.md)
   and [decisions.md](decisions.md).
 
@@ -76,15 +78,21 @@ these constants:
 | p2p TXT JSON Schema | `build_p2p_txt_schema` (`hsync_common/protocol/schemas.py::build_p2p_txt_schema`) | `hsync_common/protocol/__init__.py::P2P_TXT_SCHEMA_PATH` |
 | p2p WSS JSON Schema | `build_p2p_wss_schema` (`hsync_common/protocol/schemas.py::build_p2p_wss_schema`) | `hsync_common/protocol/__init__.py::P2P_WSS_SCHEMA_PATH` |
 | p2p source JSON Schema | `build_p2p_sources_schema` (`hsync_common/protocol/schemas.py::build_p2p_sources_schema`) | `hsync_common/protocol/__init__.py::P2P_SOURCES_SCHEMA_PATH` |
+| rdv JSON Schema | `build_rdv_schema` (`hsync_common/protocol/rendezvous.py::build_rdv_schema`) | `hsync_common/protocol/__init__.py::RDV_SCHEMA_PATH` |
 | Cross-language fixtures | `build_fixtures` (`hsync_common/protocol/fixtures.py::build_fixtures`) | `hsync_common/protocol/__init__.py::FIXTURES_DIR` |
 
-Regeneration: `scripts/export_protocol_schemas.py` here and
-`hsync-server/scripts/export_openapi.py` (it imports the server app).
-Drift is enforced by `tests/test_protocol_schemas.py` (rebuild must equal the
-committed snapshot). `ANDROID_FIXTURES_DIR` (`hsync_common/protocol/__init__.py::ANDROID_FIXTURES_DIR`)
-lets the common suite optionally assert byte-equality with the Android resources;
-`RENDEZVOUS_FIXTURES_DIR` (`hsync_common/protocol/__init__.py::RENDEZVOUS_FIXTURES_DIR`) points at
-the canonical `hsync-rendezvous` fixtures mirrored under `protocol/fixtures/`.
+Regeneration: `scripts/sync_protocol_mirrors.py` (it runs
+`scripts/export_protocol_schemas.py`, then copies the fixtures into the sibling
+mirrors; `--check` verifies only) and `hsync-server/scripts/export_openapi.py`
+(it imports the server app). Drift is enforced by `tests/test_protocol_schemas.py`,
+`tests/test_protocol_fixtures.py` and `tests/test_protocol_rendezvous.py`
+(rebuild must equal the committed snapshot). The mirrors are verbatim copies:
+`ANDROID_FIXTURES_DIR` (`hsync_common/protocol/__init__.py::ANDROID_FIXTURES_DIR`)
+receives every fixture, and `RENDEZVOUS_FIXTURES_DIR`
+(`hsync_common/protocol/__init__.py::RENDEZVOUS_FIXTURES_DIR`) plus
+`RENDEZVOUS_SCHEMA_MIRROR_PATH` receive the `rendezvous-*` fixtures and the rdv
+schema for the node's language-neutral black-box suite; each is byte-checked when
+its sibling checkout is present.
 
 ## Consumer contract
 
@@ -92,6 +100,10 @@ the canonical `hsync-rendezvous` fixtures mirrored under `protocol/fixtures/`.
   live by client/server/desktop without reinstall.
 - Per *Zero Backward Compatibility* (`AGENTS.md`), there are **no compatibility
   shims**: consumers import directly from `hsync_common.*`.
+- The package ships the PEP 561 marker `hsync_common/py.typed`, so every
+  consumer's mypy checks calls against these annotations: a public signature is
+  a typed contract (precise types such as `TypedDict`s, `Literal`s and
+  `Mapping` for read-only parameters, never a bare `dict`).
 - Android does not import Python; it mirrors the SSOT in Kotlin and the shared
   fixtures pin both languages to identical behavior.
 

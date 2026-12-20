@@ -24,47 +24,92 @@ error / 426; peers disconnect / auth refused). Capabilities are feature flags
 within a version — intersection semantics, never cross-version negotiation
 (ADR-0024).
 
-## rendezvous.py — `rdv/1` rendezvous mirror (ADR-0032, ADR-0033)
+## rendezvous.py — `rdv/1` wire contract (ADR-0032, ADR-0033)
 
-Mirror of the canonical `rdv/1` contract (`hsync-rendezvous/protocol-spec/rdv-1.md`
-+ `hsync-rendezvous/fixtures/`). The daemon keeps its own frame models and does not
-import this mirror; its Python v1 reuses only generic `hsync-common` utilities
-(`ssl_utils`, `ids` for `CID_PATTERN`, `is_valid_bucket_name` — ADR-0033).
+The `rdv/1` frames are defined once, here, as strict pydantic models, and both
+ends of the wire use them: `hsync-client` builds requests and parses replies,
+the `hsync-rendezvous` daemon parses requests and serializes replies.
+`hsync-rendezvous/protocol-spec/rdv-1.md` specifies the semantics (sessions,
+authorization, rate limits, relay); everything else conforms to the generated
+schema and vectors below (ADR-0033).
 
-- `PROTOCOL_VERSION_RDV = "rdv/1"` (`hsync_common/protocol/rendezvous.py::PROTOCOL_VERSION_RDV`), `RDV_ALPN = "hsync-rdv/1"`.
-  The default listener port is `RDV_DEFAULT_PORT = 443`
-  (`hsync_common/constants.py`, next to `NTP_PORT`) — consumers: hsync-rendezvous
-  CLI `--port` default and hsync-client bare-host default.
-- TypedDict frames + strict `validate_*` validators (dependency-free, like the
-  rest of the package): `RdvRegister` / `RdvRefresh` / `RdvLeave` /
-  `RdvQuery` (client→server) and `RdvAck` / `RdvResponse` / `RdvPeer`
-  (server→client); `validate_rdv_frame` dispatches on `type`.
-- `CAPACITY_MAX = 32` bounds the advisory service-capacity hint (`0` = not a
-  seeder); `CONNECTED_MAX` (`hsync_common/protocol/rendezvous.py::CONNECTED_MAX`)
-  bounds the advisory `connected` count on `register`, `refresh` and every
-  relayed peer; the rendezvous frame models import both; `reachable` is derived from `bool(endpoints)`. `RdvPeer.endpoints`
-  mirrors the peer's candidate list as the node relays it (0 to
-  `MAX_RELAY_ENDPOINTS` entries; an endpoint-less peer carries an empty list and
+- Typing rules (`hsync_common/protocol/rendezvous.py::_WireModel`):
+  `strict=True` (no coercion: `1` is not `true`, `"5"` is not `5`),
+  `extra="forbid"`, `frozen=True`. `null` is accepted only by a field declared
+  `X | None`, where it means absent; clients omit absent values
+  (`model_dump_json(exclude_none=True)`), the node emits them as `null`.
+- Frames: requests `RdvRegister` / `RdvRefresh` / `RdvLeave` / `RdvQuery` /
+  `RdvRelayListen` / `RdvRelayPing` / `RdvRelayConnect` / `RdvRelayAttach`,
+  dispatched on `type` by `RDV_FRAME_ADAPTER`
+  (`hsync_common/protocol/rendezvous.py::RDV_FRAME_ADAPTER`); replies `RdvAck` /
+  `RdvResponse` / `RdvRelayListening` / `RdvRelayIncoming` / `RdvRelayOk` /
+  `RdvRelayError` via `RDV_REPLY_ADAPTER`
+  (`hsync_common/protocol/rendezvous.py::RDV_REPLY_ADAPTER`). `protocol_version`
+  and `type` are required on every frame; `RdvResponse` enforces
+  `count == len(peers)`.
+- Refusal codes: `RdvQueryError` (`response.error`: `token_required` /
+  `rate_limited` / `overloaded`) and `RdvError` (`relay_error.error`: the same
+  codes plus `relay_unavailable`).
+- `RdvPeer` (`hsync_common/protocol/rendezvous.py::RdvPeer`) requires every
+  relayed field except the nullable `group` / `adv_mac`: a relayed peer always
+  carries the full election advertisement. Its `endpoints` is the peer's
+  candidate list as the node relays it (an endpoint-less peer carries `[]` and
   `reachable=false`), so the client can prefer a host/LAN candidate over the
   NATed public one.
-- Field grammars enforced by both the mirror and the daemon:
-  `endpoints[].host` via `hsync_common.endpoint.is_valid_endpoint_host`, and
-  `cert_fp` via `hsync_common.protocol.pairing.parse_fingerprint` (a full SHA-256
-  digest — the value the data-plane pin compares).
-- Token helpers: `derive_bucket_token` (`HMAC-SHA256(key, "rdv/1"||bucket)`),
-  `is_valid_bucket_token`, `constant_time_equals`, `verify_bucket_token`. The
-  implementation (and the 64-hex grammar) is the protocol-neutral
-  `hsync_common/protocol/rdv_tokens.py::derive_bucket_token`, shared with
-  the rendezvous daemon and re-exported here so the client import path is stable.
-  `MIN_GROUP_KEY_CHARS` / `validate_group_key` in the same module are the single
-  key-strength floor both ends enforce (the group key is the token's only
-  entropy). A user-typed passphrase goes through `validate_group_passphrase` /
-  `derive_group_key` (scrypt, fixed salt `hsync-p2p-group-key/v1`, at least 12
-  chars) and is materialised as the same 64-hex key, so no downstream consumer
-  changes.
-- Fixture mirror `protocol/fixtures/rendezvous-*.json` is byte-checked against the
-  canonical rendezvous fixtures by `tests/test_protocol_rendezvous.py`.
-- Consumers: `hsync-client` (rdv rendezvous), shared fixtures/tests.
+- Field types: `Cid` (`hsync_common/ids.py::CID_PATTERN`), `BucketName`
+  (`hsync_common/path_validation.py::BUCKET_NAME_PATTERN`), `Group` (1..128),
+  `BucketToken` / `AdvMac` / `RelayId` (lowercase hex), `EndpointHost`
+  (`hsync_common/endpoint.py::is_valid_endpoint_host`: an IP literal or LDH name
+  a third party can dial), `CertificateFingerprint`
+  (`hsync_common/protocol/pairing.py::parse_fingerprint`: a full SHA-256
+  digest). Bounds: `CAPACITY_MAX`, `CONNECTED_MAX`, `QUERY_LIMIT_DEFAULT` /
+  `QUERY_LIMIT_MAX` and `hsync_common/protocol/p2p.py::EPOCH_MAX`.
+  `SyncDirection` is the `hsync_common/protocol/pairing.py::SYNC_DIRECTIONS`
+  vocabulary (pinned by a test).
+- `PROTOCOL_VERSION_RDV`, `RDV_ALPN`, `RDV_IDLE_TIMEOUT`, `RELAY_ID_LEN`; the
+  default listener port is `hsync_common/constants.py::RDV_DEFAULT_PORT`
+  (consumers: hsync-rendezvous CLI `--port` default and hsync-client bare-host
+  default).
+- `build_rdv_schema` (`hsync_common/protocol/rendezvous.py::build_rdv_schema`)
+  generates the committed JSON Schema (`RDV_SCHEMA_PATH`); grammars that are not
+  regular expressions (`endpoints[].host`, `cert_fp`) carry their rule as a
+  field description.
+
+### rdv_tokens.py — tokens and the advertisement MAC
+
+- `derive_bucket_token` (`hsync_common/protocol/rdv_tokens.py::derive_bucket_token`,
+  `HMAC-SHA256(key, "rdv/1-token"||node_fp||bucket)`, bound to the node
+  certificate fingerprint normalized via `parse_fingerprint`; `ValueError` on a
+  malformed fingerprint), `is_valid_bucket_token`, `constant_time_equals`,
+  `verify_bucket_token`. Consumers: the client (token on demand) and the daemon
+  (authorization).
+- Advertisement MAC (ADR-0066): `advertisement_mac` / `verify_advertisement_mac`
+  / `is_valid_advertisement_mac` (`hsync_common/protocol/rdv_tokens.py::advertisement_mac`)
+  bind the election advertisement to `cid`/`bucket`/`group`/normalized
+  `cert_fp` under the group key (domain `rdv/1-adv`, length-prefixed fields,
+  `None` group distinct from `""`). The client signs and verifies; the daemon
+  only shape-checks `adv_mac` (the `AdvMac` field type).
+- `MIN_GROUP_KEY_CHARS` / `validate_group_key` are the key-strength floor both
+  ends enforce (the group key is the token's only entropy). A user-typed
+  passphrase goes through `validate_group_passphrase` / `derive_group_key`
+  (scrypt, fixed salt `hsync-p2p-group-key/v1`, at least 12 chars) and is
+  materialised as the same 64-hex key.
+
+### rdv_fixtures.py — conformance vectors
+
+- `build_rdv_fixtures` (`hsync_common/protocol/rdv_fixtures.py::build_rdv_fixtures`)
+  builds the `rendezvous-*` golden fixtures: one valid frame per frame type
+  (each validated through its adapter while it is built), the
+  `rendezvous-invalid-frames` vectors (each a valid frame with one mutation,
+  tagged `request`/`reply`; the builder fails if the models accept one) and the
+  `rendezvous-fingerprint` parse/match scenarios. `REGISTER_ADVERTISEMENT` /
+  `FIXTURE_ADV_KEY` are shared with the `p2p-rendezvous-adv-mac` vectors.
+- `scripts/sync_protocol_mirrors.py` copies the `rendezvous-*` fixtures and the
+  schema into `hsync-rendezvous` (`RENDEZVOUS_FIXTURES_DIR`,
+  `RENDEZVOUS_SCHEMA_MIRROR_PATH`), where the language-neutral black-box suite
+  replays them against any node implementation.
+- Consumers: `hsync-client` (rdv rendezvous plan, data relay), `hsync-rendezvous`
+  (the node), the Android parity tests (fixtures only).
 
 ## capabilities.py — `--capabilities-json` document
 
@@ -248,6 +293,16 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   template, the client builds the concrete path, and the Android mirror
   (`PeerDownloadContracts.kt`) matches it. The bucket prefix comes from
   `protocol.rest`.
+- Departure close code: `P2P_WS_CLOSE_GOING_AWAY` (`hsync_common/protocol/p2p.py::P2P_WS_CLOSE_GOING_AWAY`)
+  is the close a master sends its slaves when its process shuts down, so they
+  elect the successor without waiting for the peer timeout (semantics in
+  `docs/p2p-protocol.md`, *Failover timing*). Android mirror:
+  `hsync-android/app/src/main/java/com/hsync/android/data/api/Protocol.kt::P2P_WS_CLOSE_GOING_AWAY`.
+- Admission delay: `P2P_ADMISSION_RETRY_AFTER_S` (`hsync_common/protocol/p2p.py::P2P_ADMISSION_RETRY_AFTER_S`)
+  is the `Retry-After` a serving listener sends on its 503/429 admission
+  refusals; a requester treats it as a deferral (`docs/p2p-protocol.md`,
+  *Load shedding*). Android mirror:
+  `hsync-android/app/src/main/java/com/hsync/android/data/api/Protocol.kt::P2P_ADMISSION_RETRY_AFTER_S`.
 - p2p-only endpoint `P2P_FILES_SOURCES_SUFFIX` (`hsync_common/protocol/p2p.py::P2P_FILES_SOURCES_SUFFIX`): source resolution
   has no hsync-server counterpart; its concrete path is built with
   `rest_bucket_path`.
@@ -256,7 +311,8 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   highest `epoch` (the leadership term) → `prefer_master` → `inbound` → bidirectional
   `sync_direction` → lowest `cid`. The term is a Lamport counter opened by
   `ElectionCandidate` producers when a node starts serving, so a partition heal keeps
-  the newest mandate (ADR-0055). SSOT ranking
+  the newest mandate (ADR-0055); producers clamp it to `EPOCH_MAX`
+  (`hsync_common/protocol/p2p.py::EPOCH_MAX`), the wire domain bound. SSOT ranking
   `rank_election_candidates` (`hsync_common/protocol/p2p.py::rank_election_candidates`) returns the full ranked list
   (never_master filtered out); `elect_master` (`hsync_common/protocol/p2p.py::elect_master`) is its
   winner-only projection; `SYNC_DIRECTION_BIDIRECTIONAL` (`hsync_common/protocol/p2p.py::SYNC_DIRECTION_BIDIRECTIONAL`).
@@ -298,7 +354,7 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
 - Rendezvous trust primitives (ADR-0034): `parse_fingerprint` (`hsync_common/protocol/pairing.py::parse_fingerprint`)
   normalizes `sha256:<hex>` / bare hex to lowercase 64-char hex (rejects invalid),
   `fingerprint_matches` (`hsync_common/protocol/pairing.py::fingerprint_matches`) compares constant-time against a pin
-  set, `FingerprintMismatch` (`hsync_common/protocol/pairing.py::FingerprintMismatch`) is the shared fatal-exception.
+  set.
   Consumers: `hsync-client` rendezvous pinning; future C/Android parity.
 - P2P master trust is the `TrustPolicy` of the self-signed transports
   (`hsync_common/protocol/tls_trust.py::TrustPolicy`, ADR-0040): `evaluate_tls_trust`
@@ -386,8 +442,9 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
 
 - `build_fixtures` (`hsync_common/protocol/fixtures.py::build_fixtures`) assembles file-event, master/seeder p2p TXT,
   peer source request/response, inventory/ACK, election, pin/write-policy,
-  pairing, group presence (`p2p-wss-presence`, `p2p-presence-bootstrap`) and
-  causal scenarios from the SSOT builders. The Kotlin suite replays the same
+  pairing, group presence (`p2p-wss-presence`, `p2p-presence-bootstrap`),
+  rendezvous advertisement-MAC and bucket-token vectors (`p2p-rendezvous-adv-mac`,
+  `p2p-rendezvous-bucket-token`, key `FIXTURE_ADV_KEY`) and causal scenarios from the SSOT builders. The Kotlin suite replays the same
   presence fixtures.
 - The **delta fixtures** (`delta-signatures`, `delta-instructions`,
   `delta-apply-metadata`) are generated by the real matching engine
@@ -421,8 +478,10 @@ import this mirror; its Python v1 reuses only generic `hsync-common` utilities
   `P2P_TXT_SCHEMA_PATH` (`hsync_common/protocol/__init__.py::P2P_TXT_SCHEMA_PATH`),
   `P2P_WSS_SCHEMA_PATH` (`hsync_common/protocol/__init__.py::P2P_WSS_SCHEMA_PATH`),
   `P2P_SOURCES_SCHEMA_PATH` (`hsync_common/protocol/__init__.py::P2P_SOURCES_SCHEMA_PATH`),
+  `RDV_SCHEMA_PATH` (`hsync_common/protocol/__init__.py::RDV_SCHEMA_PATH`),
   `FIXTURES_DIR` (`hsync_common/protocol/__init__.py::FIXTURES_DIR`),
   `RENDEZVOUS_FIXTURES_DIR` (`hsync_common/protocol/__init__.py::RENDEZVOUS_FIXTURES_DIR`),
+  `RENDEZVOUS_SCHEMA_MIRROR_PATH` (`hsync_common/protocol/__init__.py::RENDEZVOUS_SCHEMA_MIRROR_PATH`),
   `ANDROID_FIXTURES_DIR` (`hsync_common/protocol/__init__.py::ANDROID_FIXTURES_DIR`).
 - Canonical dump/load: `dump_contract`/`load_contract` (`hsync_common/protocol/__init__.py::dump_contract`),
   with `dump_openapi` (`hsync_common/protocol/__init__.py::dump_openapi`) reusing them.

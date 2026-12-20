@@ -38,7 +38,6 @@ __all__ = [
     "SYNC_DIRECTION_DOWNLOAD_ONLY",
     "SYNC_DIRECTION_UPLOAD_ONLY",
     "UNSCOPED_PIN_KEY",
-    "FingerprintMismatch",
     "FingerprintPins",
     "PinDecision",
     "endpoint_pin_key",
@@ -84,15 +83,6 @@ class PinDecision(StrEnum):
     trusted = "trusted"  # first sighting for this (cid, bucket): pin it and proceed (TOFU)
     matched = "matched"  # observed fingerprint equals the stored pin: proceed
     changed = "changed"  # observed differs from the stored pin: refuse (possible MITM)
-
-
-class FingerprintMismatch(Exception):
-    """The observed certificate fingerprint matches none of the accepted pins.
-
-    Raised by the consuming client when a rendezvous presents a certificate whose
-    SHA-256 DER fingerprint is not in the accepted set (explicit pins or the TOFU
-    store). It is fatal: the connection is closed before any frame is sent.
-    """
 
 
 def normalize_fingerprint(fingerprint: str | None) -> str | None:

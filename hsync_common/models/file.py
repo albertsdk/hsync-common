@@ -272,7 +272,7 @@ class File:
 
     def __init__(
         self,
-        filepath: str | None = None,
+        filepath: str,
         ctime: str | int | float | datetime | None = None,
         mtime: str | int | float | datetime | None = None,
         size: int = 0,

@@ -11,7 +11,6 @@ Zstandard (zstd) compression with level 3:
 | `compress_data` | Compress raw bytes |
 | `decompress_data` | Decompress zstd-compressed bytes (optional hard cap on output size for untrusted payloads) |
 | `decompress_stream` | Stream-decompress a zstd byte stream with a hard cap on total output (anti decompression-bomb) |
-| `compress_file` | Read and compress a file from disk |
 | `should_compress` | Decide if compression is beneficial (10 KB download / 32 KB upload / 100 KB p2p gate) |
 
 The module also exports `PRECOMPRESSED_EXTENSIONS` — a frozen set of 95 file
@@ -74,7 +73,7 @@ Safety checks to prevent path manipulation attacks:
 |-------|-------------|
 | Path traversal | Rejects paths containing `../` or absolute paths |
 | Null bytes | Rejects paths with embedded null bytes (`\0`) |
-| Symlink escape | Validates that resolved symlink targets stay within the allowed directory (`is_safe_symlink_target` — the SSOT used by the client scan/upload guards, the p2p master listing/download, and the server listing/download/WS-event paths) |
+| Symlink escape | Validates that resolved symlink targets stay within the allowed directory (`is_safe_symlink_target` — the SSOT used by the client scan/upload guards, the p2p master listing/download, and the server listing/download/WS-event paths). A target with a `..` after a name (`sub/x/..`) is refused, because swapping `sub/x` for a link later would re-aim it; `..` is allowed only at the start of a relative target. `links_stay_confined` refuses a rename that would move a relative link to where it points outside the bucket |
 | Component validation | Rejects empty path components and reserved names |
 | Length limits | Enforces maximum path and filename length limits |
 

@@ -1,11 +1,14 @@
 """Tests for hsync_common.upnp: SSRF hardening of the SSDP/SOAP IGD client.
 
 No real network is touched: the reply gate is exercised with a fake socket and
-an injected fetch, and the URL validators are pure.
+a monkeypatched description fetch, and the URL validators are pure.
 """
 
 from __future__ import annotations
 
+import pytest
+
+from hsync_common import upnp
 from hsync_common.upnp import (
     IgdService,
     _control_url_on_base,
@@ -102,7 +105,7 @@ class _FakeSocket:
         return ("192.168.1.10", 0)
 
 
-def test_reply_gate_discards_off_lan_and_mismatched_hosts() -> None:
+def test_reply_gate_discards_off_lan_and_mismatched_hosts(monkeypatch: pytest.MonkeyPatch) -> None:
     reply = b"HTTP/1.1 200 OK\r\nLOCATION: http://192.168.1.1:5000/rootDesc.xml\r\n\r\n"
     file_reply = reply.replace(b"http://192.168.1.1:5000/rootDesc.xml", b"file:///etc/passwd")
     fetched: list[str] = []
@@ -111,6 +114,7 @@ def test_reply_gate_discards_off_lan_and_mismatched_hosts() -> None:
         fetched.append(location)
         return None
 
+    monkeypatch.setattr(upnp, "_igd_service_from_location", fake_fetch)
     sock = _FakeSocket(
         [
             (reply, ("203.0.113.9", 50000)),  # off-LAN source
@@ -119,7 +123,7 @@ def test_reply_gate_discards_off_lan_and_mismatched_hosts() -> None:
             (reply, ("192.168.1.1", 1900)),  # LAN source equal to the LOCATION host
         ]
     )
-    result = _first_igd_location(sock, 2.0, "192.168.1.10", fetch=fake_fetch)  # type: ignore[arg-type]
+    result = _first_igd_location(sock, 2.0, "192.168.1.10")  # type: ignore[arg-type]
     assert result is None
     assert fetched == ["http://192.168.1.1:5000/rootDesc.xml"]
 

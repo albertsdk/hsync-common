@@ -4,17 +4,24 @@
 """``rdv/1`` bucket-token primitives shared by the rendezvous and its clients.
 
 The bucket token is derived from the group key (the raw ``HSYNC_P2P_KEY``, or the
-64-hex key derived from ``HSYNC_P2P_PASSPHRASE``):
-``HMAC-SHA256(key, "rdv/1" || bucket)[:32]``, hex-encoded (64 chars). The key
-itself is never transported on the wire; only the derived token is.
+64-hex key derived from ``HSYNC_P2P_PASSPHRASE``) and bound to the node it is
+sent to: ``HMAC-SHA256(key, "rdv/1-token" || node_fp || bucket)``, hex-encoded
+(64 chars), where ``node_fp`` is the 32-byte SHA-256 digest of the node's TLS
+certificate. The key itself is never transported on the wire; only the derived
+token is, and a token collected by one node authorizes nothing on another.
 
-These primitives are protocol-neutral (no frame models), so both the canonical
-rendezvous implementation and the dependency-free client mirror import them from
-here instead of copying the algorithms (ADR-0033 keeps the *models* separate,
-not the cryptography).
+The same key also authenticates a peer's **election advertisement**
+(:func:`advertisement_mac`): the node relays the MAC verbatim, so a client that
+holds the group key can tell a group member's ``server_ready``/``epoch`` claim
+from a forged one injected by any third party that knows the bucket name.
 
-Consumers: ``hsync-rendezvous/python`` (``protocol.py`` / ``tokens.py``),
-``hsync_common.protocol.rendezvous`` (client mirror), tests.
+These primitives are kept apart from the frame models
+(:mod:`hsync_common.protocol.rendezvous`), which only enforce the token and MAC
+shapes.
+
+Consumers: ``hsync-rendezvous`` (authorization, group keys), ``hsync-client``
+(token on demand, advertisement MAC), the ``rdv/1`` models (grammar lengths),
+tests.
 """
 
 from __future__ import annotations
@@ -25,42 +32,64 @@ import itertools
 import re
 import unicodedata
 
+from hsync_common.protocol.pairing import parse_fingerprint
+
 __all__ = [
+    "ADV_MAC_LEN",
     "BUCKET_TOKEN_LEN",
     "MIN_GROUP_KEY_CHARS",
     "MIN_GROUP_PASSPHRASE_CHARS",
     "WeakGroupPassphrase",
+    "advertisement_mac",
     "constant_time_equals",
     "derive_bucket_token",
     "derive_group_key",
+    "is_valid_advertisement_mac",
     "is_valid_bucket_token",
     "passphrase_warning",
     "validate_group_key",
     "validate_group_passphrase",
+    "verify_advertisement_mac",
     "verify_bucket_token",
 ]
 
 # hex(32 bytes) = 64 chars. Absent = open bucket.
 BUCKET_TOKEN_LEN = 64
 
-# A group key is the ONLY entropy behind a bucket token
-# (``hex(HMAC-SHA256(key, "rdv/1" || bucket)[:32])``): with a guessable key a
-# token seen anywhere (an instrumented client, a process dump) can be brute
-# forced offline. 32 characters carries >=128 bits for any random or
-# passphrase-grade value, and is the single threshold both the node (key file)
-# and the client (``HSYNC_P2P_KEY``) enforce.
+# A group key is the ONLY secret behind a bucket token (see
+# ``derive_bucket_token``): with a guessable key a token seen by a node (or an
+# instrumented client, a process dump) can be brute forced offline. 32
+# characters carries >=128 bits for any random or passphrase-grade value, and is
+# the single threshold both the node (key file) and the client
+# (``HSYNC_P2P_KEY``) enforce.
 MIN_GROUP_KEY_CHARS = 32
 
 _BUCKET_TOKEN_RE = re.compile(rf"^[0-9a-f]{{{BUCKET_TOKEN_LEN}}}$")
 
-# Domain separation: the same key derives different tokens per protocol channel.
-_TOKEN_DOMAIN = b"rdv/1"
+# Domain separation: the same key derives different values per purpose.
+_TOKEN_DOMAIN = b"rdv/1-token"
 
 
-def derive_bucket_token(key: bytes, bucket: str) -> str:
-    """Derive the 64-char hex bucket token for the given group key + bucket."""
-    digest = hmac.new(key, _TOKEN_DOMAIN + bucket.encode("utf-8"), hashlib.sha256).digest()
-    return digest[:32].hex()
+def derive_bucket_token(key: bytes, bucket: str, node_fp: str) -> str:
+    """Derive the 64-char hex bucket token of ``bucket`` for one node.
+
+    ``node_fp`` is the node's certificate fingerprint (any spelling
+    :func:`~hsync_common.protocol.pairing.parse_fingerprint` accepts): the client
+    uses the certificate of the connection it verified, the node its own. A
+    token is therefore valid on that node only, and the tokens a group sends to
+    different nodes cannot be linked to each other.
+
+    Raises:
+        ValueError: when ``node_fp`` is not a SHA-256 fingerprint.
+
+    Consumers: ``hsync-client`` (``RendezvousClient``), ``hsync-rendezvous``
+    (``AuthorizationPolicy``), shared fixtures/tests.
+    """
+    fingerprint = parse_fingerprint(node_fp)
+    if fingerprint is None:
+        raise ValueError("node_fp is not a SHA-256 fingerprint")
+    message = _TOKEN_DOMAIN + bytes.fromhex(fingerprint) + bucket.encode("utf-8")
+    return hmac.new(key, message, hashlib.sha256).hexdigest()
 
 
 def is_valid_bucket_token(value: str) -> bool:
@@ -142,8 +171,8 @@ def derive_group_key(passphrase: str) -> str:
     """Derive the 64-char hex group key from a user-typed passphrase.
 
     scrypt (``n=2**15, r=8, p=1``) with the fixed versioned salt above. The
-    result is byte-identical in shape to a raw ``HSYNC_P2P_KEY`` (64 hex), so
-    ``derive_bucket_token`` and the Bearer comparison need no changes.
+    result has the shape of a raw ``HSYNC_P2P_KEY`` (64 hex), so
+    ``derive_bucket_token`` and the Bearer comparison treat both alike.
     """
     normalized = _normalize_passphrase(passphrase)
     digest = hashlib.scrypt(
@@ -215,3 +244,117 @@ def verify_bucket_token(expected: str, provided: str | None) -> bool:
         expected.encode("ascii"),
         provided.encode("ascii"),
     )
+
+
+# hex(HMAC-SHA256) = 64 chars, the same wire grammar as a bucket token.
+ADV_MAC_LEN = 64
+
+# Distinct from ``_TOKEN_DOMAIN``: neither domain is a prefix of the other.
+_ADV_DOMAIN = b"rdv/1-adv"
+
+
+def _adv_field(value: str | None) -> bytes:
+    """Length-prefixed field (``None`` encodes apart from ``""``).
+
+    ``group`` is free text, so a separator-joined message would be ambiguous.
+    """
+    if value is None:
+        return b"\xff\xff\xff\xff"
+    raw = value.encode("utf-8")
+    return len(raw).to_bytes(4, "big") + raw
+
+
+def advertisement_mac(
+    key: bytes,
+    *,
+    cid: str,
+    bucket: str,
+    group: str | None,
+    cert_fp: str,
+    server_ready: bool,
+    prefer_master: bool,
+    never_master: bool,
+    inbound: bool,
+    epoch: int,
+    sync_direction: str,
+) -> str:
+    """Hex ``HMAC-SHA256`` binding a peer's identity to its election advertisement.
+
+    Covers the fields that decide trust and the master election: ``cid``,
+    ``bucket``, ``group``, the normalized ``cert_fp`` and the advertisement.
+    Endpoints are not covered: a dialed endpoint is authenticated by the pinned
+    certificate, and they change on every network event. ``cert_fp`` is
+    normalized first, so every accepted spelling of one digest yields one MAC.
+
+    Raises:
+        ValueError: when ``cert_fp`` is not a SHA-256 fingerprint.
+
+    Consumers: ``hsync-client`` (``register`` producer and ``query`` peer
+    verifier), shared fixtures/tests.
+    """
+    fingerprint = parse_fingerprint(cert_fp)
+    if fingerprint is None:
+        raise ValueError("cert_fp is not a SHA-256 fingerprint")
+    message = b"".join(
+        (
+            _ADV_DOMAIN,
+            _adv_field(cid),
+            _adv_field(bucket),
+            _adv_field(group),
+            _adv_field(fingerprint),
+            bytes((server_ready, prefer_master, never_master, inbound)),
+            epoch.to_bytes(8, "big"),
+            _adv_field(sync_direction),
+        )
+    )
+    return hmac.new(key, message, hashlib.sha256).hexdigest()
+
+
+def is_valid_advertisement_mac(value: object) -> bool:
+    """True iff ``value`` is a well-formed 64-char lowercase hex MAC.
+
+    Consumers: :func:`verify_advertisement_mac`, tests.
+    """
+    return isinstance(value, str) and _BUCKET_TOKEN_RE.fullmatch(value) is not None
+
+
+def verify_advertisement_mac(
+    key: bytes,
+    mac: str | None,
+    *,
+    cid: str,
+    bucket: str,
+    group: str | None,
+    cert_fp: str,
+    server_ready: bool,
+    prefer_master: bool,
+    never_master: bool,
+    inbound: bool,
+    epoch: int,
+    sync_direction: str,
+) -> bool:
+    """Whether ``mac`` authenticates the advertisement under ``key`` (constant time).
+
+    A missing or malformed MAC, or an unparsable ``cert_fp``, never verifies.
+
+    Consumers: ``hsync-client`` (``query`` peer ingestion), tests.
+    """
+    if mac is None or not is_valid_advertisement_mac(mac):
+        return False
+    try:
+        expected = advertisement_mac(
+            key,
+            cid=cid,
+            bucket=bucket,
+            group=group,
+            cert_fp=cert_fp,
+            server_ready=server_ready,
+            prefer_master=prefer_master,
+            never_master=never_master,
+            inbound=inbound,
+            epoch=epoch,
+            sync_direction=sync_direction,
+        )
+    except (ValueError, OverflowError):
+        return False
+    return constant_time_equals(expected.encode("ascii"), mac.encode("ascii"))

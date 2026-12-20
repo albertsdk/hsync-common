@@ -24,7 +24,7 @@ rather than mis-reading it.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any, TypedDict
 
 from .events import EVENTS_SCHEMA_VERSION
@@ -78,7 +78,7 @@ def build_capabilities(
     *,
     app_version: str,
     subcommands: Iterable[str],
-    cli_options_by_subcommand: dict[str, Iterable[str]],
+    cli_options_by_subcommand: Mapping[str, Iterable[str]],
     capabilities: Iterable[Capability | str] | None = None,
 ) -> CapabilitiesDoc:
     """Assemble the capabilities document from the shared protocol SSOT.

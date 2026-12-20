@@ -12,26 +12,19 @@ reach: a lightweight, no-log rendezvous node that relays a random sample of
 peers for a bucket. The rendezvous channel is a new wire contract with its own
 lifecycle, so it needs its own version and specification.
 
-`hsync-common` is the SSOT for the data-plane protocol, but the rendezvous is a
-standalone daemon (and a future C port) whose `rdv/1` wire contract must not
-depend on this package. At the same time the `hsync-client` needs typed access
-to the rendezvous frames to speak to the node.
+Two implementations speak the channel from day one — the `hsync-client` and the
+rendezvous node — and the node is meant to be ported to C, so the contract must
+be usable without Python as well.
 
 ## Decision
 
-We will introduce the `rdv/1` rendezvous protocol, specified canonically in
-`hsync-rendezvous/protocol-spec/rdv-1.md` with canonical golden fixtures in
-`hsync-rendezvous/fixtures/`. The rendezvous daemon keeps its own model of the
-`rdv/1` frames and does not import the `hsync-common` protocol mirror; it may
-reuse generic `hsync-common` utilities ([ADR-0033](0033-rendezvous-python-reuses-hsync-common.md)).
-
-`hsync-common` carries a **mirror** of the contract in
-`hsync_common/protocol/rendezvous.py` (frame models, `PROTOCOL_VERSION_RDV`,
-`RDV_ALPN`, the bucket-token helpers) plus a byte-identical copy of the
-golden fixtures. A drift test (`tests/test_protocol_rendezvous.py`) compares the
-mirror against the canonical `hsync-rendezvous/fixtures/`, so the two copies
-cannot diverge silently. The mirror is the single source for the client; the
-rendezvous fixtures remain the source for every implementation.
+We will introduce the `rdv/1` rendezvous protocol. Its frames are defined once,
+as strict models in `hsync_common/protocol/rendezvous.py`, which both the client
+and the node import; the JSON Schema and the conformance vectors every other
+implementation replays are generated from them, and
+`hsync-rendezvous/protocol-spec/rdv-1.md` specifies the node's behaviour
+([ADR-0033](0033-rdv-frame-models-in-hsync-common.md) records how the
+contract is split between the two repositories).
 
 Two fields are defined as follows:
 
@@ -56,14 +49,9 @@ The rendezvous document is advertised in `--capabilities-json` as
 
 ## Consequences
 
-- Cross-network rendezvous is possible without coupling the rendezvous's `rdv/1`
-  wire contract to `hsync-common` or to a specific implementation language; the
-  fixtures are the cross-language contract.
-- The mirror adds a duplicated frame definition to `hsync-common`; the drift
-  test is what keeps the duplication safe. The mirror stays dependency-free
-  (`TypedDict` + hand-written strict validators that reject unknown fields, the
-  same acceptance as the rendezvous's `extra="forbid"` models), so it adds no
-  pydantic dependency to `hsync-common`; the duplicated validators are the cost.
+- Cross-network rendezvous is possible with one definition of every frame: the
+  client and the node cannot disagree on what a valid frame is, and a non-Python
+  implementation conforms through the generated schema and vectors.
 - The rendezvous hint is deliberately non-authoritative, so a stale or spoofed
   `capacity` can at worst cause a failed attempt followed by the mandatory
   master fallback — it can never exclude a live seeder.

@@ -1,5 +1,6 @@
 {
+  "error": "relay_unavailable",
   "protocol_version": "rdv/1",
-  "type": "relay_error",
-  "error": "relay_unavailable"
+  "retry_after": null,
+  "type": "relay_error"
 }

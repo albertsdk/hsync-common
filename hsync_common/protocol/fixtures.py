@@ -23,6 +23,7 @@ from typing import Any
 
 from hsync_common.clock import parse_ntp_targets
 from hsync_common.delta import find_matches, signatures_for_data
+from hsync_common.models.arbitration import conflicted_copy_name
 from hsync_common.models.delta import DeltaApplyMetadata, DeltaInstructions
 from hsync_common.models.event import Event, EventName
 from hsync_common.models.file import File
@@ -66,6 +67,8 @@ from .peer_download import (
     build_p2p_sources_request,
     build_p2p_sources_response,
 )
+from .rdv_fixtures import FIXTURE_ADV_KEY, REGISTER_ADVERTISEMENT, build_rdv_fixtures
+from .rdv_tokens import advertisement_mac, derive_bucket_token
 from .tls_trust import TrustPolicy, evaluate_tls_trust, resolve_auto_policy
 from .transfer_progress import build_p2p_file_progress
 
@@ -468,6 +471,80 @@ def _rendezvous_trust_scenarios() -> dict[str, Any]:
     }
 
 
+# The advertisement of the ``rendezvous-register`` fixture (whose ``adv_mac``
+# is therefore the first vector), plus a group-less peer and a non-serving one.
+_ADV_MAC_VECTORS: tuple[tuple[str, dict[str, Any]], ...] = (
+    ("register-fixture", REGISTER_ADVERTISEMENT),
+    (
+        "no-group",
+        {
+            "cid": "abcdefghijklmnopqrstu",
+            "bucket": "photos",
+            "group": None,
+            "cert_fp": "sha256:" + "0f" * 32,
+            "server_ready": False,
+            "prefer_master": True,
+            "never_master": False,
+            "inbound": False,
+            "epoch": 0,
+            "sync_direction": "download-only",
+        },
+    ),
+    (
+        "empty-group",
+        {
+            "cid": "abcdefghijklmnopqrstu",
+            "bucket": "photos",
+            "group": "",
+            "cert_fp": "sha256:" + "0f" * 32,
+            "server_ready": False,
+            "prefer_master": True,
+            "never_master": False,
+            "inbound": False,
+            "epoch": 0,
+            "sync_direction": "download-only",
+        },
+    ),
+)
+
+
+def _rendezvous_adv_mac_vectors() -> dict[str, Any]:
+    """``advertisement_mac`` test vectors (key, fields, expected MAC)."""
+    key = FIXTURE_ADV_KEY.encode("utf-8")
+    return {
+        "key": FIXTURE_ADV_KEY,
+        "vectors": [
+            {"name": name, "fields": fields, "mac": advertisement_mac(key, **fields)}
+            for name, fields in _ADV_MAC_VECTORS
+        ],
+    }
+
+
+# Bucket-token vectors: one key, two node identities and two buckets, so a
+# mirror pins both the node binding and the bucket input.
+_TOKEN_NODE_FPS = (
+    "sha256:" + "ab" * 32,
+    "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+)
+
+
+def _rendezvous_bucket_token_vectors() -> dict[str, Any]:
+    """``derive_bucket_token`` test vectors (key, node fingerprint, bucket, token)."""
+    key = FIXTURE_ADV_KEY.encode("utf-8")
+    return {
+        "key": FIXTURE_ADV_KEY,
+        "vectors": [
+            {
+                "node_fp": node_fp,
+                "bucket": bucket,
+                "token": derive_bucket_token(key, bucket, node_fp),
+            }
+            for node_fp in _TOKEN_NODE_FPS
+            for bucket in ("shared", "photos")
+        ],
+    }
+
+
 # Deterministic delta-transfer example shared by the three delta fixtures.
 # The base is 1 MB of pseudo-random bytes (fixed LCG seed) with 4 KB blocks —
 # the same shape documented by the wire examples — and the edit replaces the
@@ -782,6 +859,42 @@ def _ntp_targets_scenarios() -> dict[str, Any]:
     return {"scenarios": scenarios}
 
 
+# Cross-language conflicted-copy naming scenarios (ADR-0021). ``expected`` is
+# computed from ``conflicted_copy_name``; every path carries a directory because
+# the Python callers pass absolute paths (a bare name would gain a ``./`` prefix),
+# and names ending in a period are omitted because path validation rejects them.
+_CONFLICT_COPY_TS = "20250120T080000Z"
+_CONFLICT_COPY_SCENARIOS: tuple[tuple[str, str, str | None], ...] = (
+    ("with-extension", "docs/report.txt", "TestClientA1234567890"),
+    ("without-extension", "docs/README", "TestClientA1234567890"),
+    ("dotfile", "home/.bashrc", "TestClientA1234567890"),
+    ("dotfile-with-extension", "home/.config.json", "TestClientA1234567890"),
+    ("multiple-extensions", "a/archive.tar.gz", "TestClientA1234567890"),
+    ("unicode-name", "d/caf\u00e9.txt", "TestClientA1234567890"),
+    ("unsafe-cid", "d/f.txt", "bad/cid!@#"),
+    ("missing-cid", "d/f.txt", None),
+    ("full-length-name", "d/" + "x" * 251 + ".txt", "TestClientA1234567890"),
+    ("multibyte-full-length-name", "d/" + "\u00e9" * 124 + ".txt", "TestClientA1234567890"),
+    ("overlong-suffix", "d/a." + "y" * 250, "TestClientA1234567890"),
+)
+
+
+def _conflict_copy_name_scenarios() -> dict[str, Any]:
+    """Serialized conflicted-copy naming scenarios with computed expectations."""
+    return {
+        "ts": _CONFLICT_COPY_TS,
+        "scenarios": [
+            {
+                "name": name,
+                "path": path,
+                "cid": cid,
+                "expected": conflicted_copy_name(path, cid, _CONFLICT_COPY_TS),
+            }
+            for name, path, cid in _CONFLICT_COPY_SCENARIOS
+        ],
+    }
+
+
 def _p2p_group_presence_payload() -> dict[str, Any]:
     """A deterministic roster covering every connection/inventory/activity axis."""
     return GroupPresence(
@@ -895,13 +1008,17 @@ def build_fixtures() -> dict[str, dict[str, Any]]:
         "p2p-election-scenarios": _election_scenarios(),
         "p2p-pairing-scenarios": _pairing_scenarios(),
         "p2p-rendezvous-trust-scenarios": _rendezvous_trust_scenarios(),
+        "p2p-rendezvous-adv-mac": _rendezvous_adv_mac_vectors(),
+        "p2p-rendezvous-bucket-token": _rendezvous_bucket_token_vectors(),
         "causal-resolution-scenarios": _causal_resolution_scenarios(),
         "causal-tombstone-scenarios": _causal_tombstone_scenarios(),
         "ntp-targets-scenarios": _ntp_targets_scenarios(),
+        "conflict-copy-name-scenarios": _conflict_copy_name_scenarios(),
         "delta-signatures": _delta_signatures(),
         "delta-instructions": _delta_instructions(),
         "delta-apply-metadata": _delta_apply_metadata(),
         # Not a wire message: the sync-trash record/policy contract of ADR-0056,
         # published so the Android store cannot silently fork it.
         "trash-contract": build_trash_contract(),
+        **build_rdv_fixtures(),
     }

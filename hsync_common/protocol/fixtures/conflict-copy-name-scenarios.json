@@ -1,0 +1,71 @@
+{
+  "scenarios": [
+    {
+      "cid": "TestClientA1234567890",
+      "expected": "docs/report_conflicted_copy_20250120T080000Z_TestClientA1234567890.txt",
+      "name": "with-extension",
+      "path": "docs/report.txt"
+    },
+    {
+      "cid": "TestClientA1234567890",
+      "expected": "docs/README_conflicted_copy_20250120T080000Z_TestClientA1234567890",
+      "name": "without-extension",
+      "path": "docs/README"
+    },
+    {
+      "cid": "TestClientA1234567890",
+      "expected": "home/.bashrc_conflicted_copy_20250120T080000Z_TestClientA1234567890",
+      "name": "dotfile",
+      "path": "home/.bashrc"
+    },
+    {
+      "cid": "TestClientA1234567890",
+      "expected": "home/.config_conflicted_copy_20250120T080000Z_TestClientA1234567890.json",
+      "name": "dotfile-with-extension",
+      "path": "home/.config.json"
+    },
+    {
+      "cid": "TestClientA1234567890",
+      "expected": "a/archive.tar_conflicted_copy_20250120T080000Z_TestClientA1234567890.gz",
+      "name": "multiple-extensions",
+      "path": "a/archive.tar.gz"
+    },
+    {
+      "cid": "TestClientA1234567890",
+      "expected": "d/café_conflicted_copy_20250120T080000Z_TestClientA1234567890.txt",
+      "name": "unicode-name",
+      "path": "d/café.txt"
+    },
+    {
+      "cid": "bad/cid!@#",
+      "expected": "d/f_conflicted_copy_20250120T080000Z_badcid.txt",
+      "name": "unsafe-cid",
+      "path": "d/f.txt"
+    },
+    {
+      "cid": null,
+      "expected": "d/f_conflicted_copy_20250120T080000Z_unknown.txt",
+      "name": "missing-cid",
+      "path": "d/f.txt"
+    },
+    {
+      "cid": "TestClientA1234567890",
+      "expected": "d/98ec739b7e2f78b5b0dd4035a61930b7be9b898ea2ba34af285eda4dc75040a5_conflicted_copy_20250120T080000Z_TestClientA1234567890.txt",
+      "name": "full-length-name",
+      "path": "d/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.txt"
+    },
+    {
+      "cid": "TestClientA1234567890",
+      "expected": "d/e3abf7a3303dd7e0e6a8c15d410e7cf49327053b5619328f9d21f14940a2e539_conflicted_copy_20250120T080000Z_TestClientA1234567890.txt",
+      "name": "multibyte-full-length-name",
+      "path": "d/éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé.txt"
+    },
+    {
+      "cid": "TestClientA1234567890",
+      "expected": "d/4359e7db7fd271d7a567de64b71968c6b450eab1a6446ecd0d56d5460164dffa_conflicted_copy_20250120T080000Z_TestClientA1234567890",
+      "name": "overlong-suffix",
+      "path": "d/a.yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+    }
+  ],
+  "ts": "20250120T080000Z"
+}

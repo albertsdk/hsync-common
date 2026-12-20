@@ -1,7 +1,7 @@
 {
-  "protocol_version": "rdv/1",
-  "type": "query",
   "bucket": "shared",
   "group": "home",
-  "limit": 20
+  "limit": 20,
+  "protocol_version": "rdv/1",
+  "type": "query"
 }

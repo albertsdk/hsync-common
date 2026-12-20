@@ -1,0 +1,909 @@
+{
+  "description": "rdv/1 frames every implementation must reject whole: a node drops an invalid request, a client discards an invalid reply.",
+  "frames": [
+    {
+      "direction": "request",
+      "frame": {
+        "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+        "bucket": "shared",
+        "capacity": 20,
+        "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "connected": 3,
+        "endpoints": [
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          }
+        ],
+        "epoch": 5,
+        "group": "home",
+        "inbound": true,
+        "never_master": false,
+        "prefer_master": false,
+        "protocol_version": "rdv/1",
+        "server_ready": true,
+        "sync_direction": "bidirectional",
+        "type": "register",
+        "version": "1.0.0",
+        "zzz": 1
+      },
+      "name": "unknown-field"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "bucket": "shared",
+        "group": "home",
+        "limit": 20,
+        "type": "query"
+      },
+      "name": "missing-protocol-version"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "bucket": "shared",
+        "group": "home",
+        "limit": 20,
+        "protocol_version": "rdv/2",
+        "type": "query"
+      },
+      "name": "wrong-protocol-version"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "bucket": "shared",
+        "group": "home",
+        "limit": 20,
+        "protocol_version": "rdv/1"
+      },
+      "name": "missing-type"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "bucket": "shared",
+        "group": "home",
+        "limit": 20,
+        "protocol_version": "rdv/1",
+        "type": "lookup"
+      },
+      "name": "unknown-type"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+        "bucket": "shared",
+        "capacity": 20,
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "connected": 3,
+        "endpoints": [
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          }
+        ],
+        "epoch": 5,
+        "group": "home",
+        "inbound": true,
+        "never_master": false,
+        "prefer_master": false,
+        "protocol_version": "rdv/1",
+        "server_ready": true,
+        "sync_direction": "bidirectional",
+        "type": "register",
+        "version": "1.0.0"
+      },
+      "name": "missing-required-field"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+        "bucket": "shared",
+        "capacity": true,
+        "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "connected": 3,
+        "endpoints": [
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          }
+        ],
+        "epoch": 5,
+        "group": "home",
+        "inbound": true,
+        "never_master": false,
+        "prefer_master": false,
+        "protocol_version": "rdv/1",
+        "server_ready": true,
+        "sync_direction": "bidirectional",
+        "type": "register",
+        "version": "1.0.0"
+      },
+      "name": "bool-for-integer"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+        "bucket": "shared",
+        "capacity": 20,
+        "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "connected": 3,
+        "endpoints": [
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          }
+        ],
+        "epoch": "5",
+        "group": "home",
+        "inbound": true,
+        "never_master": false,
+        "prefer_master": false,
+        "protocol_version": "rdv/1",
+        "server_ready": true,
+        "sync_direction": "bidirectional",
+        "type": "register",
+        "version": "1.0.0"
+      },
+      "name": "string-for-integer"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "bucket": "shared",
+        "group": "home",
+        "limit": 20.0,
+        "protocol_version": "rdv/1",
+        "type": "query"
+      },
+      "name": "float-for-integer"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+        "bucket": "shared",
+        "capacity": 20,
+        "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "connected": 3,
+        "endpoints": [
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          }
+        ],
+        "epoch": 5,
+        "group": "home",
+        "inbound": true,
+        "never_master": false,
+        "prefer_master": false,
+        "protocol_version": "rdv/1",
+        "server_ready": 1,
+        "sync_direction": "bidirectional",
+        "type": "register",
+        "version": "1.0.0"
+      },
+      "name": "integer-for-bool"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+        "bucket": "shared",
+        "capacity": 20,
+        "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "connected": 3,
+        "endpoints": [
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          }
+        ],
+        "epoch": 5,
+        "group": "home",
+        "inbound": "true",
+        "never_master": false,
+        "prefer_master": false,
+        "protocol_version": "rdv/1",
+        "server_ready": true,
+        "sync_direction": "bidirectional",
+        "type": "register",
+        "version": "1.0.0"
+      },
+      "name": "string-for-bool"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "bucket": "shared",
+        "group": "home",
+        "limit": null,
+        "protocol_version": "rdv/1",
+        "type": "query"
+      },
+      "name": "null-for-non-nullable"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+        "bucket": "shared",
+        "capacity": 20,
+        "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "connected": 3,
+        "endpoints": [
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          }
+        ],
+        "epoch": 5,
+        "group": "home",
+        "inbound": true,
+        "never_master": false,
+        "prefer_master": null,
+        "protocol_version": "rdv/1",
+        "server_ready": true,
+        "sync_direction": "bidirectional",
+        "type": "register",
+        "version": "1.0.0"
+      },
+      "name": "null-for-flag"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "bucket": "shared",
+        "group": "",
+        "limit": 20,
+        "protocol_version": "rdv/1",
+        "type": "query"
+      },
+      "name": "empty-group"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "bucket": "shared",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "group": "ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+        "protocol_version": "rdv/1",
+        "type": "relay_listen"
+      },
+      "name": "group-too-long"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "bucket": "shared",
+        "cid": "short",
+        "protocol_version": "rdv/1",
+        "type": "relay_ping"
+      },
+      "name": "invalid-cid"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "bucket": "-shared",
+        "group": "home",
+        "limit": 20,
+        "protocol_version": "rdv/1",
+        "type": "query"
+      },
+      "name": "invalid-bucket"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "bucket": "shared",
+        "bucket_token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "group": "home",
+        "limit": 20,
+        "protocol_version": "rdv/1",
+        "type": "query"
+      },
+      "name": "uppercase-bucket-token"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+        "bucket": "shared",
+        "capacity": 20,
+        "cert_fp": "sha256:abcd",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "connected": 3,
+        "endpoints": [
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          }
+        ],
+        "epoch": 5,
+        "group": "home",
+        "inbound": true,
+        "never_master": false,
+        "prefer_master": false,
+        "protocol_version": "rdv/1",
+        "server_ready": true,
+        "sync_direction": "bidirectional",
+        "type": "register",
+        "version": "1.0.0"
+      },
+      "name": "short-certificate-fingerprint"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+        "bucket": "shared",
+        "capacity": 20,
+        "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "connected": 3,
+        "endpoints": [
+          {
+            "host": "127.0.0.1",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          }
+        ],
+        "epoch": 5,
+        "group": "home",
+        "inbound": true,
+        "never_master": false,
+        "prefer_master": false,
+        "protocol_version": "rdv/1",
+        "server_ready": true,
+        "sync_direction": "bidirectional",
+        "type": "register",
+        "version": "1.0.0"
+      },
+      "name": "loopback-endpoint-host"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+        "bucket": "shared",
+        "capacity": 20,
+        "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "connected": 3,
+        "endpoints": [
+          {
+            "host": "198.51.100.7",
+            "port": 0,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          }
+        ],
+        "epoch": 5,
+        "group": "home",
+        "inbound": true,
+        "never_master": false,
+        "prefer_master": false,
+        "protocol_version": "rdv/1",
+        "server_ready": true,
+        "sync_direction": "bidirectional",
+        "type": "register",
+        "version": "1.0.0"
+      },
+      "name": "port-out-of-range"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+        "bucket": "shared",
+        "capacity": 20,
+        "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "connected": 3,
+        "endpoints": [
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          }
+        ],
+        "epoch": 5,
+        "group": "home",
+        "inbound": true,
+        "never_master": false,
+        "prefer_master": false,
+        "protocol_version": "rdv/1",
+        "server_ready": true,
+        "sync_direction": "bidirectional",
+        "type": "register",
+        "version": "1.0.0"
+      },
+      "name": "too-many-endpoints"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+        "bucket": "shared",
+        "capacity": 33,
+        "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "connected": 3,
+        "endpoints": [
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          }
+        ],
+        "epoch": 5,
+        "group": "home",
+        "inbound": true,
+        "never_master": false,
+        "prefer_master": false,
+        "protocol_version": "rdv/1",
+        "server_ready": true,
+        "sync_direction": "bidirectional",
+        "type": "register",
+        "version": "1.0.0"
+      },
+      "name": "capacity-above-max"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+        "bucket": "shared",
+        "capacity": 20,
+        "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "connected": 3,
+        "endpoints": [
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          }
+        ],
+        "epoch": 9007199254740993,
+        "group": "home",
+        "inbound": true,
+        "never_master": false,
+        "prefer_master": false,
+        "protocol_version": "rdv/1",
+        "server_ready": true,
+        "sync_direction": "bidirectional",
+        "type": "register",
+        "version": "1.0.0"
+      },
+      "name": "epoch-above-max"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+        "bucket": "shared",
+        "capacity": 20,
+        "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "connected": 3,
+        "endpoints": [
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          }
+        ],
+        "epoch": 5,
+        "group": "home",
+        "inbound": true,
+        "never_master": false,
+        "prefer_master": false,
+        "protocol_version": "rdv/1",
+        "server_ready": true,
+        "sync_direction": "sideways",
+        "type": "register",
+        "version": "1.0.0"
+      },
+      "name": "unknown-sync-direction"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+        "bucket": "shared",
+        "capacity": 20,
+        "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "connected": 3,
+        "endpoints": [
+          {
+            "host": "198.51.100.7",
+            "port": 52000,
+            "proto": "udp"
+          },
+          {
+            "host": "198.51.100.7",
+            "port": 443,
+            "proto": "tcp"
+          }
+        ],
+        "epoch": 5,
+        "group": "home",
+        "inbound": true,
+        "never_master": false,
+        "prefer_master": false,
+        "protocol_version": "rdv/1",
+        "server_ready": true,
+        "sync_direction": "bidirectional",
+        "type": "register",
+        "version": ""
+      },
+      "name": "empty-version"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "bucket": "shared",
+        "group": "home",
+        "limit": 51,
+        "protocol_version": "rdv/1",
+        "type": "query"
+      },
+      "name": "query-limit-above-max"
+    },
+    {
+      "direction": "request",
+      "frame": {
+        "bucket": "shared",
+        "cid": "A1b2C3d4E5f6G7h8I9j0K",
+        "protocol_version": "rdv/1",
+        "relay_id": "0123456789ABCDEF0123456789ABCDEF",
+        "type": "relay_attach"
+      },
+      "name": "uppercase-relay-id"
+    },
+    {
+      "direction": "reply",
+      "frame": {
+        "observed_endpoint": {
+          "ip": "198.51.100.7",
+          "port": 54321,
+          "proto": "udp"
+        },
+        "protocol_version": "rdv/1",
+        "retry_after": null,
+        "server_time": "2026-10-09T10:00:00Z",
+        "ttl": 0,
+        "type": "ack"
+      },
+      "name": "ttl-zero"
+    },
+    {
+      "direction": "reply",
+      "frame": {
+        "protocol_version": "rdv/1",
+        "ttl": 3601,
+        "type": "relay_listening"
+      },
+      "name": "ttl-above-max"
+    },
+    {
+      "direction": "reply",
+      "frame": {
+        "count": 2,
+        "error": null,
+        "peers": [
+          {
+            "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+            "bucket": "shared",
+            "capacity": 20,
+            "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+            "cid": "A1b2C3d4E5f6G7h8I9j0K",
+            "connected": 2,
+            "endpoints": [
+              {
+                "host": "198.51.100.7",
+                "port": 52000,
+                "proto": "udp"
+              },
+              {
+                "host": "198.51.100.7",
+                "port": 443,
+                "proto": "tcp"
+              }
+            ],
+            "epoch": 5,
+            "group": "home",
+            "inbound": true,
+            "never_master": false,
+            "prefer_master": false,
+            "reachable": true,
+            "server_ready": true,
+            "sync_direction": "bidirectional",
+            "version": "1.0.0"
+          }
+        ],
+        "protocol_version": "rdv/1",
+        "retry_after": null,
+        "ttl": 60,
+        "type": "response"
+      },
+      "name": "response-count-mismatch"
+    },
+    {
+      "direction": "reply",
+      "frame": {
+        "count": 1,
+        "error": null,
+        "peers": [
+          {
+            "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+            "bucket": "shared",
+            "capacity": 20,
+            "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+            "cid": "A1b2C3d4E5f6G7h8I9j0K",
+            "connected": 2,
+            "endpoints": [
+              {
+                "host": "198.51.100.7",
+                "port": 52000,
+                "proto": "udp"
+              },
+              {
+                "host": "198.51.100.7",
+                "port": 443,
+                "proto": "tcp"
+              }
+            ],
+            "epoch": 5,
+            "group": "home",
+            "inbound": true,
+            "never_master": false,
+            "prefer_master": false,
+            "server_ready": true,
+            "sync_direction": "bidirectional",
+            "version": "1.0.0"
+          }
+        ],
+        "protocol_version": "rdv/1",
+        "retry_after": null,
+        "ttl": 60,
+        "type": "response"
+      },
+      "name": "response-peer-missing-field"
+    },
+    {
+      "direction": "reply",
+      "frame": {
+        "count": 1,
+        "error": "relay_unavailable",
+        "peers": [
+          {
+            "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+            "bucket": "shared",
+            "capacity": 20,
+            "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+            "cid": "A1b2C3d4E5f6G7h8I9j0K",
+            "connected": 2,
+            "endpoints": [
+              {
+                "host": "198.51.100.7",
+                "port": 52000,
+                "proto": "udp"
+              },
+              {
+                "host": "198.51.100.7",
+                "port": 443,
+                "proto": "tcp"
+              }
+            ],
+            "epoch": 5,
+            "group": "home",
+            "inbound": true,
+            "never_master": false,
+            "prefer_master": false,
+            "reachable": true,
+            "server_ready": true,
+            "sync_direction": "bidirectional",
+            "version": "1.0.0"
+          }
+        ],
+        "protocol_version": "rdv/1",
+        "retry_after": null,
+        "ttl": 60,
+        "type": "response"
+      },
+      "name": "response-relay-error-code"
+    },
+    {
+      "direction": "reply",
+      "frame": {
+        "error": "denied",
+        "protocol_version": "rdv/1",
+        "retry_after": null,
+        "type": "relay_error"
+      },
+      "name": "unknown-error-code"
+    },
+    {
+      "direction": "reply",
+      "frame": {
+        "error": "relay_unavailable",
+        "protocol_version": "rdv/1",
+        "retry_after": 0,
+        "type": "relay_error"
+      },
+      "name": "retry-after-zero"
+    }
+  ]
+}

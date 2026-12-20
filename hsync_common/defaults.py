@@ -21,16 +21,16 @@ it emits), tests.
 
 from __future__ import annotations
 
+from typing import Final
+
 __all__ = [
     "BANDWIDTH_MAX_BPS",
     "BANDWIDTH_MIN_BPS",
     "DELETION_POLICIES",
     "DELETION_POLICY_DEFAULT",
-    "HISTORY_MAX_SIZE_MB_DEFAULT",
     "HISTORY_QUOTA_FLOOR_MB_DEFAULT",
     "HISTORY_QUOTA_PERCENT_DEFAULT",
     "HISTORY_RETENTION_DAYS_DEFAULT",
-    "HISTORY_RETENTION_DAYS_MAX",
     "HTTP_TIMEOUT_DEFAULT",
     "HTTP_TIMEOUT_MAX",
     "HTTP_TIMEOUT_MIN",
@@ -118,7 +118,7 @@ SYNC_DIRECTION_DEFAULT = "bidirectional"
 # deletions are ignored), which is what an additive backup target wants. The
 # vocabulary is one contract: the client accepts exactly these values, the
 # desktop offers exactly these options and the Android mirror models them.
-DELETION_POLICY_DEFAULT = "propagate"
+DELETION_POLICY_DEFAULT: Final = "propagate"
 DELETION_POLICIES = ("propagate", "keep")
 
 # Sync trash (ADR-0056). A deletion applied by the engine moves the bytes into a
@@ -144,10 +144,8 @@ TRASH_MAX_SIZE_MB_DEFAULT = 0
 # deliberately independent from the trash policy: the two stores are tuned on
 # their own, so changing one never silently changes the other.
 HISTORY_RETENTION_DAYS_DEFAULT = 7
-HISTORY_RETENTION_DAYS_MAX = 3650
 HISTORY_QUOTA_PERCENT_DEFAULT = 10
 HISTORY_QUOTA_FLOOR_MB_DEFAULT = 512
-HISTORY_MAX_SIZE_MB_DEFAULT = 0
 
 # Parallel file transfers (downloads/uploads) per peer.
 MAX_CONCURRENT_TRANSFERS_DEFAULT = 5

@@ -84,6 +84,8 @@ class DeltaTokenStore:
         max_storage_bytes: int | None = None,
         file_prefix: str = "delta_",
         on_change: Callable[[int, int], None] | None = None,
+        max_tokens_per_account: int | None = None,
+        max_storage_bytes_per_account: int | None = None,
     ) -> None:
         """Create a registry.
 
@@ -97,6 +99,11 @@ class DeltaTokenStore:
             file_prefix: Filename prefix for parked payloads.
             on_change: Optional observer called with ``(token_count,
                 storage_bytes)`` after every mutation (metrics in the server).
+            max_tokens_per_account: Optional cap on the live tokens one issuer
+                (``account_id``) may hold, so one tenant cannot take the whole
+                shared budget. Tokens issued without an account are not counted.
+            max_storage_bytes_per_account: Optional cap on one issuer's parked
+                payload bytes (same scope as ``max_tokens_per_account``).
         """
         self._ttl = ttl
         self._max_tokens = max_tokens
@@ -104,6 +111,8 @@ class DeltaTokenStore:
         self._max_storage_bytes = max_storage_bytes
         self._file_prefix = file_prefix
         self._on_change = on_change
+        self._max_tokens_per_account = max_tokens_per_account
+        self._max_storage_bytes_per_account = max_storage_bytes_per_account
         # Cross-thread by design: issuance may run on worker threads while
         # lookups/consumption run on the event loop. The re-entrant lock lets
         # public methods compose (``issue`` → ``cleanup``) without deadlocking
@@ -166,8 +175,11 @@ class DeltaTokenStore:
                 self._storage_size = total
             return total
 
-    def _reserve_locked(self, payload_size: int) -> int:
-        """Enforce both caps; return the pre-issue storage total (lock held)."""
+    def _reserve_locked(self, payload_size: int, account_id: str = "") -> int:
+        """Enforce the global and per-issuer caps; return the pre-issue storage total.
+
+        Called with the lock held.
+        """
         self.cleanup()
         if len(self._tokens) >= self._max_tokens:
             raise TokenStoreFull("Too many active delta tokens")
@@ -177,7 +189,26 @@ class DeltaTokenStore:
             and total_storage + payload_size > self._max_storage_bytes
         ):
             raise TokenStoreStorageFull("Delta temp storage limit exceeded")
+        if account_id:
+            self._reserve_account_locked(payload_size, account_id)
         return total_storage
+
+    def _reserve_account_locked(self, payload_size: int, account_id: str) -> None:
+        """Enforce the per-issuer caps (lock held; no-op when none is set)."""
+        if self._max_tokens_per_account is None and self._max_storage_bytes_per_account is None:
+            return
+        owned = [e for e in self._tokens.values() if e.account_id == account_id]
+        if self._max_tokens_per_account is not None and len(owned) >= self._max_tokens_per_account:
+            raise TokenStoreFull("Too many active delta tokens for this account")
+        if self._max_storage_bytes_per_account is not None:
+            used = 0
+            for entry in owned:
+                try:
+                    used += Path(entry.payload_file).stat().st_size
+                except OSError:
+                    pass
+            if used + payload_size > self._max_storage_bytes_per_account:
+                raise TokenStoreStorageFull("Delta temp storage limit exceeded for this account")
 
     def _register_locked(
         self,
@@ -216,7 +247,7 @@ class DeltaTokenStore:
     ) -> str:
         """Park *payload* on disk and return its download token (UUID v4)."""
         with self._lock:
-            total_storage = self._reserve_locked(len(payload))
+            total_storage = self._reserve_locked(len(payload), account_id)
             token = uuid.uuid4().hex
             payload_file = str(self._tmp_dir() / f"{self._file_prefix}{token}.bin")
             with open(payload_file, "wb") as f:
@@ -250,7 +281,7 @@ class DeltaTokenStore:
         *payload_file*: it must remove it when this raises.
         """
         with self._lock:
-            total_storage = self._reserve_locked(size)
+            total_storage = self._reserve_locked(size, account_id)
             token = uuid.uuid4().hex
             final_path = self._tmp_dir() / f"{self._file_prefix}{token}.bin"
             os.replace(payload_file, final_path)

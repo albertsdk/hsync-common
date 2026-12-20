@@ -1,36 +1,39 @@
 {
-  "protocol_version": "rdv/1",
-  "type": "response",
+  "count": 1,
+  "error": null,
   "peers": [
     {
+      "adv_mac": "248d9b3abc090027df1411066bb5e87285ed70f6c113ab1a40a06bfead9a4cb0",
+      "bucket": "shared",
+      "capacity": 20,
+      "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
       "cid": "A1b2C3d4E5f6G7h8I9j0K",
+      "connected": 2,
       "endpoints": [
         {
-          "proto": "udp",
           "host": "198.51.100.7",
-          "port": 52000
+          "port": 52000,
+          "proto": "udp"
         },
         {
-          "proto": "tcp",
           "host": "198.51.100.7",
-          "port": 443
+          "port": 443,
+          "proto": "tcp"
         }
       ],
-      "cert_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
-      "bucket": "shared",
+      "epoch": 5,
       "group": "home",
-      "version": "1.0.0",
-      "capacity": 20,
-      "connected": 2,
+      "inbound": true,
+      "never_master": false,
+      "prefer_master": false,
       "reachable": true,
       "server_ready": true,
-      "epoch": 5,
-      "prefer_master": false,
-      "never_master": false,
-      "inbound": true,
-      "sync_direction": "bidirectional"
+      "sync_direction": "bidirectional",
+      "version": "1.0.0"
     }
   ],
-  "count": 1,
-  "ttl": 60
+  "protocol_version": "rdv/1",
+  "retry_after": null,
+  "ttl": 60,
+  "type": "response"
 }
