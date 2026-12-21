@@ -73,14 +73,15 @@ class TestFindBrokenLinks:
     def test_detects_broken_and_counts_valid(self, tmp_path: Path):
         (tmp_path / "target.md").write_text("ok")
         (tmp_path / "doc.md").write_text(
-            "valid [t](target.md), broken [m](missing.md), "
+            "# S\n\nvalid [t](target.md), broken [m](missing.md), "
             "external [e](https://x.y), anchor [a](#s)"
         )
 
         broken, checked = cdl.find_broken_links(tmp_path)
 
-        # Only the two relative links are counted; the missing one is broken.
-        assert checked == 2
+        # The two relative links and the same-page anchor are counted; the
+        # external link is not; the missing file is the only broken one.
+        assert checked == 3
         assert len(broken) == 1
         md_file, target = broken[0]
         assert md_file.name == "doc.md"
@@ -120,6 +121,113 @@ class TestFindBrokenLinks:
         assert [t for _, t in broken] == ["nope.md"]
 
 
+class TestMarkdownAnchors:
+    def test_github_slugs(self, tmp_path: Path):
+        md = tmp_path / "p.md"
+        md.write_text(
+            "# The `--foo` option (v2)!\n"
+            "## Restore & retry: why?\n"
+            "## Same\n"
+            "## Same\n"
+            "### [Link](x.md) text\n"
+            '<a id="custom"></a>\n'
+            "```\n# not a heading\n```\n"
+        )
+
+        anchors = cdl.markdown_anchors(md)
+
+        assert anchors == {
+            "the---foo-option-v2",
+            "restore--retry-why",
+            "same",
+            "same-1",
+            "link-text",
+            "custom",
+        }
+
+
+class TestFragmentLinks:
+    def test_same_page_fragment(self, tmp_path: Path):
+        (tmp_path / "doc.md").write_text("## Install\n[ok](#install) [bad](#gone)")
+
+        broken, checked = cdl.find_broken_links(tmp_path)
+
+        assert checked == 2
+        assert [t for _, t in broken] == ["#gone"]
+
+    def test_relative_fragment(self, tmp_path: Path):
+        (tmp_path / "t.md").write_text("## Deep Link")
+        (tmp_path / "doc.md").write_text("[ok](t.md#deep-link) [bad](t.md#missing)")
+
+        broken, _ = cdl.find_broken_links(tmp_path)
+
+        assert [t for _, t in broken] == ["t.md#missing"]
+
+    def test_fragment_on_non_markdown_target_is_not_checked(self, tmp_path: Path):
+        (tmp_path / "a.py").write_text("x = 1")
+        (tmp_path / "doc.md").write_text("[code](a.py#L1)")
+
+        broken, _ = cdl.find_broken_links(tmp_path)
+
+        assert broken == []
+
+
+class TestFindBrokenGithubLinks:
+    _BASE = "https://github.com/albertsdk"
+
+    def _workspace(self, tmp_path: Path) -> Path:
+        client = tmp_path / "hsync-client"
+        (client / "docs").mkdir(parents=True)
+        desktop = tmp_path / "hsync-desktop" / "docs"
+        desktop.mkdir(parents=True)
+        (desktop / "reset.md").write_text("# Reset\n## Why it helps\n")
+        return client
+
+    def test_sibling_file_and_fragment_validated(self, tmp_path: Path):
+        client = self._workspace(tmp_path)
+        base = f"{self._BASE}/hsync-desktop/blob/main/docs"
+        (client / "docs" / "faq.md").write_text(
+            f"[ok]({base}/reset.md) [ok2]({base}/reset.md#why-it-helps) "
+            f"[gone]({base}/usage.md#reset) [frag]({base}/reset.md#nope)"
+        )
+
+        broken, checked = cdl.find_broken_github_links(client)
+
+        assert checked == 4
+        assert [t.rsplit("/", 1)[1] for _, t in broken] == ["usage.md#reset", "reset.md#nope"]
+
+    def test_own_repository_url_validated(self, tmp_path: Path):
+        client = self._workspace(tmp_path)
+        (client / "docs" / "a.md").write_text(
+            f"[self]({self._BASE}/hsync-client/blob/main/docs/missing.md)"
+        )
+
+        broken, checked = cdl.find_broken_github_links(client)
+
+        assert checked == 1
+        assert len(broken) == 1
+
+    def test_absent_sibling_is_skipped(self, tmp_path: Path):
+        client = self._workspace(tmp_path)
+        (client / "docs" / "a.md").write_text(
+            f"[x]({self._BASE}/hsync-server/blob/main/docs/x.md) "
+            f"[issues]({self._BASE}/hsync-desktop/issues)"
+        )
+
+        broken, checked = cdl.find_broken_github_links(client)
+
+        assert (broken, checked) == ([], 0)
+
+    def test_main_fails_on_broken_github_link(self, tmp_path: Path, capsys):
+        client = self._workspace(tmp_path)
+        (client / "docs" / "a.md").write_text(
+            f"[x]({self._BASE}/hsync-desktop/blob/main/docs/usage.md)"
+        )
+
+        assert cdl.main([str(client)]) == 1
+        assert "usage.md" in capsys.readouterr().out
+
+
 class TestMain:
     def test_returns_zero_when_all_valid(self, tmp_path: Path, capsys):
         (tmp_path / "target.md").write_text("ok")
@@ -137,7 +245,7 @@ class TestMain:
 
         assert rc == 1
         out = capsys.readouterr().out
-        assert "Broken relative links" in out
+        assert "Broken links" in out
         assert "missing.md" in out
 
     def test_scans_multiple_roots(self, tmp_path: Path):

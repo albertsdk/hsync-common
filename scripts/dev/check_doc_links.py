@@ -6,8 +6,12 @@
 
 Scans every ``*.md`` file under the given root(s) and verifies that each
 relative link (``[text](path)``) and inline image points to a file or directory
-that actually exists. External links (``http(s)://``, ``mailto:``), pure anchors
-(``#section``) and absolute paths are skipped. Links that resolve *outside* the
+that actually exists, and that a ``#section`` fragment (also a same-page
+``#section`` link) names a heading of the target page. Links to another HSYNC
+repository on GitHub (``https://github.com/albertsdk/hsync-*/blob/main/...``)
+are checked the same way against the sibling checkout when it is present.
+Other external links (``http(s)://``, ``mailto:``) and absolute paths are
+skipped. Links that resolve *outside* the
 scanned root (cross-project references between sibling repos) are also skipped:
 they are unresolvable when a single repo is checked out in isolation and are
 validated instead by the monorepo-root scan that includes every project. Exits
@@ -49,6 +53,15 @@ EXCLUDE_DIRS = {
 # [text](target) and ![alt](target); capture the target only.
 _LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 _SKIP_PREFIXES = ("http://", "https://", "mailto:", "tel:", "#", "//")
+
+# Links to a file of an HSYNC repository on GitHub: repository, path, fragment.
+_GITHUB_URL_RE = re.compile(
+    r"^https://github\.com/albertsdk/(hsync-[a-z0-9-]+)/(?:blob|tree)/main/([^#?]*)(?:#(.*))?$"
+)
+_HEADING_RE = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
+_HTML_ANCHOR_RE = re.compile(r"""<a\s+(?:name|id)=["']([^"']+)["']""")
+_FENCE_RE = re.compile(r"^\s*(```|~~~)")
+_ANCHORS_CACHE: dict[Path, frozenset[str]] = {}
 
 # Projects whose documentation is referenced across the monorepo. Relative
 # links pointing into these projects are broken when a single repo is checked
@@ -156,6 +169,97 @@ def resolve(md_file: Path, target: str) -> Path:
     return (md_file.parent / path_part).resolve()
 
 
+def _heading_slug(heading: str) -> str:
+    """Return GitHub's anchor slug for a markdown *heading* text."""
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading)  # [text](url) -> text
+    text = text.replace("`", "").strip().lower()
+    text = re.sub(r"[^\w\- ]", "", text)
+    return text.replace(" ", "-")
+
+
+def markdown_anchors(md_file: Path) -> frozenset[str]:
+    """Return the ``#fragment`` targets *md_file* defines (headings, ``<a id>``).
+
+    Repeated headings get GitHub's ``-1``, ``-2`` suffixes; headings inside
+    fenced code blocks are ignored.
+    """
+    cached = _ANCHORS_CACHE.get(md_file)
+    if cached is not None:
+        return cached
+    anchors: set[str] = set()
+    seen: dict[str, int] = {}
+    in_fence = False
+    for line in md_file.read_text(encoding="utf-8").splitlines():
+        if _FENCE_RE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        anchors.update(_HTML_ANCHOR_RE.findall(line))
+        heading = _HEADING_RE.match(line)
+        if heading:
+            slug = _heading_slug(heading.group(2))
+            count = seen.get(slug, 0)
+            anchors.add(slug if count == 0 else f"{slug}-{count}")
+            seen[slug] = count + 1
+    result = frozenset(anchors)
+    _ANCHORS_CACHE[md_file] = result
+    return result
+
+
+def _fragment_ok(target_file: Path, fragment: str) -> bool:
+    """Return True when *fragment* is empty, not a markdown page, or a heading of it."""
+    if not fragment or target_file.suffix != ".md" or not target_file.is_file():
+        return True
+    return fragment in markdown_anchors(target_file)
+
+
+def _github_repo_dir(md_file: Path, repo: str) -> Path | None:
+    """Return the local checkout of *repo* seen from *md_file*, if any.
+
+    *md_file* may belong to *repo* itself or to a sibling repository; a repo that
+    is not checked out next to it returns ``None`` (the link is not validated).
+    """
+    for parent in md_file.parents:
+        if parent.name == repo:
+            return parent
+        if (parent / repo).is_dir():
+            return parent / repo
+    return None
+
+
+def find_broken_github_links(root: Path) -> tuple[list[tuple[Path, str]], int]:
+    """Return ``(broken, checked)`` for links to HSYNC repositories on GitHub.
+
+    A link is broken when the file it names, or its ``#fragment`` heading, does
+    not exist in the local checkout of that repository.
+    """
+    broken: list[tuple[Path, str]] = []
+    checked = 0
+    for md_file in iter_markdown_files(root):
+        for target in extract_targets(md_file.read_text(encoding="utf-8")):
+            match = _GITHUB_URL_RE.match(target)
+            if not match:
+                continue
+            repo, path, fragment = match.group(1), match.group(2), match.group(3) or ""
+            repo_dir = _github_repo_dir(md_file, repo)
+            if repo_dir is None:
+                continue
+            checked += 1
+            target_path = repo_dir / path
+            if not target_path.exists() or not _fragment_ok(target_path, fragment):
+                broken.append((md_file, target))
+    return broken, checked
+
+
+def _relative_link_ok(md_file: Path, target: str) -> bool:
+    """Return True when a relative *target* exists and its fragment resolves."""
+    resolved = resolve(md_file, target)
+    if not resolved.exists():
+        return False
+    return _fragment_ok(resolved, target.partition("#")[2])
+
+
 def find_broken_links(root: Path) -> tuple[list[tuple[Path, str]], int]:
     """Return ``(broken, checked)`` for every markdown file under ``root``."""
     broken: list[tuple[Path, str]] = []
@@ -169,6 +273,11 @@ def find_broken_links(root: Path) -> tuple[list[tuple[Path, str]], int]:
             continue
 
         for target in extract_targets(text):
+            if target.startswith("#") and len(target) > 1:
+                checked += 1
+                if not _fragment_ok(md_file, target[1:]):
+                    broken.append((md_file, target))
+                continue
             if not is_checkable(target):
                 continue
             # Cross-project relative links: forbidden in user-facing docs
@@ -183,7 +292,7 @@ def find_broken_links(root: Path) -> tuple[list[tuple[Path, str]], int]:
             if not resolved.is_relative_to(root):
                 continue
             checked += 1
-            if not resolved.exists():
+            if not _relative_link_ok(md_file, target):
                 broken.append((md_file, target))
 
     return broken, checked
@@ -410,6 +519,9 @@ def main(argv: list[str] | None = None) -> int:
         root_broken, root_checked = find_broken_links(root)
         broken.extend(root_broken)
         checked += root_checked
+        github_broken, github_checked = find_broken_github_links(root)
+        broken.extend(github_broken)
+        checked += github_checked
         errs, warns, achecked = find_broken_anchors(root)
         anchor_errors.extend(errs)
         anchor_warnings.extend(warns)
@@ -423,7 +535,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if broken or anchor_errors:
         if broken:
-            print(f"Broken relative links: {len(broken)} (checked {checked})\n")
+            print(f"Broken links: {len(broken)} (checked {checked})\n")
             for md_file, target in broken:
                 print(f"  {md_file} -> {target}")
             print()
@@ -433,9 +545,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {md_file} -> {anchor}")
         return 1
 
-    print(
-        f"docs-link-check OK: {checked} relative links valid, {anchor_checked} wiki anchors valid."
-    )
+    print(f"docs-link-check OK: {checked} links valid, {anchor_checked} wiki anchors valid.")
     return 0
 
 
