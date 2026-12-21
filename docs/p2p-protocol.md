@@ -341,7 +341,9 @@ Android):
    `{"type": "auth", "token", "cid", "protocol_version", "capabilities"}`; the
    master validates the CID format **first**, then the `protocol_version` (hard
    fail → `{"type": "auth", "status": "failed", "reason": "protocol_incompatible"}`),
-   then the token (constant-time). Success is
+   then the token (constant-time). The token is the **peer token** for the
+   master's pinned certificate (see [Peer token](#peer-token)), never the group
+   key itself; a slave without a pinned master fingerprint does not answer. Success is
    `{"type": "auth", "status": "ok", "protocol_version", "capabilities"}`.
    The slave's frame also carries `serve_slots` (1–32) **while it serves peer
    downloads**: the master records it with the publisher session and echoes it to
@@ -988,12 +990,14 @@ group reached through a `rdv/1` rendezvous — and degrades safely on an
   distinguish the real master from an impostor that generated its own
   certificate. A peer that does not advertise both `https` and `cert_fp` is not a
   valid master and is refused (`[INSECURE MASTER]`).
-- `HSYNC_P2P_KEY` is a shared, full-strength group key presented as a bearer
-  token. A user-typed `HSYNC_P2P_PASSPHRASE` (at least 12 characters) is expanded
-  to that key with scrypt (fixed, versioned salt `hsync-p2p-group-key/v1`) before
-  use, so the wire shape is unchanged. It authenticates *writes* to the master,
-  travels only over the (mandatory) encrypted transport, and is shared, not
-  per-peer.
+- `HSYNC_P2P_KEY` is a shared, full-strength group key. A user-typed
+  `HSYNC_P2P_PASSPHRASE` (at least 12 characters) is expanded to that key with
+  scrypt (`n=2**16, r=8, p=2`, 64 MiB; fixed, versioned salt
+  `hsync-p2p-group-key/v1`; `hsync_common/protocol/rdv_tokens.py::derive_group_key`)
+  before use. The key itself **never travels**: a peer proves it holds the key
+  with a *peer token* bound to the certificate of the peer it talks to (see
+  [Peer token](#peer-token)). It authenticates *writes* to the master, and is
+  shared, not per-peer.
 
 Identity is therefore established by **Trust On First Use (TOFU)** pinning.
 Mutation authorization uses the shared key, or an explicit dangerous keyless
@@ -1014,8 +1018,33 @@ validity is an operational convenience only, since trust comes from the pinned
 fingerprint rather than chain/date validation.
 
 The private key is written as an **unencrypted PKCS#8** PEM, protected solely by
-filesystem permissions: the key file is `0o600` inside a `0o700` directory. There
-is no key password.
+filesystem permissions: the key file is `0o600` inside a `0o700` directory. Each
+file is written atomically through a temporary file that carries its final mode
+from creation (`hsync_common/ssl_utils.py::write_pem_keypair`), so the key is
+never readable by others, not even while it is written. There is no key
+password.
+
+### Peer token
+
+A peer authenticates to another peer with a token derived from the group key
+and the **receiver's** certificate fingerprint
+(`hsync_common/protocol/peer_auth.py::derive_peer_token`):
+
+```text
+peer_token = hex( HMAC-SHA256( key  = group_key (UTF-8),
+                               msg  = "p2p/2-peer-token" || SHA-256 digest of the receiver's certificate (32 bytes) ) )
+```
+
+The result is 64 lowercase hex characters. It is sent as
+`Authorization: Bearer <peer_token>` on REST and as the `token` of the WSS
+`auth` frame. The receiver recomputes it for its own certificate and compares
+in constant time (`hsync_common/protocol/peer_auth.py::verify_peer_token`).
+
+The fingerprint is the one the sender pinned (TOFU), so the token is useless
+anywhere else: an impostor that a peer reaches by mistake, or that captures a
+request, learns a token valid only for the impostor's own certificate, and
+never learns the group key. A peer with no pinned fingerprint for its target
+sends no token. Test vectors: `hsync_common/protocol/fixtures/p2p-peer-token.json`.
 
 ### Certificate pinning (TOFU)
 
@@ -1052,8 +1081,9 @@ carries the data, with no separate probe (which would leave a TOCTOU window):
 Because a self-signed transport does not authorize mutation, p2p writes fail
 closed independently of whether the invocation is interactive:
 
-- When a p2p key is configured, every mutation requires its matching Bearer
-  token. The keyless-write setting is ignored and cannot bypass the key.
+- When a p2p key is configured, every mutation requires the Bearer peer token
+  for the master's certificate (see [Peer token](#peer-token)). The keyless-write
+  setting is ignored and cannot bypass the key.
 - With no configured key, mutation is rejected by default. Read endpoints,
   health/time, source lookup, inventory publication, and seeder downloads remain
   available.
