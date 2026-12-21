@@ -912,8 +912,9 @@ reconciliation, transfers, previews and server lines.
 
 ## format.py / time_utils.py / text.py / env.py / coercion.py / exceptions.py
 
-- `format_bytes` (`hsync_common/format.py::format_bytes`) renders compact binary units with **no
-  separating space** (`"500B"`, `"1.5MB"`); `parse_size` (`hsync_common/format.py::parse_size`) is
+- `format_bytes` (`hsync_common/format.py::format_bytes`) renders binary units with a **space
+  before the unit** (`"500 B"`, `"1.5 MB"`, the SI convention and the Android app's form) in logs
+  and UI alike; `parse_size` (`hsync_common/format.py::parse_size`) is
   its inverse: it parses `"500MB"`/`"2GB"`/`"0"` (binary multiples, `K`/`KiB`
   spellings accepted, `require_unit=True` rejects a bare non-zero number) into
   bytes, and is the single parser behind `--min-free-disk-space`,

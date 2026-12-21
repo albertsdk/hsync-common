@@ -17,27 +17,33 @@ from hsync_common.format import (
 
 class TestFormatBytes:
     def test_bytes_render_as_integer(self):
-        assert format_bytes(0) == "0B"
-        assert format_bytes(500) == "500B"
-        assert format_bytes(1023) == "1023B"
+        assert format_bytes(0) == "0 B"
+        assert format_bytes(500) == "500 B"
+        assert format_bytes(1023) == "1023 B"
 
     def test_kilobytes(self):
-        assert format_bytes(1024) == "1.0KB"
-        assert format_bytes(1536) == "1.5KB"
+        assert format_bytes(1024) == "1.0 KB"
+        assert format_bytes(1536) == "1.5 KB"
 
     def test_megabytes_and_gigabytes(self):
-        assert format_bytes(1024 * 1024) == "1.0MB"
-        assert format_bytes(int(1.5 * 1024 * 1024 * 1024)) == "1.5GB"
+        assert format_bytes(1024 * 1024) == "1.0 MB"
+        assert format_bytes(int(1.5 * 1024 * 1024 * 1024)) == "1.5 GB"
 
     def test_decimals_param(self):
-        assert format_bytes(1536, decimals=2) == "1.50KB"
+        assert format_bytes(1536, decimals=2) == "1.50 KB"
 
     def test_negative(self):
-        assert format_bytes(-2048) == "-2.0KB"
+        assert format_bytes(-2048) == "-2.0 KB"
+
+    @pytest.mark.parametrize("n", [0, 500, 1536, 3 * 1024**2, int(2.5 * 1024**3), 7 * 1024**4])
+    def test_parse_size_reads_the_output_back(self, n):
+        """Every formatted size is a valid parse_size input, exact to one decimal."""
+        # One decimal in the shown unit is at most a 5 % rounding of the value.
+        assert parse_size(format_bytes(n)) == pytest.approx(n, rel=0.05)
 
     def test_largest_unit(self):
         huge = 1024**9  # beyond YB scale collapses onto YB
-        assert format_bytes(huge).endswith("YB")
+        assert format_bytes(huge).endswith(" YB")
 
 
 class TestFormatDuration:
