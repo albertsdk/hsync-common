@@ -34,6 +34,8 @@
           "type": "integer"
         },
         "token": {
+          "description": "Peer token: HMAC-SHA256 of the group key over the master's certificate fingerprint (hsync_common.protocol.peer_auth).",
+          "pattern": "^[0-9a-f]{64}$",
           "type": "string"
         },
         "type": {

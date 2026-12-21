@@ -546,7 +546,9 @@ formatting/hashing/parsing helper (DRY rule in `AGENTS.md`).
   `load_pem_keypair` (`hsync_common/ssl_utils.py::load_pem_keypair`) — the single implementation
   of "write an identity pair with permission-enforced files" (key `0o600`,
   directory `0o700`, modes in `KEY_FILE_MODE`/`PUBLIC_CERT_FILE_MODE`/
-  `IDENTITY_DIR_MODE`) and of loading one back (ECDSA-only validation, stable
+  `IDENTITY_DIR_MODE`; each file goes through `atomic_write_bytes` with its
+  final mode from creation, so the key is never readable by others mid-write)
+  and of loading one back (ECDSA-only validation, stable
   fingerprint). Consumers: `hsync-server` (server TLS certificate, public
   `0o644` cert) and `hsync-client` (P2P master identity, owner-only pair).
 - Identity operations: `create_service_identity` (`hsync_common/ssl_utils.py::create_service_identity`,
@@ -910,8 +912,9 @@ reconciliation, transfers, previews and server lines.
 
 ## format.py / time_utils.py / text.py / env.py / coercion.py / exceptions.py
 
-- `format_bytes` (`hsync_common/format.py::format_bytes`) renders compact binary units with **no
-  separating space** (`"500B"`, `"1.5MB"`); `parse_size` (`hsync_common/format.py::parse_size`) is
+- `format_bytes` (`hsync_common/format.py::format_bytes`) renders binary units with a **space
+  before the unit** (`"500 B"`, `"1.5 MB"`, the SI convention and the Android app's form) in logs
+  and UI alike; `parse_size` (`hsync_common/format.py::parse_size`) is
   its inverse: it parses `"500MB"`/`"2GB"`/`"0"` (binary multiples, `K`/`KiB`
   spellings accepted, `require_unit=True` rejects a bare non-zero number) into
   bytes, and is the single parser behind `--min-free-disk-space`,

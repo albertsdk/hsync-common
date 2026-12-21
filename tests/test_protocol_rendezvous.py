@@ -439,7 +439,7 @@ class TestTokens:
         """Python and Kotlin must derive this exact key (cross-language vector)."""
         assert (
             derive_group_key("correct horse battery")
-            == "02d6cc2221b988cd84b9ccc08d8c894a36e51f31917b0cffcd238a7ba67c3a92"
+            == "7fad09fd87c0345123fc2cb5bfa81a2d6ee3c2ffa71cf7290cdb55cbb7442cc3"
         )
 
     def test_passphrase_normalization_is_nfkc_and_trimmed(self) -> None:

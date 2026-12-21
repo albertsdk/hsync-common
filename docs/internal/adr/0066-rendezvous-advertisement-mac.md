@@ -13,7 +13,7 @@ The `rdv/1` rendezvous relays each peer's election advertisement
 an unauthenticated claim. One forged `register` with `server_ready` and the
 maximal `epoch` won the election on every client: the real master gave the
 role up, and the group stalled behind a pin prompt (or, under `accept-new`,
-sent its group key as a Bearer token to the impostor). The rendezvous node
+synced against the impostor). The rendezvous node
 cannot authenticate the advertisement because it never holds the group key.
 
 ## Decision

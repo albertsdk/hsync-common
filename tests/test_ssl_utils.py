@@ -3,6 +3,7 @@
 import hashlib
 import os
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from cryptography import x509
@@ -287,6 +288,43 @@ class TestPersistence:
         assert (os.stat(key_path).st_mode & 0o777) == KEY_FILE_MODE
         assert (os.stat(cert_path).st_mode & 0o777) == PUBLIC_CERT_FILE_MODE
         assert (os.stat(cert_path.parent).st_mode & 0o777) == IDENTITY_DIR_MODE
+
+    def test_the_key_is_never_readable_by_others_while_it_is_written(self, tmp_path, monkeypatch):
+        """The key bytes only ever land in an owner-only file, whatever the umask.
+
+        Writing the key with the umask's permissions and tightening them after
+        would leave a window where another local user can read it, in a
+        certificate directory the operator provided (left as it is).
+        """
+        cert_pem, key_pem, _ = _identity_material(generate_ecdsa_private_key())
+        parent = tmp_path / "certs"
+        parent.mkdir()
+        os.chmod(parent, 0o755)
+        modes_seen: list[int] = []
+        real_replace = os.replace
+        real_write_bytes = Path.write_bytes
+
+        def spy_replace(src, dst, *args, **kwargs):
+            if Path(dst).name == "svc.key":
+                modes_seen.append(os.stat(src).st_mode & 0o777)
+            return real_replace(src, dst, *args, **kwargs)
+
+        def spy_write_bytes(self, data):
+            written = real_write_bytes(self, data)
+            if self.name == "svc.key":
+                modes_seen.append(os.stat(self).st_mode & 0o777)
+            return written
+
+        monkeypatch.setattr(os, "replace", spy_replace)
+        monkeypatch.setattr(Path, "write_bytes", spy_write_bytes)
+        old_umask = os.umask(0o022)
+        try:
+            write_pem_keypair(cert_pem, key_pem, parent / "svc.crt", parent / "svc.key")
+        finally:
+            os.umask(old_umask)
+
+        assert modes_seen == [KEY_FILE_MODE]
+        assert (parent / "svc.key").read_bytes() == key_pem
 
     def test_write_leaves_an_existing_parent_alone_unless_asked(self, tmp_path):
         parent = tmp_path / "certs"

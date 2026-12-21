@@ -1,0 +1,17 @@
+{
+  "key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "vectors": [
+    {
+      "peer_fp": "sha256:abababababababababababababababababababababababababababababababab",
+      "token": "76edd40b00e000132ce41a4c44288de862621cfe00bcc5cda81af4cf1c0cada4"
+    },
+    {
+      "peer_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+      "token": "665b0ba26158bb44649e33bb313ee83c1bd9ed19fd02e9b5d8471b3577f72ffe"
+    },
+    {
+      "peer_fp": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+      "token": "3f4b2a7734f5f74e0d7b90d7478179e69e5c05b3deb3907c10e1725150dc0f81"
+    }
+  ]
+}

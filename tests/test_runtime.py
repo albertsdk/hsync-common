@@ -333,8 +333,8 @@ class TestRuntimeSummary:
         summary = runtime_summary()
 
         assert "container=docker (via /.dockerenv)" in summary
-        # 536870912 B == 512 MiB -> format_bytes renders "512.0MB" (compact form).
-        assert "mem_limit=512.0MB" in summary
+        # 536870912 B == 512 MiB -> format_bytes renders "512.0 MB".
+        assert "mem_limit=512.0 MB" in summary
         assert "cpu_quota=1.5 cores" in summary
         assert "tty=no" in summary
 
