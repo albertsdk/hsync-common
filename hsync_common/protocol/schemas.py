@@ -34,6 +34,7 @@ from .handshake import (
     Capability,
     encode_capabilities,
 )
+from .peer_auth import PEER_TOKEN_LEN
 from .peer_download import (
     P2P_INVENTORY_ACK_REASON_MAX_LENGTH,
     P2P_INVENTORY_MAX_ENTRIES,
@@ -536,7 +537,14 @@ def _p2p_auth() -> dict[str, Any]:
         "title": "P2PAuth",
         "properties": {
             "type": {"const": "auth"},
-            "token": {"type": "string"},
+            "token": {
+                "type": "string",
+                "pattern": f"^[0-9a-f]{{{PEER_TOKEN_LEN}}}$",
+                "description": (
+                    "Peer token: HMAC-SHA256 of the group key over the master's "
+                    "certificate fingerprint (hsync_common.protocol.peer_auth)."
+                ),
+            },
             "cid": {"type": "string"},
             "protocol_version": {"const": PROTOCOL_VERSION_P2P},
             "capabilities": _capabilities_array(),

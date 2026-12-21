@@ -92,8 +92,23 @@ schema and vectors below (ADR-0033).
 - `MIN_GROUP_KEY_CHARS` / `validate_group_key` are the key-strength floor both
   ends enforce (the group key is the token's only entropy). A user-typed
   passphrase goes through `validate_group_passphrase` / `derive_group_key`
-  (scrypt, fixed salt `hsync-p2p-group-key/v1`, at least 12 chars) and is
-  materialised as the same 64-hex key.
+  (scrypt with the cost in `hsync_common/protocol/rdv_tokens.py::_GROUP_KEY_N`
+  / `::_GROUP_KEY_P`, fixed salt `hsync-p2p-group-key/v1`, at least 12 chars)
+  and is materialised as the same 64-hex key; the Kotlin mirror is
+  `hsync-android/app/src/main/java/com/hsync/android/util/GroupKey.kt::GroupKey`.
+
+### peer_auth.py — peer tokens
+
+- `derive_peer_token` (`hsync_common/protocol/peer_auth.py::derive_peer_token`,
+  `HMAC-SHA256(group_key, "p2p/2-peer-token"||receiver cert fingerprint)`,
+  fingerprint normalized via `parse_fingerprint`; `ValueError` on a malformed
+  fingerprint) is the only credential a peer presents: REST `Authorization:
+  Bearer` (`::peer_bearer`) and the WSS `auth` frame `token`. The receiver
+  checks it against its own certificate with `verify_peer_token` (constant
+  time); `is_valid_peer_token` is the shape check and the schema pattern. The
+  group key never travels, and a token captured by an impostor is valid only
+  for the impostor's own certificate. Vectors: the `p2p-peer-token` fixture;
+  Kotlin mirror `hsync-android/app/src/main/java/com/hsync/android/util/PeerToken.kt::PeerToken`.
 
 ### rdv_fixtures.py — conformance vectors
 
