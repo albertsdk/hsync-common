@@ -240,7 +240,8 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
   one-day backdated `NotBefore` (ADR-0037); RSA/Ed25519 generators exist for
   tests. Private keys are serialised unencrypted PKCS#8.
 - `write_pem_keypair`/`load_pem_keypair` own permission-enforced files (key
-  `0o600`, dir `0o700`; loading validates ECDSA). `create_service_identity`
+  `0o600`, dir `0o700`, each file written via `atomic_write_bytes` with its final
+  mode from creation; loading validates ECDSA). `create_service_identity`
   always regenerates (rotation); `load_or_create_service_identity` loads when
   both files exist. Consumers supply only subject/SAN/modes; an
   operator-provided server pair is used as-is (any key type). The rendezvous
@@ -360,7 +361,7 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
   server compression workers and client transfer workers.
 
 ### format / time / text / env / coercion / exceptions
-- `format_bytes` has **no separating space** (`"1.5MB"`); `parse_size` is the
+- `format_bytes` puts a **space before the unit** (`"1.5 MB"`); `parse_size` is the
   single parser behind `--min-free-disk-space`, `HSYNC_MIN_FREE_DISK_SPACE`, the
   WD OS5 field and `parse_bandwidth`. `mbps_to_bps` clamps to the bandwidth bounds.
 - `time_utils.to_epoch` treats **naive datetimes as UTC** (deterministic across

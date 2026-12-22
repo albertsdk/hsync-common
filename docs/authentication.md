@@ -106,7 +106,7 @@ connection (there is no separate auth channel). The message envelope is:
 
 | `type` | Direction | Meaning |
 |---|---|---|
-| `auth` | Client → Server / Slave → Master | Authentication request carrying the account token (Server Mode) or shared p2p key, and CID |
+| `auth` | Client → Server / Slave → Master | Authentication request carrying the account token (Server Mode) or the p2p peer token (derived from the shared key and the receiver certificate), and CID |
 | `auth_required` | Master → Slave | Master requires authentication (p2p with `P2P_KEY`) |
 | `hello` | Master → Slave | Lightweight handshake: master has no `P2P_KEY`, asks slave for its CID for logging |
 

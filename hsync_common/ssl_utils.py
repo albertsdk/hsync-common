@@ -217,9 +217,11 @@ def write_pem_keypair(
     key never sits in a directory other users can traverse. ``chmod_parents``
     also tightens an *existing* parent (the client keeps its device directory
     ``0o700`` unconditionally); the server leaves an operator-provided
-    certificate directory untouched. The key is written first, so a crash
-    between the two writes leaves the secret protected and no half identity that
-    a later load would accept (callers load only when both files exist).
+    certificate directory untouched. Each file is written atomically through a
+    temporary file that carries its final mode from creation, so the key bytes
+    are never readable by other users, whatever the umask. The key is written
+    first, so a crash between the two writes leaves no half identity that a
+    later load would accept (callers load only when both files exist).
 
     Consumers: ``hsync-server`` (server TLS certificate), ``hsync-client``
     (P2P master identity), tests.
@@ -233,10 +235,8 @@ def write_pem_keypair(
                 os.chmod(parent, IDENTITY_DIR_MODE)
             elif chmod_parents:
                 os.chmod(parent, IDENTITY_DIR_MODE)
-    key.write_bytes(key_pem)
-    os.chmod(key, key_mode)
-    cert.write_bytes(cert_pem)
-    os.chmod(cert, cert_mode)
+    atomic_write_bytes(key, key_pem, mode=key_mode)
+    atomic_write_bytes(cert, cert_pem, mode=cert_mode)
 
 
 def load_pem_keypair(

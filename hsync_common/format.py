@@ -55,26 +55,27 @@ def format_bytes(n: float, *, decimals: int = 1) -> str:
     """Format a byte count as a human-readable string using binary units.
 
     Bytes (``B``) are rendered as an integer; every larger unit is rendered
-    with ``decimals`` decimal places. The unit is attached directly after the
-    value with no separating space (e.g. ``"500B"``, ``"1.5MB"``) — the
-    compact form used across logs and UI.
+    with ``decimals`` decimal places. A space separates the value from the
+    unit (e.g. ``"500 B"``, ``"1.5 MB"``), the SI writing convention and the
+    form the Android app uses, in logs and UI alike. :func:`parse_size` reads
+    it back.
 
     Args:
         n: Number of bytes (may be negative).
         decimals: Number of decimal places for units larger than bytes.
 
     Returns:
-        Human-readable string such as ``"1.5MB"`` or ``"500B"``.
+        Human-readable string such as ``"1.5 MB"`` or ``"500 B"``.
     """
     value = float(n)
     fmt = f".{decimals}f"
     for unit in _BYTE_UNITS[:-1]:
         if abs(value) < 1024:
             if unit == "B":
-                return f"{int(value)}{unit}"
-            return format(value, fmt) + unit
+                return f"{int(value)} {unit}"
+            return f"{format(value, fmt)} {unit}"
         value /= 1024
-    return format(value, fmt) + _BYTE_UNITS[-1]
+    return f"{format(value, fmt)} {_BYTE_UNITS[-1]}"
 
 
 def parse_size(raw: str | int, *, require_unit: bool = False) -> int:

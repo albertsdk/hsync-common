@@ -56,6 +56,7 @@ from .handshake import (
 )
 from .p2p import ElectionCandidate, elect_master
 from .pairing import evaluate_pin, p2p_write_requires_key
+from .peer_auth import derive_peer_token
 from .peer_download import (
     P2PInventoryDeleteEntry,
     P2PInventoryUpsertEntry,
@@ -545,6 +546,21 @@ def _rendezvous_bucket_token_vectors() -> dict[str, Any]:
     }
 
 
+def _peer_token_vectors() -> dict[str, Any]:
+    """``derive_peer_token`` test vectors (group key, peer fingerprint, token).
+
+    Two spellings of two certificates pin both the fingerprint normalization and
+    the binding to the receiving peer.
+    """
+    return {
+        "key": FIXTURE_ADV_KEY,
+        "vectors": [
+            {"peer_fp": peer_fp, "token": derive_peer_token(FIXTURE_ADV_KEY, peer_fp)}
+            for peer_fp in (*_TOKEN_NODE_FPS, "cd" * 32)
+        ],
+    }
+
+
 # Deterministic delta-transfer example shared by the three delta fixtures.
 # The base is 1 MB of pseudo-random bytes (fixed LCG seed) with 4 KB blocks —
 # the same shape documented by the wire examples — and the edit replaces the
@@ -975,7 +991,7 @@ def build_fixtures() -> dict[str, dict[str, Any]]:
         "p2p-wss-auth-required": dict(build_p2p_auth_required(capabilities=_FIXTURE_P2P_CAPS)),
         "p2p-wss-auth": dict(
             build_p2p_auth(
-                token=FIXTURE_TOKEN,
+                token=derive_peer_token(FIXTURE_ADV_KEY, _TOKEN_NODE_FPS[0]),
                 cid="TestClientX1234567890",
                 capabilities=_FIXTURE_P2P_CAPS,
             )
@@ -1010,6 +1026,7 @@ def build_fixtures() -> dict[str, dict[str, Any]]:
         "p2p-rendezvous-trust-scenarios": _rendezvous_trust_scenarios(),
         "p2p-rendezvous-adv-mac": _rendezvous_adv_mac_vectors(),
         "p2p-rendezvous-bucket-token": _rendezvous_bucket_token_vectors(),
+        "p2p-peer-token": _peer_token_vectors(),
         "causal-resolution-scenarios": _causal_resolution_scenarios(),
         "causal-tombstone-scenarios": _causal_tombstone_scenarios(),
         "ntp-targets-scenarios": _ntp_targets_scenarios(),

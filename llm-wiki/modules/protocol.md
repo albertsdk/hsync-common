@@ -54,7 +54,19 @@ consumers never redefine these constants.
   separated, length-prefixed, `None` group ≠ `""`); the client signs and verifies,
   the daemon only shape-checks. The group key is the token's only entropy, so
   both ends enforce `MIN_GROUP_KEY_CHARS`; user passphrases go through
-  `derive_group_key` (scrypt, fixed salt) into the same 64-hex key.
+  `derive_group_key` (scrypt, fixed salt) into the same 64-hex key; the Kotlin
+  mirror is `hsync-android/app/src/main/java/com/hsync/android/util/GroupKey.kt::GroupKey`.
+
+### Peer tokens (`peer_auth.py`)
+- `hsync_common/protocol/peer_auth.py::derive_peer_token` =
+  `HMAC-SHA256(group_key, "p2p/2-peer-token"||receiver cert fingerprint)`; the only
+  credential a peer presents (REST `Authorization: Bearer` via `::peer_bearer`,
+  WSS `auth` frame `token`). The receiver checks it against its own certificate
+  with `::verify_peer_token`; `::is_valid_peer_token` is the shape check and the
+  schema pattern. The group key never travels. Vectors: `p2p-peer-token` fixture;
+  Kotlin mirror `hsync-android/app/src/main/java/com/hsync/android/util/PeerToken.kt::PeerToken`.
+
+### Rendezvous fixtures
 - `build_rdv_fixtures` validates every valid frame through its adapter and fails
   if the models accept an invalid vector. `scripts/sync_protocol_mirrors.py`
   copies `rendezvous-*` fixtures + schema into `hsync-rendezvous`.

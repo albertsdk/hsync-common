@@ -123,10 +123,14 @@ MIN_GROUP_PASSPHRASE_CHARS = 12
 # group label so renaming a group never silently re-keys it. The trade-off is
 # that the passphrase must be unique per group.
 _GROUP_KEY_SALT = b"hsync-p2p-group-key/v1"
-_GROUP_KEY_N = 2**15
+# OWASP's 64 MiB scrypt profile (N=2^16, r=8, p=2): the same work as N=2^17 at
+# half the memory, which an Android heap affords. The key is derived once per
+# start, so the ~0.5 s it costs is paid by an offline guesser for every guess.
+_GROUP_KEY_N = 2**16
 _GROUP_KEY_R = 8
-_GROUP_KEY_P = 1
-_GROUP_KEY_MAXMEM = 64 * 1024 * 1024
+_GROUP_KEY_P = 2
+# 128 * r * N bytes for the scrypt state plus OpenSSL's working blocks.
+_GROUP_KEY_MAXMEM = 80 * 1024 * 1024
 
 # Short exact-match denylist. It must be mirrored verbatim in the Android client
 # (util/GroupKey.kt) and the parity test pins the same cases; keep it exact-match
@@ -170,9 +174,9 @@ def _normalize_passphrase(passphrase: str) -> str:
 def derive_group_key(passphrase: str) -> str:
     """Derive the 64-char hex group key from a user-typed passphrase.
 
-    scrypt (``n=2**15, r=8, p=1``) with the fixed versioned salt above. The
+    scrypt (``n=2**16, r=8, p=2``) with the fixed versioned salt above. The
     result has the shape of a raw ``HSYNC_P2P_KEY`` (64 hex), so
-    ``derive_bucket_token`` and the Bearer comparison treat both alike.
+    ``derive_bucket_token`` and ``derive_peer_token`` treat both alike.
     """
     normalized = _normalize_passphrase(passphrase)
     digest = hashlib.scrypt(
