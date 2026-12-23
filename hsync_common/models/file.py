@@ -392,10 +392,6 @@ class File:
         ever stored under the identity it was verified with. ``None`` means the
         cache cannot answer (miss, stale identity, unstat-able path), never that
         the file is absent; the caller then falls back to :meth:`get`.
-
-        Consumers: ``hsync-client``'s local scan
-        (``hsync_client/sync/listings.py::get_files_local``), which answers warm
-        entries inline and sends only the misses to its hashing pool.
         """
         try:
             file_stat = os.stat(file_path)
@@ -405,7 +401,14 @@ class File:
 
     @classmethod
     def _cached_from_stat(cls, file_path: str, file_stat: os.stat_result) -> "File | None":
-        """The File for *file_stat* if the cached digest matches its identity."""
+        """The File for *file_stat* if the cached digest matches its identity.
+
+        Consumers: ``hsync-client``'s local scan
+        (``hsync_client/sync/listings.py::_cached_file_metadata``), which passes
+        the ``lstat`` it already took to reject symlinks, so a warm entry costs
+        one syscall; it answers warm entries inline and sends only the misses to
+        its hashing pool.
+        """
         cached = _get_cached_sha256(file_path, content_identity(file_stat, file_path))
         if cached is None:
             return None

@@ -582,6 +582,22 @@ class TestRelpathInBucket:
         assert relpath_in_bucket("/bucket//a/./b.txt", "/bucket") == "a/b.txt"
         assert relpath_in_bucket("/bucket/a/b.txt/", "/bucket") == "a/b.txt"
 
+    def test_dot_components_at_the_edges_of_the_tail_are_dropped(self):
+        assert relpath_in_bucket("/bucket/./a.txt", "/bucket") == "a.txt"
+        assert relpath_in_bucket("/bucket/a/.", "/bucket") == "a"
+        assert relpath_in_bucket("/bucket/.", "/bucket") == ""
+        assert relpath_in_bucket("/bucket/", "/bucket") == ""
+
+    def test_non_canonical_bucket_root_still_matches_by_component(self):
+        assert relpath_in_bucket("/bucket/a.txt", "/x/../bucket") is None
+        assert relpath_in_bucket("/srv//bucket/a.txt", "/srv/./bucket") == "a.txt"
+
+    def test_alternating_buckets_never_reuse_the_other_root(self):
+        for _ in range(2):
+            assert relpath_in_bucket("/one/a.txt", "/one") == "a.txt"
+            assert relpath_in_bucket("/one/a.txt", "/two") is None
+            assert relpath_in_bucket("/two/b.txt", "/two") == "b.txt"
+
     def test_dotdot_is_preserved_not_resolved(self):
         # ".." is never resolved: boundary checks live in path_validation, and
         # resolving here would silently relocate the identity of a path
