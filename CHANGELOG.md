@@ -12,10 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `links_stay_confined` checks that a move keeps every symlink under it inside the bucket.
 - `DeltaTokenStore` per-account caps (`max_tokens_per_account`, `max_storage_bytes_per_account`) and the `delta_budget_exhausted` refusal reason.
 - `REST_ADMIN_CLIENT_ROLE_PATH` and the `SetRoleRequest`/`AccountRole` schemas in the OpenAPI snapshot.
+- `is_disk_full` (`disk.py`) tells a full disk, an exhausted quota (`ENOSPC`, `EDQUOT`) or a full SQLite database apart from other errors, through the exception's cause and context chain.
 
 ### Changed
 
 - OpenAPI snapshot: the admin bucket history is paged (`limit`, `cursor`, `q`; `total`, `next_cursor`) and admin audit entries carry `detail`.
+- `compact_json_str` / `compact_json_bytes` reuse one encoder instead of building one per call: same bytes, about a quarter less time per encoded object.
+- The `transfer_paths` documentation names the server's overwrite snapshot `.backup.part.part`.
 
 ### Security
 
