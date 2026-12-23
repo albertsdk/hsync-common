@@ -6,7 +6,8 @@
 Every HSYNC transfer streams bytes to a sibling artifact before the atomic
 commit: ``<final>.part`` for a full upload or download, ``<final>.delta.part``
 plus its parked ``<final>.delta.part.lit`` payload for a delta rebuild, and the
-server's ``<final>.backup`` overwrite snapshot. A filename already at the
+server's ``<final>.backup.part.part`` overwrite snapshot (a reserved name, so no
+peer can upload a file the server would take for its snapshot). A filename already at the
 255-byte component limit leaves no room for that suffix, so the artifact name
 itself would fail with ``ENAMETOOLONG`` — the transfer could never start, resume
 or finalize even though the final path is legal.

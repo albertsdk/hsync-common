@@ -14,7 +14,7 @@ from hsync_common.path_validation import (
 )
 from hsync_common.transfer_paths import needs_compact_name, transfer_sidecar
 
-BACKUP_SUFFIX = ".backup"
+BACKUP_SUFFIX = ".backup.part.part"  # hsync-server overwrite snapshot
 
 
 class TestNeedsCompactName:
@@ -34,7 +34,7 @@ class TestNeedsCompactName:
 class TestTransferSidecar:
     def test_the_legacy_name_is_kept_while_it_fits(self, tmp_path):
         assert transfer_sidecar(tmp_path / "report.bin", BACKUP_SUFFIX) == str(
-            tmp_path / "report.bin.backup"
+            tmp_path / "report.bin.backup.part.part"
         )
 
     @pytest.mark.parametrize(

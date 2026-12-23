@@ -176,7 +176,7 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 
 ### transfer_paths
 - `transfer_sidecar` is the single naming rule for transfer artifacts
-  (`<final>.part`, `.delta.part`, `.lit`, `.backup`): readable while it fits,
+  (`<final>.part`, `.delta.part`, `.lit`, the server's `.backup.part.part`): readable while it fits,
   otherwise `.<sha256(name)><suffix>.part.part` in the same directory, so a
   255-byte filename can still be uploaded/resumed/rebuilt/snapshotted.
   `needs_compact_name` is the UTF-8 byte test behind it.
