@@ -72,12 +72,18 @@
             "type": "string"
           },
           "role": {
-            "description": "'admin' or 'client'",
+            "enum": [
+              "admin",
+              "client"
+            ],
             "title": "Role",
             "type": "string"
           },
           "status": {
-            "description": "'active' or 'disabled'",
+            "enum": [
+              "active",
+              "disabled"
+            ],
             "title": "Status",
             "type": "string"
           }
@@ -118,6 +124,10 @@
             "type": "string"
           },
           "role": {
+            "enum": [
+              "admin",
+              "client"
+            ],
             "title": "Role",
             "type": "string"
           }
@@ -136,6 +146,10 @@
             "type": "string"
           },
           "status": {
+            "enum": [
+              "active",
+              "disabled"
+            ],
             "title": "Status",
             "type": "string"
           }
@@ -574,7 +588,10 @@
             "type": "string"
           },
           "role": {
-            "description": "'owner' or 'member'",
+            "enum": [
+              "owner",
+              "member"
+            ],
             "title": "Role",
             "type": "string"
           }
@@ -850,7 +867,11 @@
           },
           "role": {
             "default": "client",
-            "description": "Account role: 'admin' or 'client'",
+            "description": "Account role",
+            "enum": [
+              "admin",
+              "client"
+            ],
             "title": "Role",
             "type": "string"
           },
@@ -904,6 +925,10 @@
             "type": "string"
           },
           "role": {
+            "enum": [
+              "admin",
+              "client"
+            ],
             "title": "Role",
             "type": "string"
           },
@@ -1053,7 +1078,10 @@
             "type": "string"
           },
           "reason": {
-            "description": "'overwrite' or 'delete'",
+            "enum": [
+              "overwrite",
+              "delete"
+            ],
             "title": "Reason",
             "type": "string"
           },
@@ -1316,7 +1344,10 @@
       "OwnerChanged": {
         "properties": {
           "action": {
-            "description": "'transferred' or 'reclaimed'",
+            "enum": [
+              "transferred",
+              "reclaimed"
+            ],
             "title": "Action",
             "type": "string"
           },
@@ -1442,7 +1473,10 @@
             "type": "integer"
           },
           "status": {
-            "description": "'restored' or 'unchanged'",
+            "enum": [
+              "restored",
+              "unchanged"
+            ],
             "title": "Status",
             "type": "string"
           }
