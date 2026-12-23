@@ -128,6 +128,72 @@
         "title": "AccountStatus",
         "type": "object"
       },
+      "Activity": {
+        "properties": {
+          "interval_seconds": {
+            "title": "Interval Seconds",
+            "type": "integer"
+          },
+          "samples": {
+            "description": "Oldest first; the last hour",
+            "items": {
+              "$ref": "#/components/schemas/ActivitySampleInfo"
+            },
+            "title": "Samples",
+            "type": "array"
+          }
+        },
+        "required": [
+          "interval_seconds",
+          "samples"
+        ],
+        "title": "Activity",
+        "type": "object"
+      },
+      "ActivitySampleInfo": {
+        "properties": {
+          "at": {
+            "description": "End of the interval (Unix UTC)",
+            "title": "At",
+            "type": "integer"
+          },
+          "connections": {
+            "description": "Live WebSocket sessions at that moment",
+            "title": "Connections",
+            "type": "integer"
+          },
+          "errors": {
+            "description": "Of those, answered with a 5xx",
+            "title": "Errors",
+            "type": "integer"
+          },
+          "free_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Free space on the buckets volume",
+            "title": "Free Bytes"
+          },
+          "requests": {
+            "description": "Sync API requests answered in the interval",
+            "title": "Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "connections",
+          "requests",
+          "errors"
+        ],
+        "title": "ActivitySampleInfo",
+        "type": "object"
+      },
       "AuditEntry": {
         "properties": {
           "actor_id": {
@@ -1450,6 +1516,33 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/activity": {
+      "get": {
+        "description": "The last hour of activity samples, for the console's charts.",
+        "operationId": "get_activity_api_v1_admin_activity_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Activity",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/api/v1/admin/audit": {
       "get": {
         "description": "The administrative audit trail, newest first.",
