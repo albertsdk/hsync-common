@@ -28,7 +28,7 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 | runtime | `hsync_common/runtime.py::detect_container`, `::effective_cpu_count` | container/TTY/cgroup detection |
 | misc | `hsync_common/format.py::parse_size`, `hsync_common/coercion.py::coerce_int`, `hsync_common/text.py::compact_json_bytes`, `hsync_common/exit_codes.py::ExitCode` | formatting, lenient coercion, JSON, exit codes |
 | NAT | `hsync_common/upnp.py::discover_igd`, `hsync_common/stun.py::binding_response` | IGD client, RFC 5389 codec |
-| listing / disk / rate | `hsync_common/listing.py::iter_bucket_entries`, `hsync_common/disk.py::check_free_space`, `hsync_common/ratelimit.py::TokenBucketLimiter` | bucket listing, free-space guards, token bucket |
+| listing / disk / rate | `hsync_common/listing.py::iter_bucket_entries`, `hsync_common/disk.py::check_free_space`, `hsync_common/disk.py::is_disk_full`, `hsync_common/ratelimit.py::TokenBucketLimiter` | bucket listing, free-space guards and full-disk classification, token bucket |
 | releases | `hsync_common/releases.py::fetch_latest_release`, `hsync_common/releases.py::is_newer` | newest GitHub release from the pinned `releases/latest` redirect, SemVer precedence; desktop and server release checks (ADR-0048, ADR-0068) |
 
 ## Invariants & gotchas
