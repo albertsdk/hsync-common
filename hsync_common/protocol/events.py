@@ -55,6 +55,7 @@ synced" survives a restart and cannot claim a sync the store does not remember.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from enum import StrEnum
 from typing import Any, NotRequired, TypedDict
 
@@ -66,6 +67,7 @@ __all__ = [
     "UiEventName",
     "WarningReason",
     "WarningSource",
+    "applied_total",
     "build_event",
     "parse_event_line",
     "serialize_event",
@@ -414,6 +416,24 @@ class UiEventDict(TypedDict):
     skipped: NotRequired[int]
     failed: NotRequired[int]
     conflicts: NotRequired[int]
+
+
+_APPLIED_COUNTERS = ("downloaded", "uploaded", "deleted", "renamed")
+
+
+def applied_total(counters: Mapping[str, object]) -> int:
+    """Actions a cycle applied, from a ``sync_complete`` payload.
+
+    Sums ``downloaded``, ``uploaded``, ``deleted`` and ``renamed`` (a rename or
+    delete moves no bytes, so transfer events alone understate the outcome).
+    A missing, ``None`` or non-integer counter counts as 0 and a negative one is
+    clamped to 0, so a malformed payload never raises.
+    """
+    return sum(
+        max(value, 0)
+        for key in _APPLIED_COUNTERS
+        if isinstance(value := counters.get(key), int) and not isinstance(value, bool)
+    )
 
 
 # Payload keys an event cannot be emitted without. ``build_event`` drops ``None``

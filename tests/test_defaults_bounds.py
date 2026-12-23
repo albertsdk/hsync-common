@@ -84,3 +84,7 @@ def test_bounds_are_exported() -> None:
     for name, *_ in BOUNDED_KNOBS:
         for suffix in ("_MIN", "_MAX"):
             assert name + suffix in defaults.__all__
+
+
+def test_tcp_port_max_is_the_highest_valid_port():
+    assert defaults.TCP_PORT_MAX == 65535

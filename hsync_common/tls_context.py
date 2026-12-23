@@ -4,7 +4,7 @@
 """
 Lightweight client TLS contexts (stdlib ``ssl`` only).
 
-These helpers disable chain/hostname verification for the TOFU/pinning model
+Most helpers disable chain/hostname verification for the TOFU/pinning model
 (the caller establishes trust on the same connection: a pinned certificate
 fingerprint, or an explicit ``--insecure`` opt-in). They live in their own
 stdlib-only module — separate from :mod:`hsync_common.ssl_utils`, which imports
@@ -21,6 +21,7 @@ import ssl
 __all__ = [
     "disable_certificate_verification",
     "fetch_peer_certificate",
+    "pinned_ssl_context",
     "unverified_ssl_context",
     "verified_ssl_context",
 ]
@@ -58,6 +59,21 @@ def verified_ssl_context(ca_cert: str | os.PathLike[str] | None = None) -> ssl.S
     if ca_cert:
         return ssl.create_default_context(cafile=str(ca_cert))
     return ssl.create_default_context()
+
+
+def pinned_ssl_context(pem: str) -> ssl.SSLContext:
+    """A client context that trusts exactly *pem* as its only anchor.
+
+    The peer must present that certificate (chain verification is ON against the
+    single anchor); the hostname is not checked, as the certificate is pinned
+    rather than issued for a name. Lets a caller send a secret (an API key) only
+    to the pinned server. Raises ``ssl.SSLError`` when *pem* is not a valid PEM.
+    """
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_REQUIRED
+    context.load_verify_locations(cadata=pem)
+    return context
 
 
 def fetch_peer_certificate(

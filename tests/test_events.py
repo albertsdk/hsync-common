@@ -9,6 +9,7 @@ from hsync_common.protocol.events import (
     UiEventName,
     WarningReason,
     WarningSource,
+    applied_total,
     build_event,
     parse_event_line,
     serialize_event,
@@ -344,3 +345,22 @@ class TestTemporaryHostReady:
             build_event(UiEventName.temporary_host_ready, cid="TestClientA1234567890")
         with pytest.raises(ValueError):
             build_event(UiEventName.temporary_host_ready, fingerprint="a" * 64)
+
+
+class TestAppliedTotal:
+    def test_sums_the_four_applied_counters(self):
+        counters = {"downloaded": 1, "uploaded": 2, "deleted": 3, "renamed": 4}
+        assert applied_total(counters) == 10
+
+    def test_ignores_non_applied_counters(self):
+        assert applied_total({"skipped": 9, "failed": 9, "conflicts": 9}) == 0
+
+    def test_missing_none_and_non_int_count_as_zero(self):
+        counters = {"downloaded": None, "uploaded": "3", "deleted": 2.5, "renamed": True}
+        assert applied_total(counters) == 0
+
+    def test_negative_values_are_clamped(self):
+        assert applied_total({"downloaded": -5, "uploaded": 2}) == 2
+
+    def test_empty_mapping(self):
+        assert applied_total({}) == 0

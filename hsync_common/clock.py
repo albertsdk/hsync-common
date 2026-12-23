@@ -68,6 +68,7 @@ from .constants import (
     NTP_TIMEOUT_SECONDS,
 )
 from .endpoint import parse_host_port
+from .text import split_csv
 
 # Seconds between NTP epoch (1900-01-01) and Unix epoch (1970-01-01).
 _NTP_EPOCH_DELTA = 2_208_988_800
@@ -197,9 +198,7 @@ def measure_clock_offset(
 
 def _split_ntp_entries(value: str | None) -> tuple[str, ...]:
     """Split a ``HSYNC_NTP_HOSTS`` CSV value into trimmed, non-blank entries."""
-    if value is None:
-        return ()
-    return tuple(h.strip() for h in value.split(",") if h.strip())
+    return tuple(split_csv(value))
 
 
 def parse_ntp_hosts(value: str | None) -> tuple[str, ...]:
