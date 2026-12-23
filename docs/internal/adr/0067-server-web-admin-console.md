@@ -1,0 +1,68 @@
+# ADR 0067 — Server web admin console: same-origin SPA with a cookie session
+
+- **Status:** Accepted
+- **Date:** 2026-12-23
+
+## Context
+
+`hsync-server` is administered through the `admin` CLI and the admin REST API.
+An operator who runs the server as a container or an appliance also needs to see
+and change its state from a browser, without a shell on the host and without a
+hand-written API client.
+
+A browser console has its own threat model. The admin token reaches every bucket
+and the account API: in browser storage (`localStorage`, `sessionStorage`) it is
+exposed to any script that runs in the page, and a credential the browser
+attaches automatically (a cookie) exposes the API to cross-site request forgery.
+A page is also loadable by any browser that can reach the listener, so the
+console needs a network boundary of its own.
+
+## Decision
+
+The server serves a **single-page application** under `WEBUI_PATH_PREFIX`, on the
+same origin as the API. Its sources live in `hsync-server/webui/` (React,
+TypeScript, Vite) and its static assets ship in every distribution (wheel,
+PyInstaller builds, image, `.deb`, `.rpm`).
+
+The console authenticates with a **server-side session that keeps the token out
+of the page**:
+
+- **Login exchanges an admin token for a session** (`REST_ADMIN_SESSION_PATH`).
+  The token is verified exactly like a Bearer token (same failed-attempt budget),
+  must belong to an `admin` account and is never stored. The answer sets the
+  opaque `ADMIN_SESSION_COOKIE`: `HttpOnly`, `Secure`, `SameSite=Strict`,
+  `Path=/`. The server keeps only the SHA-256 of the session id, in memory: one
+  process serves a state directory (instance lock), and a restart asks the
+  operator to log in again.
+- **Every session request re-checks the account**: status, key generation,
+  expiry and role, so disabling an account or rotating its key ends its sessions
+  at the next request, as it does for tokens. Sessions have an idle and an
+  absolute lifetime and a bounded count.
+- **CSRF**: besides `SameSite=Strict`, a state-changing request authenticated by
+  the cookie carries the session's CSRF token in `HEADER_ADMIN_CSRF`. A custom
+  header cannot be sent cross-origin without a CORS preflight, which the server
+  never grants with credentials.
+- **Network gate**: the console (static assets, login and every
+  cookie-authenticated request) answers only to `HSYNC_ADMIN_ALLOWED_NETWORKS`,
+  and **to loopback only when that list is empty**.
+- **Response hardening** on console pages: a strict `Content-Security-Policy`
+  (`'self'` only, no inline script, `frame-ancestors 'none'`),
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`; every asset
+  is self-hosted.
+- **On by default** (`HSYNC_WEBUI_ENABLED`): the network gate limits it to
+  loopback unless the operator lists admin networks.
+
+## Consequences
+
+- An operator administers the server from a browser without a shell and without
+  pasting the token into anything that persists it.
+- The console needs HTTPS (built-in TLS or a TLS-terminating proxy) or a loopback
+  address, because the cookie is `Secure`; browsers treat `http://localhost` as a
+  secure context. In a container the browser reaches the server from the bridge
+  network, so the operator lists that network in `HSYNC_ADMIN_ALLOWED_NETWORKS`.
+- Sessions do not survive a restart.
+- The admin REST API is the console's only backend: every operation the console
+  shows exists there, in the `hsync_common.protocol.rest` SSOT, and the console's
+  TypeScript types are generated from the committed OpenAPI snapshot.
+- The server build runs a Node toolchain step for the console assets; a build
+  without them serves the API only and logs that the console is unavailable.

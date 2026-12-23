@@ -184,6 +184,21 @@
         "title": "CreateClientRequest",
         "type": "object"
       },
+      "CreateSessionRequest": {
+        "properties": {
+          "token": {
+            "description": "An admin account token",
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "CreateSessionRequest",
+        "type": "object"
+      },
       "GrantMemberRequest": {
         "properties": {
           "client_id": {
@@ -281,6 +296,41 @@
           }
         },
         "title": "RotateKeyRequest",
+        "type": "object"
+      },
+      "SessionInfo": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "account_name": {
+            "title": "Account Name",
+            "type": "string"
+          },
+          "csrf_token": {
+            "description": "Echo it in X-HSYNC-CSRF on unsafe requests",
+            "title": "Csrf Token",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "Absolute end of the session (Unix UTC)",
+            "title": "Expires At",
+            "type": "integer"
+          },
+          "idle_timeout_seconds": {
+            "title": "Idle Timeout Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account_id",
+          "account_name",
+          "csrf_token",
+          "expires_at",
+          "idle_timeout_seconds"
+        ],
+        "title": "SessionInfo",
         "type": "object"
       },
       "SetExpiryRequest": {
@@ -915,6 +965,81 @@
         "summary": "Rotate Key",
         "tags": [
           "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/session": {
+      "delete": {
+        "description": "Log out: end the session and clear its cookie.",
+        "operationId": "delete_session_api_v1_admin_session_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Delete Session",
+        "tags": [
+          "Admin console"
+        ]
+      },
+      "get": {
+        "description": "Describe the current console session.",
+        "operationId": "get_session_api_v1_admin_session_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Session",
+        "tags": [
+          "Admin console"
+        ]
+      },
+      "post": {
+        "description": "Log in to the console: verify an admin token and set the session cookie.",
+        "operationId": "create_session_api_v1_admin_session_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Session",
+        "tags": [
+          "Admin console"
         ]
       }
     },
