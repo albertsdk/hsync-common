@@ -17,9 +17,15 @@ Consumers: ``hsync-client`` (P2P master peer records), ``hsync-server``
 
 from __future__ import annotations
 
-from ipaddress import ip_address
+import functools
+from ipaddress import IPv6Address, IPv6Network, ip_address
 
-__all__ = ["is_loopback_host", "normalize_peer_ip"]
+__all__ = ["IPV6_BUDGET_PREFIX", "is_loopback_host", "normalize_peer_ip", "source_budget_key"]
+
+# An IPv6 end site is normally delegated at least a /64 and a host can pick any
+# address inside it (privacy addresses, RFC 8981), so per-address budgets would
+# never bind: the /64 is the smallest unit an attacker cannot multiply for free.
+IPV6_BUDGET_PREFIX = 64
 
 
 def is_loopback_host(host: str) -> bool:
@@ -58,3 +64,27 @@ def normalize_peer_ip(value: str) -> str:
         return value
     mapped = getattr(parsed, "ipv4_mapped", None)
     return str(mapped) if mapped is not None else value
+
+
+@functools.lru_cache(maxsize=4096)
+def source_budget_key(value: str) -> str:
+    """The key a per-source budget is charged to: the IPv4 address or the IPv6 /64.
+
+    An IPv4-mapped IPv6 source (``::ffff:a.b.c.d``) is the IPv4 address it
+    carries, and a ``%scope`` suffix is ignored. A value that is not an IP literal
+    (``"unknown"``, a test hostname) passes through unchanged. Only budgets use
+    this key: anything bound to the exact peer (record ownership, allowlists)
+    keeps the observed address.
+
+    Consumers: ``hsync-server`` (per-client rate limits and WebSocket slots),
+    ``hsync-rendezvous`` (connection, request, relay and STUN budgets).
+    """
+    try:
+        address = ip_address(value.split("%", 1)[0])
+    except ValueError:
+        return value
+    if isinstance(address, IPv6Address):
+        if address.ipv4_mapped is not None:
+            return str(address.ipv4_mapped)
+        return str(IPv6Network((address, IPV6_BUDGET_PREFIX), strict=False))
+    return str(address)
