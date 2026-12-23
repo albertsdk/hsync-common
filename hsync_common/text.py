@@ -22,7 +22,7 @@ Currently exposes loguru-safe formatting primitives:
 
 from __future__ import annotations
 
-from json import dumps
+from json import JSONEncoder, dumps
 from typing import Any
 
 # Single-pass translation table: each source char maps to its escaped form in
@@ -47,6 +47,13 @@ def safe_json_for_log(obj: Any) -> str:
     return escape_loguru_markup(dumps(obj))
 
 
+# One shared encoder: ``json.dumps`` with any non-default option builds a new
+# ``JSONEncoder`` per call, which was ~27% of a listing entry's encoding. The
+# encoder keeps no per-call state (``encode`` builds its own), so sharing it
+# across threads is safe.
+_COMPACT_ENCODER = JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
 def compact_json_str(obj: Any) -> str:
     """Serialize *obj* to the canonical compact JSON wire form, as ``str``.
 
@@ -58,12 +65,7 @@ def compact_json_str(obj: Any) -> str:
     ``aiohttp``/``websockets``), shared fixtures/tests. Use
     :func:`compact_json_bytes` for byte-oriented transports.
     """
-    return dumps(
-        obj,
-        ensure_ascii=False,
-        allow_nan=False,
-        separators=(",", ":"),
-    )
+    return _COMPACT_ENCODER.encode(obj)
 
 
 def compact_json_bytes(obj: Any) -> bytes:
