@@ -38,6 +38,12 @@ of the page**:
   expiry and role, so disabling an account or rotating its key ends its sessions
   at the next request, as it does for tokens. Sessions have an idle and an
   absolute lifetime and a bounded count.
+- **Idle means the operator is away**, not that the page is quiet: the console
+  refreshes its views on its own, and those refreshes, sent while nobody has
+  touched the page for a minute, carry `HEADER_ADMIN_BACKGROUND` and do not
+  extend the idle lifetime. The page also ends the session itself once the
+  operator has been away for the idle lifetime, so an unattended screen does not
+  stay signed in.
 - **CSRF**: besides `SameSite=Strict`, a state-changing request authenticated by
   the cookie carries the session's CSRF token in `HEADER_ADMIN_CSRF`. A custom
   header cannot be sent cross-origin without a CORS preflight, which the server

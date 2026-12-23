@@ -22,6 +22,7 @@ from __future__ import annotations
 
 __all__ = [
     "ADMIN_SESSION_COOKIE",
+    "HEADER_ADMIN_BACKGROUND",
     "HEADER_ADMIN_CSRF",
     "PROMETHEUS_CONTENT_TYPE",
     "REST_ADMIN_ACTIVITY_PATH",
@@ -107,11 +108,14 @@ REST_ADMIN_BUCKET_HISTORY_RESTORE_PATH = f"{REST_ADMIN_BUCKET_HISTORY_PATH}/{{en
 # Web admin console (ADR-0067): the SPA is served under WEBUI_PATH_PREFIX and
 # logs in at REST_ADMIN_SESSION_PATH, which exchanges an admin token for the
 # ADMIN_SESSION_COOKIE session. A state-changing request authenticated by that
-# cookie must echo the session's CSRF token in HEADER_ADMIN_CSRF.
+# cookie must echo the session's CSRF token in HEADER_ADMIN_CSRF. A request the
+# console sends on its own (a refresh while nobody uses it) carries
+# HEADER_ADMIN_BACKGROUND: "1" and does not extend the session's idle lifetime.
 WEBUI_PATH_PREFIX = "/admin"
 REST_ADMIN_SESSION_PATH = f"{REST_API_PREFIX}/admin/session"
 ADMIN_SESSION_COOKIE = "hsync_admin_session"
 HEADER_ADMIN_CSRF = "X-HSYNC-CSRF"
+HEADER_ADMIN_BACKGROUND = "X-HSYNC-Background"
 
 # Operator views and actions behind the console (ADR-0067).
 REST_ADMIN_OVERVIEW_PATH = f"{REST_API_PREFIX}/admin/overview"
