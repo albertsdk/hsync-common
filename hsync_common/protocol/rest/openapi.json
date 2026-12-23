@@ -1,6 +1,131 @@
 {
   "components": {
     "schemas": {
+      "AccountCounts": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "integer"
+          },
+          "admins": {
+            "title": "Admins",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "active",
+          "admins"
+        ],
+        "title": "AccountCounts",
+        "type": "object"
+      },
+      "AuditEntry": {
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "'token' or 'session'; null when unauthenticated",
+            "title": "Via"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor_id",
+          "actor_name",
+          "method",
+          "path",
+          "status",
+          "address"
+        ],
+        "title": "AuditEntry",
+        "type": "object"
+      },
+      "AuditPage": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as 'before' for the next page",
+            "title": "Next Before"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "title": "AuditPage",
+        "type": "object"
+      },
       "Body_delete_file_api_v1_buckets__bucket__files_delete": {
         "properties": {
           "cid": {
@@ -119,6 +244,84 @@
         "title": "Body_upload_file_api_v1_buckets__bucket__files_post",
         "type": "object"
       },
+      "ConfigEntry": {
+        "properties": {
+          "default": {
+            "title": "Default"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "description": "Environment variable",
+            "title": "Name",
+            "type": "string"
+          },
+          "overridden": {
+            "description": "Set by the environment or an env-file",
+            "title": "Overridden",
+            "type": "boolean"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "default",
+          "overridden",
+          "description"
+        ],
+        "title": "ConfigEntry",
+        "type": "object"
+      },
+      "ConnectionInfo": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "account_name": {
+            "title": "Account Name",
+            "type": "string"
+          },
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "cid": {
+            "title": "Cid",
+            "type": "string"
+          },
+          "connected_at": {
+            "title": "Connected At",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cid",
+          "bucket",
+          "account_id",
+          "account_name",
+          "address",
+          "connected_at"
+        ],
+        "title": "ConnectionInfo",
+        "type": "object"
+      },
       "CreateBucketRequest": {
         "properties": {
           "bucket": {
@@ -199,6 +402,30 @@
         "title": "CreateSessionRequest",
         "type": "object"
       },
+      "DiskInfo": {
+        "properties": {
+          "free_bytes": {
+            "title": "Free Bytes",
+            "type": "integer"
+          },
+          "reserve_bytes": {
+            "description": "HSYNC_MIN_FREE_DISK_SPACE (0 = no reserve)",
+            "title": "Reserve Bytes",
+            "type": "integer"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_bytes",
+          "free_bytes",
+          "reserve_bytes"
+        ],
+        "title": "DiskInfo",
+        "type": "object"
+      },
       "GrantMemberRequest": {
         "properties": {
           "client_id": {
@@ -240,6 +467,232 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HistoryPruneRequest": {
+        "properties": {
+          "bucket": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One bucket (default: every bucket)",
+            "title": "Bucket"
+          },
+          "dry_run": {
+            "default": true,
+            "description": "Report the targets without deleting them",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "max_bytes": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Byte budget (0 = age bound only; default: the quota policy)",
+            "title": "Max Bytes"
+          },
+          "older_than_days": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Default: the retention policy",
+            "title": "Older Than Days"
+          }
+        },
+        "title": "HistoryPruneRequest",
+        "type": "object"
+      },
+      "HistoryPruneResult": {
+        "properties": {
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "freed_bytes": {
+            "title": "Freed Bytes",
+            "type": "integer"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          },
+          "storage_bytes": {
+            "title": "Storage Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dry_run",
+          "removed",
+          "freed_bytes",
+          "storage_bytes"
+        ],
+        "title": "HistoryPruneResult",
+        "type": "object"
+      },
+      "Overview": {
+        "properties": {
+          "accounts": {
+            "$ref": "#/components/schemas/AccountCounts"
+          },
+          "buckets": {
+            "title": "Buckets",
+            "type": "integer"
+          },
+          "connections": {
+            "title": "Connections",
+            "type": "integer"
+          },
+          "disk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiskInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Volume holding the buckets; null if unreadable"
+          },
+          "history_bytes": {
+            "title": "History Bytes",
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Process start (Unix UTC)",
+            "title": "Started At"
+          },
+          "tls": {
+            "$ref": "#/components/schemas/TlsInfo"
+          },
+          "uptime_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uptime Seconds"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "uptime_seconds",
+          "tls",
+          "accounts",
+          "buckets",
+          "connections",
+          "history_bytes"
+        ],
+        "title": "Overview",
+        "type": "object"
+      },
+      "PruneRequest": {
+        "properties": {
+          "bucket": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One bucket (default: every bucket)",
+            "title": "Bucket"
+          },
+          "dry_run": {
+            "default": true,
+            "description": "Report the targets without deleting them",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "older_than_days": {
+            "description": "Minimum age of a target, in days",
+            "minimum": 0.0,
+            "title": "Older Than Days",
+            "type": "number"
+          }
+        },
+        "required": [
+          "older_than_days"
+        ],
+        "title": "PruneRequest",
+        "type": "object"
+      },
+      "PruneResult": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/PrunedPath"
+            },
+            "title": "Paths",
+            "type": "array"
+          }
+        },
+        "required": [
+          "dry_run",
+          "count",
+          "paths"
+        ],
+        "title": "PruneResult",
+        "type": "object"
+      },
+      "PrunedPath": {
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket",
+          "path"
+        ],
+        "title": "PrunedPath",
         "type": "object"
       },
       "RestoreHistoryRequest": {
@@ -370,6 +823,43 @@
         "title": "SetExpiryRequest",
         "type": "object"
       },
+      "TlsInfo": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SHA-256 pin of the served certificate",
+            "title": "Fingerprint"
+          },
+          "not_valid_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Certificate expiry (Unix UTC)",
+            "title": "Not Valid After"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "TlsInfo",
+        "type": "object"
+      },
       "TransferOwnerRequest": {
         "properties": {
           "client_id": {
@@ -454,6 +944,76 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/audit": {
+      "get": {
+        "description": "The administrative audit trail, newest first.",
+        "operationId": "list_audit_api_v1_admin_audit_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only entries older than this id",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only entries older than this id",
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Audit",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/api/v1/admin/buckets": {
       "get": {
         "description": "List all buckets (FS ∪ membership), including orphans and ghosts.",
@@ -963,6 +1523,286 @@
           }
         ],
         "summary": "Rotate Key",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/config": {
+      "get": {
+        "description": "The effective configuration, read-only; secrets are never returned.",
+        "operationId": "get_config_api_v1_admin_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConfigEntry"
+                  },
+                  "title": "Response Get Config Api V1 Admin Config Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Config",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/connections": {
+      "get": {
+        "description": "Every live WebSocket session, oldest first.",
+        "operationId": "list_connections_api_v1_admin_connections_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionInfo"
+                  },
+                  "title": "Response List Connections Api V1 Admin Connections Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Connections",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/connections/{bucket}/{cid}": {
+      "delete": {
+        "description": "Close one session; the client reconnects (disable the account to keep it out).",
+        "operationId": "close_connection_api_v1_admin_connections__bucket___cid__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bucket",
+            "required": true,
+            "schema": {
+              "title": "Bucket",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Close Connection",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/maintenance/prune-backups": {
+      "post": {
+        "description": "Delete leftover overwrite snapshots (``admin maintenance prune-backups``).",
+        "operationId": "prune_backups_api_v1_admin_maintenance_prune_backups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PruneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PruneResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Prune Backups",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/maintenance/prune-conflicts": {
+      "post": {
+        "description": "Delete conflicted copies older than the given age (``admin maintenance prune-conflicts``).",
+        "operationId": "prune_conflicts_api_v1_admin_maintenance_prune_conflicts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PruneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PruneResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Prune Conflicts",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/maintenance/prune-history": {
+      "post": {
+        "description": "Delete preserved versions past the retention bounds (``admin history prune``).",
+        "operationId": "prune_history_api_v1_admin_maintenance_prune_history_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoryPruneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryPruneResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Prune History",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/overview": {
+      "get": {
+        "description": "Server health at a glance: version, uptime, TLS, disk, counts.",
+        "operationId": "get_overview_api_v1_admin_overview_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Overview",
         "tags": [
           "Admin"
         ]

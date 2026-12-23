@@ -51,6 +51,13 @@ of the page**:
   is self-hosted.
 - **On by default** (`HSYNC_WEBUI_ENABLED`): the network gate limits it to
   loopback unless the operator lists admin networks.
+- **Audit trail**: every state-changing admin request, whether authenticated by
+  a token or a session and whatever its outcome (refused logins included), and
+  every bucket or membership change made by an admin, is recorded with actor,
+  channel, method, path, status and address in the auth DB. Bodies are never
+  recorded; the trail is bounded to the most recent entries and outlives the
+  accounts it names. The `admin` CLI acts on the files directly and is outside
+  it.
 
 ## Consequences
 
