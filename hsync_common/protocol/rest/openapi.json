@@ -24,6 +24,110 @@
         "title": "AccountCounts",
         "type": "object"
       },
+      "AccountInfo": {
+        "description": "An account as the API shows it: never its key hash or secret.",
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "key_expires_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Key expiry (Unix UTC)",
+            "title": "Key Expires At"
+          },
+          "key_generation": {
+            "title": "Key Generation",
+            "type": "integer"
+          },
+          "key_prefix": {
+            "title": "Key Prefix",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "description": "'admin' or 'client'",
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "description": "'active' or 'disabled'",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "status",
+          "key_prefix",
+          "key_generation",
+          "created_at",
+          "last_used_at"
+        ],
+        "title": "AccountInfo",
+        "type": "object"
+      },
+      "AccountList": {
+        "properties": {
+          "clients": {
+            "items": {
+              "$ref": "#/components/schemas/AccountInfo"
+            },
+            "title": "Clients",
+            "type": "array"
+          }
+        },
+        "required": [
+          "clients"
+        ],
+        "title": "AccountList",
+        "type": "object"
+      },
+      "AccountStatus": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "AccountStatus",
+        "type": "object"
+      },
       "AuditEntry": {
         "properties": {
           "actor_id": {
@@ -244,6 +348,128 @@
         "title": "Body_upload_file_api_v1_buckets__bucket__files_post",
         "type": "object"
       },
+      "BucketDeleted": {
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "info": {
+            "title": "Info",
+            "type": "string"
+          }
+        },
+        "required": [
+          "info",
+          "bucket"
+        ],
+        "title": "BucketDeleted",
+        "type": "object"
+      },
+      "BucketHistory": {
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryEntryInfo"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "storage_bytes": {
+            "title": "Storage Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bucket",
+          "entries",
+          "storage_bytes"
+        ],
+        "title": "BucketHistory",
+        "type": "object"
+      },
+      "BucketInventory": {
+        "properties": {
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/BucketInventoryItem"
+            },
+            "title": "Buckets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "buckets"
+        ],
+        "title": "BucketInventory",
+        "type": "object"
+      },
+      "BucketInventoryItem": {
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/BucketMember"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "on_disk": {
+            "description": "False for a bucket known only by its memberships",
+            "title": "On Disk",
+            "type": "boolean"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BucketMember"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for an orphan bucket"
+          }
+        },
+        "required": [
+          "name",
+          "on_disk",
+          "members"
+        ],
+        "title": "BucketInventoryItem",
+        "type": "object"
+      },
+      "BucketMember": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "description": "'owner' or 'member'",
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role"
+        ],
+        "title": "BucketMember",
+        "type": "object"
+      },
       "ConfigEntry": {
         "properties": {
           "default": {
@@ -402,6 +628,81 @@
         "title": "CreateSessionRequest",
         "type": "object"
       },
+      "CreatedAccount": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "info": {
+            "title": "Info",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "token": {
+            "description": "Shown once: it cannot be recovered",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "token",
+          "info"
+        ],
+        "title": "CreatedAccount",
+        "type": "object"
+      },
+      "CreatedBucket": {
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "info": {
+            "title": "Info",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket",
+          "owner",
+          "info"
+        ],
+        "title": "CreatedBucket",
+        "type": "object"
+      },
+      "DeletedAccount": {
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "deleted"
+        ],
+        "title": "DeletedAccount",
+        "type": "object"
+      },
       "DiskInfo": {
         "properties": {
           "free_bytes": {
@@ -467,6 +768,52 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HistoryEntryInfo": {
+        "properties": {
+          "cid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cid"
+          },
+          "entry_id": {
+            "title": "Entry Id",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "reason": {
+            "description": "'overwrite' or 'delete'",
+            "title": "Reason",
+            "type": "string"
+          },
+          "recorded_at": {
+            "title": "Recorded At",
+            "type": "integer"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entry_id",
+          "path",
+          "size",
+          "recorded_at",
+          "reason",
+          "cid"
+        ],
+        "title": "HistoryEntryInfo",
         "type": "object"
       },
       "HistoryPruneRequest": {
@@ -547,6 +894,93 @@
         "title": "HistoryPruneResult",
         "type": "object"
       },
+      "KeyExpiry": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "key_expires_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Expires At"
+          }
+        },
+        "required": [
+          "id",
+          "key_expires_at"
+        ],
+        "title": "KeyExpiry",
+        "type": "object"
+      },
+      "MemberGranted": {
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "info": {
+            "title": "Info",
+            "type": "string"
+          }
+        },
+        "required": [
+          "info",
+          "bucket"
+        ],
+        "title": "MemberGranted",
+        "type": "object"
+      },
+      "MemberList": {
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/BucketMember"
+            },
+            "title": "Members",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bucket",
+          "members"
+        ],
+        "title": "MemberList",
+        "type": "object"
+      },
+      "MemberRevoked": {
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "revoked": {
+            "title": "Revoked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bucket",
+          "client_id",
+          "revoked"
+        ],
+        "title": "MemberRevoked",
+        "type": "object"
+      },
       "Overview": {
         "properties": {
           "accounts": {
@@ -616,6 +1050,35 @@
           "history_bytes"
         ],
         "title": "Overview",
+        "type": "object"
+      },
+      "OwnerChanged": {
+        "properties": {
+          "action": {
+            "description": "'transferred' or 'reclaimed'",
+            "title": "Action",
+            "type": "string"
+          },
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket",
+          "owner",
+          "name",
+          "action"
+        ],
+        "title": "OwnerChanged",
         "type": "object"
       },
       "PruneRequest": {
@@ -707,6 +1170,30 @@
         "title": "RestoreHistoryRequest",
         "type": "object"
       },
+      "RestoreResult": {
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "status": {
+            "description": "'restored' or 'unchanged'",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "path",
+          "size"
+        ],
+        "title": "RestoreResult",
+        "type": "object"
+      },
       "RotateKeyRequest": {
         "properties": {
           "expires_at": {
@@ -749,6 +1236,25 @@
           }
         },
         "title": "RotateKeyRequest",
+        "type": "object"
+      },
+      "RotatedKey": {
+        "properties": {
+          "info": {
+            "title": "Info",
+            "type": "string"
+          },
+          "token": {
+            "description": "Shown once: it cannot be recovered",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "info"
+        ],
+        "title": "RotatedKey",
         "type": "object"
       },
       "SessionInfo": {
@@ -1022,7 +1528,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/BucketInventory"
+                }
               }
             },
             "description": "Successful Response"
@@ -1055,7 +1563,9 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedBucket"
+                }
               }
             },
             "description": "Successful Response"
@@ -1101,7 +1611,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/BucketHistory"
+                }
               }
             },
             "description": "Successful Response"
@@ -1173,7 +1685,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreResult"
+                }
               }
             },
             "description": "Successful Response"
@@ -1208,7 +1722,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AccountList"
+                }
               }
             },
             "description": "Successful Response"
@@ -1241,7 +1757,9 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedAccount"
+                }
               }
             },
             "description": "Successful Response"
@@ -1297,7 +1815,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedAccount"
+                }
               }
             },
             "description": "Successful Response"
@@ -1343,7 +1863,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStatus"
+                }
               }
             },
             "description": "Successful Response"
@@ -1389,7 +1911,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStatus"
+                }
               }
             },
             "description": "Successful Response"
@@ -1445,7 +1969,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/KeyExpiry"
+                }
               }
             },
             "description": "Successful Response"
@@ -1501,7 +2027,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/RotatedKey"
+                }
               }
             },
             "description": "Successful Response"
@@ -1948,7 +2476,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/BucketDeleted"
+                }
               }
             },
             "description": "Successful Response"
@@ -2830,7 +3360,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/MemberList"
+                }
               }
             },
             "description": "Successful Response"
@@ -2881,10 +3413,12 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGranted"
+                }
               }
             },
             "description": "Successful Response"
@@ -2939,7 +3473,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/MemberRevoked"
+                }
               }
             },
             "description": "Successful Response"
@@ -2995,7 +3531,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerChanged"
+                }
               }
             },
             "description": "Successful Response"
