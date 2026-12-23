@@ -375,6 +375,30 @@ def is_valid_group_name(value: object) -> bool:
     return bool(_GROUP_NAME_RE.match(value))
 
 
+INVALID_GROUP_NAME_MESSAGE = (
+    "use letters, digits, '.', '_' and '-', starting with a letter or digit"
+)
+
+
+def normalize_group_name(value: object) -> str | None:
+    """Return the stripped group name, ``None`` when blank, or raise ``ValueError``.
+
+    The single normalisation behind ``--group`` and ``HSYNC_P2P_GROUP``: the
+    raised message is :data:`INVALID_GROUP_NAME_MESSAGE`, which each entry point
+    prefixes with the name of the value it reports.
+
+    Consumers: ``hsync-client`` (``--group`` flag, ``HSYNC_P2P_GROUP``), tests.
+    """
+    if value is None:
+        return None
+    name = str(value).strip()
+    if not name:
+        return None
+    if not is_valid_group_name(name):
+        raise ValueError(INVALID_GROUP_NAME_MESSAGE)
+    return name
+
+
 # =============================================================================
 # Safe Path Resolution
 # =============================================================================

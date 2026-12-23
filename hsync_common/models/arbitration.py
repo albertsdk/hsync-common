@@ -29,6 +29,7 @@ from typing import Protocol
 
 from hsync_common.constants import CORRECTED_MTIME_TIE_BREAK_BOUND_SECONDS
 from hsync_common.hashing import sha256_hex
+from hsync_common.time_utils import conflict_timestamp
 from hsync_common.transfer_paths import needs_compact_name
 
 from .version import (
@@ -345,14 +346,17 @@ def _canonical_copy_name(path: Path, safe_cid: str, ts: str) -> str:
     return f"{path.parent}/{path.stem}_conflicted_copy_{ts}_{safe_cid}{path.suffix}"
 
 
-def conflicted_copy_name(file_location: str, cid: str | None, ts: str) -> str:
+def conflicted_copy_name(file_location: str, cid: str | None, ts: str | None = None) -> str:
     """Build the canonical conflicted-copy path for a losing content.
 
-    ``<stem>_conflicted_copy_<ts>_<cid>.<ext>`` (ADR-0021). A stem too long to
+    ``<stem>_conflicted_copy_<ts>_<cid>.<ext>`` (ADR-0021); *ts* defaults to
+    :func:`hsync_common.time_utils.conflict_timestamp` of now. A stem too long to
     fit the marker within the component limit is replaced by its digest, so the
     copy keeps the marker ``is_conflicted_copy`` and the maintenance sweep rely
     on; the extension is dropped only when even the digest form cannot hold it.
     """
+    if ts is None:
+        ts = conflict_timestamp()
     safe_cid = "".join(c for c in (cid or "unknown") if c.isalnum() or c in "-_.")[:32] or "unknown"
     path = Path(file_location)
     proposed = _canonical_copy_name(path, safe_cid, ts)
