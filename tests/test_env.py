@@ -69,9 +69,8 @@ class TestLoadEnvFileCallback:
         env_file = tmp_path / "test.env"
         env_file.write_text("Y=2\n")
         monkeypatch.delenv("Y", raising=False)
-        # Should not raise even when on_loaded is None
         load_env_file(env_file, on_loaded=None)
-        monkeypatch.delenv("Y", raising=False)
+        assert os.environ.get("Y") == "2"
 
     def test_on_loaded_not_called_on_file_not_found(self, tmp_path):
         called = []
@@ -81,11 +80,12 @@ class TestLoadEnvFileCallback:
 
 
 class TestLoadEnvFileEdgeCases:
-    def test_empty_file(self, tmp_path):
+    def test_empty_file(self, tmp_path, monkeypatch):
         env_file = tmp_path / "empty.env"
         env_file.write_text("")
-        # Should not raise
-        load_env_file(env_file)
+        monkeypatch.setenv("EMPTY_FILE_KEEP", "unchanged")
+        assert load_env_file(env_file) is None
+        assert os.environ.get("EMPTY_FILE_KEEP") == "unchanged"
 
     def test_quoted_values(self, tmp_path, monkeypatch):
         env_file = tmp_path / "test.env"

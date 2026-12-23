@@ -550,7 +550,9 @@ class TestTombstoneStore:
     def test_save_without_backend_is_noop(self):
         store = TombstoneStore()
         store.record("x.txt")
-        store.save()
+        assert store.save() is None
+        assert len(store) == 1
+        assert store.get("x.txt") is not None
 
     def test_merge_rejects_non_dict_payload(self):
         # Gossip payloads are untrusted: a JSON array/string must be ignored,

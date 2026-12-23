@@ -480,7 +480,9 @@ class TestStateDbFileLifecycle:
         assert get_state_db(path) is not first
 
     def test_close_state_db_without_a_cached_connection_is_a_no_op(self, tmp_path):
-        close_state_db(tmp_path / "never opened.db")
+        path = tmp_path / "never opened.db"
+        assert close_state_db(path) is None
+        assert not path.exists()
 
     def test_remove_state_db_deletes_file_and_sidecars(self, tmp_path):
         path = tmp_path / "state DB"

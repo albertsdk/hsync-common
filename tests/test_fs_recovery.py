@@ -99,6 +99,7 @@ class TestApplyRecordedMetadata:
     def test_a_refused_change_never_raises(self, tmp_path, monkeypatch):
         target = tmp_path / "f.bin"
         target.write_bytes(b"x")
+        before = target.stat()
 
         def _refuse(*args, **kwargs):
             raise OSError(errno.EPERM, "immutable")
@@ -106,7 +107,11 @@ class TestApplyRecordedMetadata:
         monkeypatch.setattr(fs_mod.os, "utime", _refuse)
         monkeypatch.setattr(fs_mod.os, "chmod", _refuse)
 
-        fs_mod.apply_recorded_metadata(target, mtime_ns=1, mode=0o755)
+        assert fs_mod.apply_recorded_metadata(target, mtime_ns=1, mode=0o755) is None
+        after = target.stat()
+        assert after.st_mtime_ns == before.st_mtime_ns
+        assert stat.S_IMODE(after.st_mode) == stat.S_IMODE(before.st_mode)
+        assert target.read_bytes() == b"x"
 
 
 class TestRmtreeConverging:
@@ -140,7 +145,12 @@ class TestRmtreeConverging:
             fs_mod.rmtree_converging(str(tree))
 
     def test_a_missing_tree_is_a_noop(self, tmp_path):
-        fs_mod.rmtree_converging(str(tmp_path / "absent"))
+        sibling = tmp_path / "keep.txt"
+        sibling.write_text("keep")
+        absent = tmp_path / "absent"
+        assert fs_mod.rmtree_converging(str(absent)) is None
+        assert not absent.exists()
+        assert sibling.read_text() == "keep"
 
 
 class TestMoveWithCrossDeviceFallback:

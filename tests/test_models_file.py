@@ -139,6 +139,11 @@ class TestFileInit:
         f = File("a.txt", mtime=True)
         assert f.mtime is None
 
+    def test_negative_size_raises(self):
+        """A negative size (reachable from the wire via from_dict) is rejected."""
+        with pytest.raises(ValueError, match="File size must be >= 0"):
+            File("a.txt", size=-1)
+
 
 class TestFileToDict:
     def test_to_dict_keys(self):
@@ -162,16 +167,17 @@ class TestFileToDict:
 
 
 class TestFileSha256Cache:
-    def test_clear_cache_does_not_raise(self):
+    def test_clear_empties_the_cache(self):
+        _set_cached_sha256("/fake/path/a.txt", "a" * 32, (1, 0, 0))
         clear_sha256_cache()
+        assert len(_sha256_cache) == 0
 
-    def test_invalidate_nonexistent_does_not_raise(self):
+    def test_invalidate_nonexistent_keeps_other_entries(self):
+        _set_cached_sha256("/fake/path/other.txt", "a" * 32, (1, 0, 0))
         invalidate_sha256_cache("/nonexistent/path.txt")
-
-    def test_sha256_cache_max_size_constant(self):
-        """sha256_cache_MAX_SIZE must be a positive integer."""
-        assert isinstance(SHA256_CACHE_MAX_SIZE, int)
-        assert SHA256_CACHE_MAX_SIZE > 0
+        assert "/fake/path/other.txt" in _sha256_cache
+        assert "/nonexistent/path.txt" not in _sha256_cache
+        clear_sha256_cache()
 
     def test_cache_evicts_oldest_when_full(self):
         """Inserting beyond sha256_cache_MAX_SIZE evicts the LRU entry."""
