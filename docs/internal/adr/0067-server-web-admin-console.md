@@ -57,6 +57,17 @@ of the page**:
   is self-hosted.
 - **On by default** (`HSYNC_WEBUI_ENABLED`): the network gate limits it to
   loopback unless the operator lists admin networks.
+- **Settings the console changes live below the environment**: the console
+  writes them to `<state_dir>/settings.json` (owner-only, replaced atomically),
+  a source the server reads after the environment and the env-file and before
+  the defaults. A variable set in the environment therefore always wins and is
+  shown locked. The critical settings (the admin key and networks, trusted
+  proxies, bind address and port, cleartext opt-in, storage and certificate
+  paths, TLS, the console switch, log file, reload) are never read from that
+  file, so a console session cannot lock the operator out or move the data.
+  Each setting declares whether a change applies at once or at the next start;
+  the console names the ones waiting for a restart and never restarts the
+  server itself.
 - **Audit trail**: every state-changing admin request, whether authenticated by
   a token or a session and whatever its outcome (refused logins included), and
   every bucket or membership change made by an admin, is recorded with actor,
@@ -74,6 +85,9 @@ of the page**:
   secure context. In a container the browser reaches the server from the bridge
   network, so the operator lists that network in `HSYNC_ADMIN_ALLOWED_NETWORKS`.
 - Sessions do not survive a restart.
+- Where a setting comes from is visible: the environment, the console or the
+  default. To change a locked one, the operator edits the env-file or the
+  environment and restarts.
 - The admin REST API is the console's only backend: every operation the console
   shows exists there, in the `hsync_common.protocol.rest` SSOT, and the console's
   TypeScript types are generated from the committed OpenAPI snapshot.
