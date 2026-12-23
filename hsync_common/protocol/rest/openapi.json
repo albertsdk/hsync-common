@@ -8,6 +8,7 @@
             "type": "integer"
           },
           "admins": {
+            "description": "Active admin accounts",
             "title": "Admins",
             "type": "integer"
           },
@@ -108,6 +109,24 @@
           "clients"
         ],
         "title": "AccountList",
+        "type": "object"
+      },
+      "AccountRole": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role"
+        ],
+        "title": "AccountRole",
         "type": "object"
       },
       "AccountStatus": {
@@ -225,6 +244,18 @@
           "at": {
             "title": "At",
             "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the body asked, without secrets (dry run, settings named)",
+            "title": "Detail"
           },
           "id": {
             "title": "Id",
@@ -439,20 +470,40 @@
             "type": "string"
           },
           "entries": {
+            "description": "One page, newest first",
             "items": {
               "$ref": "#/components/schemas/HistoryEntryInfo"
             },
             "title": "Entries",
             "type": "array"
           },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as 'cursor' for the next page",
+            "title": "Next Cursor"
+          },
           "storage_bytes": {
+            "description": "Bytes the bucket's history holds, unfiltered",
             "title": "Storage Bytes",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Entries matching the filter, every page included",
+            "title": "Total",
             "type": "integer"
           }
         },
         "required": [
           "bucket",
           "entries",
+          "total",
           "storage_bytes"
         ],
         "title": "BucketHistory",
@@ -1539,6 +1590,24 @@
         "title": "SetExpiryRequest",
         "type": "object"
       },
+      "SetRoleRequest": {
+        "properties": {
+          "role": {
+            "description": "The account's new role",
+            "enum": [
+              "admin",
+              "client"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "SetRoleRequest",
+        "type": "object"
+      },
       "TlsInfo": {
         "properties": {
           "enabled": {
@@ -1831,7 +1900,7 @@
     },
     "/api/v1/admin/buckets/{bucket}/history": {
       "get": {
-        "description": "List the versions the server preserved for one bucket, newest first.\n\nThe store, not the bucket directory, is the source of truth: a bucket that no\nlonger exists still answers with whatever it preserved (possibly nothing), as\n``admin history list`` does. No absolute server path is ever exposed.",
+        "description": "List the versions the server preserved for one bucket, newest first, by page.\n\nThe store, not the bucket directory, is the source of truth: a bucket whose\ndirectory went missing still answers with whatever it preserved (possibly\nnothing), as ``admin history list`` does. A cursor names a position, not an\nentry, so a page stays valid while entries are pruned. No absolute server\npath is ever exposed.",
         "operationId": "list_bucket_history_api_v1_admin_buckets__bucket__history_get",
         "parameters": [
           {
@@ -1841,6 +1910,54 @@
             "schema": {
               "title": "Bucket",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "'next_cursor' of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "'next_cursor' of the previous page",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "Only paths containing this text, case ignored",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only paths containing this text, case ignored",
+              "title": "Q"
             }
           }
         ],
@@ -2025,7 +2142,7 @@
     },
     "/api/v1/admin/clients/{client_id}": {
       "delete": {
-        "description": "Delete an account. Use ?cascade=true to delete owned buckets.",
+        "description": "Delete an account. Use ?cascade=true to delete owned buckets. Self-delete → 409.",
         "operationId": "delete_client_api_v1_admin_clients__client_id__delete",
         "parameters": [
           {
@@ -2230,6 +2347,64 @@
           }
         ],
         "summary": "Set Expiry",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/clients/{client_id}/role": {
+      "patch": {
+        "description": "Make an account an admin or a client. Changing your own role → 409.",
+        "operationId": "set_role_api_v1_admin_clients__client_id__role_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountRole"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Role",
         "tags": [
           "Admin"
         ]
@@ -2616,7 +2791,7 @@
     },
     "/api/v1/admin/session": {
       "delete": {
-        "description": "Log out: end the session and clear its cookie.",
+        "description": "Log out: end the session and clear its cookie.\n\nIdempotent: a session that already ended still gets its cookie cleared. A\nlive one must pass ``verify_session`` (network and CSRF), so another page\ncannot end it.",
         "operationId": "delete_session_api_v1_admin_session_delete",
         "responses": {
           "204": {

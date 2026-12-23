@@ -61,8 +61,8 @@ of the page**:
   writes them to `<state_dir>/settings.json` (owner-only, replaced atomically),
   a source the server reads after the environment and the env-file and before
   the defaults. A variable set in the environment therefore always wins and is
-  shown locked. The critical settings (the admin key and networks, trusted
-  proxies, bind address and port, cleartext opt-in, storage and certificate
+  shown locked. The critical settings (the admin key and networks, the admin
+  and failed-sign-in rate limits, trusted proxies, bind address and port, cleartext opt-in, storage and certificate
   paths, TLS, the console switch, log file, reload) are never read from that
   file, so a console session cannot lock the operator out or move the data.
   Each setting declares whether a change applies at once or at the next start;
@@ -72,7 +72,8 @@ of the page**:
   a token or a session and whatever its outcome (refused logins included), and
   every bucket or membership change made by an admin, is recorded with actor,
   channel, method, path, status and address in the auth DB. Bodies are never
-  recorded; the trail is bounded to the most recent entries and outlives the
+  recorded: the handler names what the body asked (a dry run or a deletion,
+  the settings changed, the target account) without secrets; the trail is bounded to the most recent entries and outlives the
   accounts it names. The `admin` CLI acts on the files directly and is outside
   it.
 

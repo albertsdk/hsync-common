@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `links_stay_confined` checks that a move keeps every symlink under it inside the bucket.
 - `DeltaTokenStore` per-account caps (`max_tokens_per_account`, `max_storage_bytes_per_account`) and the `delta_budget_exhausted` refusal reason.
+- `REST_ADMIN_CLIENT_ROLE_PATH` and the `SetRoleRequest`/`AccountRole` schemas in the OpenAPI snapshot.
+
+### Changed
+
+- OpenAPI snapshot: the admin bucket history is paged (`limit`, `cursor`, `q`; `total`, `next_cursor`) and admin audit entries carry `detail`.
 
 ### Security
 
