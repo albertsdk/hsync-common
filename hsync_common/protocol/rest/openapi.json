@@ -1709,6 +1709,73 @@
         "title": "TransferOwnerRequest",
         "type": "object"
       },
+      "UpdateInfo": {
+        "properties": {
+          "automatic": {
+            "description": "HSYNC_UPDATE_CHECK: checked at startup and every 24 hours",
+            "title": "Automatic",
+            "type": "boolean"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last check (Unix UTC), successful or not; null before one",
+            "title": "Checked At"
+          },
+          "current_version": {
+            "title": "Current Version",
+            "type": "string"
+          },
+          "failed": {
+            "description": "The last check could not read the newest release",
+            "title": "Failed",
+            "type": "boolean"
+          },
+          "latest_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest release found by a successful check; null before one",
+            "title": "Latest Version"
+          },
+          "release_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Release page of latest_version",
+            "title": "Release Url"
+          },
+          "update_available": {
+            "description": "latest_version is newer than this server",
+            "title": "Update Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "current_version",
+          "update_available",
+          "failed",
+          "automatic"
+        ],
+        "title": "UpdateInfo",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -2895,6 +2962,60 @@
         "summary": "Create Session",
         "tags": [
           "Admin console"
+        ]
+      }
+    },
+    "/api/v1/admin/update": {
+      "get": {
+        "description": "The answer of the last release check, without asking GitHub.",
+        "operationId": "get_update_api_v1_admin_update_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Update",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/update/check": {
+      "post": {
+        "description": "Look the newest release up on GitHub now; a failure is reported in ``failed``.",
+        "operationId": "check_update_api_v1_admin_update_check_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Check Update",
+        "tags": [
+          "Admin"
         ]
       }
     },

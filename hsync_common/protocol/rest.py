@@ -45,6 +45,8 @@ __all__ = [
     "REST_ADMIN_PRUNE_BACKUPS_PATH",
     "REST_ADMIN_PRUNE_CONFLICTS_PATH",
     "REST_ADMIN_SESSION_PATH",
+    "REST_ADMIN_UPDATE_CHECK_PATH",
+    "REST_ADMIN_UPDATE_PATH",
     "REST_API_PREFIX",
     "REST_BUCKETS_PREFIX",
     "REST_BUCKET_EVENTS_PATH_TEMPLATE",
@@ -129,6 +131,9 @@ REST_ADMIN_CONNECTION_PATH = f"{REST_ADMIN_CONNECTIONS_PATH}/{{bucket}}/{{cid}}"
 REST_ADMIN_PRUNE_CONFLICTS_PATH = f"{REST_API_PREFIX}/admin/maintenance/prune-conflicts"
 REST_ADMIN_PRUNE_BACKUPS_PATH = f"{REST_API_PREFIX}/admin/maintenance/prune-backups"
 REST_ADMIN_HISTORY_PRUNE_PATH = f"{REST_API_PREFIX}/admin/maintenance/prune-history"
+# Release check (ADR-0068): GET reads the last answer, POST asks GitHub now.
+REST_ADMIN_UPDATE_PATH = f"{REST_API_PREFIX}/admin/update"
+REST_ADMIN_UPDATE_CHECK_PATH = f"{REST_ADMIN_UPDATE_PATH}/check"
 
 # Bucket surface: the collection path plus per-bucket suffixes.
 REST_BUCKETS_PREFIX = f"{REST_API_PREFIX}/buckets"
@@ -246,6 +251,8 @@ REST_PATH_TEMPLATES = frozenset(
         REST_ADMIN_PRUNE_CONFLICTS_PATH,
         REST_ADMIN_PRUNE_BACKUPS_PATH,
         REST_ADMIN_HISTORY_PRUNE_PATH,
+        REST_ADMIN_UPDATE_PATH,
+        REST_ADMIN_UPDATE_CHECK_PATH,
         REST_BUCKETS_PREFIX,
         REST_BUCKET_PATH_TEMPLATE,
         rest_bucket_template(REST_DIRS_SUFFIX),
