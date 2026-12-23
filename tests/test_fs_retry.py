@@ -37,8 +37,10 @@ class TestClearReadOnly:
 
     def test_missing_path_is_ignored(self, tmp_path, monkeypatch):
         monkeypatch.setattr(fs_mod, "_IS_WINDOWS", True)
+        absent = tmp_path / "absent"
 
-        fs_mod.clear_read_only(str(tmp_path / "absent"))
+        assert fs_mod.clear_read_only(str(absent)) is None
+        assert not absent.exists()
 
 
 class TestRetries:

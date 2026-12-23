@@ -594,7 +594,10 @@ class TestSyncStateStorePersistence:
     def test_save_without_backend_is_noop(self):
         store = SyncStateStore()
         store.record("x.txt", base_hash="hh")
-        store.save()  # must not raise
+        assert store.save() is None
+        entry = store.get("x.txt")
+        assert entry is not None
+        assert entry["base_hash"] == "hh"
 
     def test_load_drops_entries_without_vclock(self, tmp_path):
         from hsync_common.models.sqlstore import get_state_db

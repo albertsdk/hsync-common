@@ -178,7 +178,8 @@ class TestFingerprints:
 
     def test_fingerprint_is_hex(self, self_signed_cert):
         fp = compute_cert_fingerprint(self_signed_cert)
-        int(fp, 16)  # should not raise
+        assert len(fp) == 64
+        assert all(ch in "0123456789abcdef" for ch in fp)
 
     def test_verify_fingerprint_correct(self, self_signed_cert):
         from cryptography.hazmat.primitives.serialization import Encoding
