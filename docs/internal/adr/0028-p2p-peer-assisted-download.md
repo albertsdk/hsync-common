@@ -32,9 +32,10 @@ boundaries:
    1–8). Missing support and every peer failure remain a transparent master
    fallback. Eligibility is decided by live seeder capacity, not by file size
    ([ADR-0030](0030-p2p-seeder-capacity-advertisement.md)).
-3. Continuous, non-dry-run slaves may bind a read-only HTTPS seeder and publish
-   an inventory to the master. One-shot clients may request peer sources but do
-   not seed or publish. Inventory and serving contain regular files only. Seeder
+3. A slave may bind a read-only HTTPS seeder and publish an inventory to the
+   master for as long as it runs, one-shot and dry-run sessions included, so the
+   master sees every connected device. The Android client binds its seeder only
+   in continuous mode. Inventory and serving contain regular files only. Seeder
    response-body concurrency (`HSYNC_P2P_PEER_READ_CAP`) defaults to two and is
    configurable only in the bounded range 1–32; saturation answers `503` with a
    `Retry-After` delay before the file is opened, which the requester honours as

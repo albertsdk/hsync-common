@@ -38,7 +38,7 @@ under the installation state dir, for a retention window:
   concepts: object stores keep a *version* and a *delete marker* apart, and
   Nextcloud ships `files_versions` next to `files_trashbin` rather than folding
   one into the other.
-- **On by default** (`HISTORY_RETENTION_DAYS_DEFAULT` = 7 days): an overwrite the
+- **On by default** (`HSYNC_HISTORY_RETENTION_DAYS`, 7 days): an overwrite the
   server accepted is already committed on the peer, so the window is the only way
   back. The store is bounded like the trash — a share of the hosting filesystem
   set by `HISTORY_QUOTA_PERCENT_DEFAULT` with `HISTORY_QUOTA_FLOOR_MB_DEFAULT` as

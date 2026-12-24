@@ -389,8 +389,8 @@ transfer remain master-coordinated. When delta applies, the requester tries the
 existing delta-to-master path first; only its full-transfer fallback may use a
 peer.
 
-Continuous, non-dry-run slaves may seed. One-shot clients may request peer
-sources but never bind a seeder or publish inventory. Eligibility is not a
+Every slave may seed and publish inventory while it runs, one-shot and dry-run
+sessions included; the Android client seeds only in continuous mode. Eligibility is not a
 function of file size: a listed file is looked up whenever a live seeder
 advertises its exact `(path, SHA-256)`, and the requester then respects that
 seeder's advertised `serve_slots` capacity. Missing capability, an empty source

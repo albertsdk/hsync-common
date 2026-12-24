@@ -75,6 +75,11 @@ master already performed this same rename). A `404` with **no match** stays
 exact-pair key is essential: a genuine user rename that reuses one of the paths
 has a *different* pair and is never misclassified as an echo.
 
+Android's `FileObserver` reports a rename as a deletion and a creation with
+nothing that ties them together. The Android slave recognises it by content (the
+deleted path's recorded base hash equals the created file's), sends the same
+`PATCH`, and falls back to delete + upload when the master refuses it.
+
 ### Alternatives considered
 
 | Alternative | Rejected because |
