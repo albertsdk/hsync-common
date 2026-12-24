@@ -21,10 +21,17 @@ server, the settings field for the desktop and WD OS5).
 Consumers: ``hsync-server`` (``api/utils.py::ensure_disk_space``),
 ``hsync-client`` (``transfer.py`` download guard, ``p2p_server.py`` upload
 guard, ``main_logic.py`` startup check), shared tests.
+
+The guard runs before a write; the disk can still fill *during* one (another
+writer, a quota, a payload larger than announced). :func:`is_disk_full`
+recognises that failure, so a receiver reports it as the same storage refusal
+instead of a generic error.
 """
 
 from __future__ import annotations
 
+import errno
+import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from shutil import disk_usage
@@ -33,6 +40,7 @@ __all__ = [
     "BYTES_PER_MB",
     "FreeSpaceCheck",
     "check_free_space",
+    "is_disk_full",
     "share_of_volume_bytes",
 ]
 
@@ -130,3 +138,43 @@ def check_free_space(
         required_bytes=required,
         error=None,
     )
+
+
+# ``EDQUOT`` is POSIX but absent on some platforms (Windows).
+_DISK_FULL_ERRNOS = frozenset(
+    code for code in (errno.ENOSPC, getattr(errno, "EDQUOT", None)) if code is not None
+)
+
+
+def is_disk_full(exc: BaseException) -> bool:
+    """Whether *exc*, or an exception it was raised from, is a full disk.
+
+    A full filesystem (``ENOSPC``), an exhausted user quota (``EDQUOT``) and a
+    full SQLite database (``SQLITE_FULL``) are one condition for a receiver:
+    out of storage. The cause and context chain is walked because callers
+    commonly wrap the ``OSError`` in their own error, even ``from None``
+    (which hides the context from tracebacks but keeps it on the exception).
+
+    Args:
+        exc: The exception to classify.
+
+    Returns:
+        ``True`` when any exception in the chain reports a full disk.
+
+    Consumers: ``hsync-server`` (``error_handlers``: 507 instead of 500).
+    """
+    seen: set[int] = set()
+    pending: list[BaseException] = [exc]
+    while pending:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        if isinstance(current, OSError) and current.errno in _DISK_FULL_ERRNOS:
+            return True
+        if isinstance(current, sqlite3.Error) and (
+            getattr(current, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL
+        ):
+            return True
+        pending.extend(e for e in (current.__cause__, current.__context__) if e is not None)
+    return False

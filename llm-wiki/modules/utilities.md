@@ -28,7 +28,8 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 | runtime | `hsync_common/runtime.py::detect_container`, `::effective_cpu_count` | container/TTY/cgroup detection |
 | misc | `hsync_common/format.py::parse_size`, `hsync_common/coercion.py::coerce_int`, `hsync_common/text.py::compact_json_bytes`, `hsync_common/exit_codes.py::ExitCode` | formatting, lenient coercion, JSON, exit codes |
 | NAT | `hsync_common/upnp.py::discover_igd`, `hsync_common/stun.py::binding_response` | IGD client, RFC 5389 codec |
-| listing / disk / rate | `hsync_common/listing.py::iter_bucket_entries`, `hsync_common/disk.py::check_free_space`, `hsync_common/ratelimit.py::TokenBucketLimiter` | bucket listing, free-space guards, token bucket |
+| listing / disk / rate | `hsync_common/listing.py::iter_bucket_entries`, `hsync_common/disk.py::check_free_space`, `hsync_common/disk.py::is_disk_full`, `hsync_common/ratelimit.py::TokenBucketLimiter` | bucket listing, free-space guards and full-disk classification, token bucket |
+| releases | `hsync_common/releases.py::fetch_latest_release`, `hsync_common/releases.py::is_newer` | newest GitHub release from the pinned `releases/latest` redirect, SemVer precedence; desktop and server release checks (ADR-0048, ADR-0068) |
 
 ## Invariants & gotchas
 
@@ -179,7 +180,7 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 
 ### transfer_paths
 - `transfer_sidecar` is the single naming rule for transfer artifacts
-  (`<final>.part`, `.delta.part`, `.lit`, `.backup`): readable while it fits,
+  (`<final>.part`, `.delta.part`, `.lit`, the server's `.backup.part.part`): readable while it fits,
   otherwise `.<sha256(name)><suffix>.part.part` in the same directory, so a
   255-byte filename can still be uploaded/resumed/rebuilt/snapshotted.
   `needs_compact_name` is the UTF-8 byte test behind it.

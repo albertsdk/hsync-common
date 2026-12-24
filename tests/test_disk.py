@@ -3,6 +3,9 @@
 
 """Tests for hsync_common.disk (free-space guard shared by every receiver)."""
 
+import errno
+import os
+import sqlite3
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -12,8 +15,11 @@ from hsync_common.disk import (
     BYTES_PER_MB,
     FreeSpaceCheck,
     check_free_space,
+    is_disk_full,
     share_of_volume_bytes,
 )
+
+_DISK_FULL_CODES = {errno.ENOSPC} | ({errno.EDQUOT} if hasattr(errno, "EDQUOT") else set())
 
 
 def _usage(free: int) -> SimpleNamespace:
@@ -115,3 +121,52 @@ class TestShareOfVolumeBytes:
     def test_a_failed_probe_falls_back_to_the_floor(self, tmp_path):
         with patch("hsync_common.disk.disk_usage", side_effect=OSError("nope")):
             assert share_of_volume_bytes(tmp_path, percent=10, floor_mb=7) == 7 * BYTES_PER_MB
+
+
+class TestIsDiskFull:
+    """A write that fills the disk is a storage refusal, not a generic error."""
+
+    @pytest.mark.parametrize("code", sorted(_DISK_FULL_CODES))
+    def test_full_disk_errnos(self, code):
+        assert is_disk_full(OSError(code, os.strerror(code)))
+
+    def test_other_os_errors_are_not_full(self):
+        assert not is_disk_full(OSError(errno.EACCES, "denied"))
+        assert not is_disk_full(FileNotFoundError(errno.ENOENT, "gone"))
+        assert not is_disk_full(ValueError("nope"))
+
+    def test_full_sqlite_database(self, tmp_path):
+        db = sqlite3.connect(tmp_path / "small.db")
+        db.execute("CREATE TABLE t (b BLOB)")
+        page_count = db.execute("PRAGMA page_count").fetchone()[0]
+        db.execute(f"PRAGMA max_page_count = {page_count + 1}")
+        with pytest.raises(sqlite3.Error) as caught:
+            for _ in range(100):
+                db.execute("INSERT INTO t VALUES (?)", (b"x" * 4096,))
+        db.close()
+
+        assert is_disk_full(caught.value)
+
+    def test_wrapped_error_is_found_through_its_cause(self):
+        try:
+            try:
+                raise OSError(errno.ENOSPC, "no space left")
+            except OSError as inner:
+                raise RuntimeError("upload failed") from inner
+        except RuntimeError as outer:
+            assert is_disk_full(outer)
+
+    def test_wrapped_error_is_found_through_a_suppressed_context(self):
+        try:
+            try:
+                raise OSError(errno.ENOSPC, "no space left")
+            except OSError:
+                raise RuntimeError("upload failed") from None
+        except RuntimeError as outer:
+            assert is_disk_full(outer)
+
+    def test_a_cyclic_chain_terminates(self):
+        first, second = RuntimeError("a"), RuntimeError("b")
+        first.__context__, second.__context__ = second, first
+
+        assert not is_disk_full(first)

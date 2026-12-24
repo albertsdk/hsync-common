@@ -3,6 +3,8 @@
 
 """Tests for hsync_common.text helpers."""
 
+import json
+from concurrent.futures import ThreadPoolExecutor
 from json import loads
 
 import pytest
@@ -81,6 +83,28 @@ class TestCompactJson:
         payload = {"peers": [{"cid": "abc", "port": 443}], "count": 1}
 
         assert loads(compact_json_bytes(payload)) == payload
+
+    def test_matches_dumps_with_the_canonical_options(self):
+        """The shared encoder is a speed-up only: the bytes stay identical."""
+        payloads = [
+            {"path": "dir/\u010d \U0001f600", "size": 0, "mtime": 1.5e9, "deleted": False},
+            [None, True, -1, 2**70, 0.1, 'a"b\\c\n'],
+            {"nested": {"vclock": {"A": 1, "B": 2}}, "empty": [], "obj": {}},
+            "plain",
+        ]
+        for payload in payloads:
+            expected = json.dumps(
+                payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+            )
+            assert compact_json_str(payload) == expected
+
+    def test_shared_encoder_is_safe_across_threads(self):
+        payloads = [{"i": i, "items": list(range(i % 50))} for i in range(400)]
+        expected = [compact_json_bytes(p) for p in payloads]
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for _ in range(5):
+                assert list(pool.map(compact_json_bytes, payloads)) == expected
 
 
 class TestSplitCsv:

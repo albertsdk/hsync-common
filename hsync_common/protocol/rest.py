@@ -21,7 +21,12 @@ mirrors) and the ``hsync-android`` mirror.
 from __future__ import annotations
 
 __all__ = [
+    "ADMIN_SESSION_COOKIE",
+    "HEADER_ADMIN_BACKGROUND",
+    "HEADER_ADMIN_CSRF",
     "PROMETHEUS_CONTENT_TYPE",
+    "REST_ADMIN_ACTIVITY_PATH",
+    "REST_ADMIN_AUDIT_PATH",
     "REST_ADMIN_BUCKETS_PATH",
     "REST_ADMIN_BUCKET_HISTORY_PATH",
     "REST_ADMIN_BUCKET_HISTORY_RESTORE_PATH",
@@ -30,7 +35,18 @@ __all__ = [
     "REST_ADMIN_CLIENT_ENABLE_PATH",
     "REST_ADMIN_CLIENT_EXPIRY_PATH",
     "REST_ADMIN_CLIENT_PATH",
+    "REST_ADMIN_CLIENT_ROLE_PATH",
     "REST_ADMIN_CLIENT_ROTATE_KEY_PATH",
+    "REST_ADMIN_CONFIG_PATH",
+    "REST_ADMIN_CONNECTIONS_PATH",
+    "REST_ADMIN_CONNECTION_PATH",
+    "REST_ADMIN_HISTORY_PRUNE_PATH",
+    "REST_ADMIN_OVERVIEW_PATH",
+    "REST_ADMIN_PRUNE_BACKUPS_PATH",
+    "REST_ADMIN_PRUNE_CONFLICTS_PATH",
+    "REST_ADMIN_SESSION_PATH",
+    "REST_ADMIN_UPDATE_CHECK_PATH",
+    "REST_ADMIN_UPDATE_PATH",
     "REST_API_PREFIX",
     "REST_BUCKETS_PREFIX",
     "REST_BUCKET_EVENTS_PATH_TEMPLATE",
@@ -55,6 +71,7 @@ __all__ = [
     "REST_SYMLINKS_SUFFIX",
     "REST_TIME_PATH",
     "REST_TOMBSTONES_SUFFIX",
+    "WEBUI_PATH_PREFIX",
     "http_to_ws",
     "rest_bucket_base",
     "rest_bucket_path",
@@ -86,10 +103,37 @@ REST_ADMIN_CLIENT_DISABLE_PATH = f"{REST_ADMIN_CLIENT_PATH}/disable"
 REST_ADMIN_CLIENT_ENABLE_PATH = f"{REST_ADMIN_CLIENT_PATH}/enable"
 REST_ADMIN_CLIENT_EXPIRY_PATH = f"{REST_ADMIN_CLIENT_PATH}/expiry"
 REST_ADMIN_CLIENT_ROTATE_KEY_PATH = f"{REST_ADMIN_CLIENT_PATH}/rotate-key"
+REST_ADMIN_CLIENT_ROLE_PATH = f"{REST_ADMIN_CLIENT_PATH}/role"
 # Preserved versions of one bucket (ADR-0057): the remote form of
 # ``hsync-server admin history list|restore``, for deployments without a shell.
 REST_ADMIN_BUCKET_HISTORY_PATH = f"{REST_ADMIN_BUCKETS_PATH}/{{bucket}}/history"
 REST_ADMIN_BUCKET_HISTORY_RESTORE_PATH = f"{REST_ADMIN_BUCKET_HISTORY_PATH}/{{entry_id}}/restore"
+
+# Web admin console (ADR-0067): the SPA is served under WEBUI_PATH_PREFIX and
+# logs in at REST_ADMIN_SESSION_PATH, which exchanges an admin token for the
+# ADMIN_SESSION_COOKIE session. A state-changing request authenticated by that
+# cookie must echo the session's CSRF token in HEADER_ADMIN_CSRF. A request the
+# console sends on its own (a refresh while nobody uses it) carries
+# HEADER_ADMIN_BACKGROUND: "1" and does not extend the session's idle lifetime.
+WEBUI_PATH_PREFIX = "/admin"
+REST_ADMIN_SESSION_PATH = f"{REST_API_PREFIX}/admin/session"
+ADMIN_SESSION_COOKIE = "hsync_admin_session"
+HEADER_ADMIN_CSRF = "X-HSYNC-CSRF"
+HEADER_ADMIN_BACKGROUND = "X-HSYNC-Background"
+
+# Operator views and actions behind the console (ADR-0067).
+REST_ADMIN_OVERVIEW_PATH = f"{REST_API_PREFIX}/admin/overview"
+REST_ADMIN_CONFIG_PATH = f"{REST_API_PREFIX}/admin/config"
+REST_ADMIN_AUDIT_PATH = f"{REST_API_PREFIX}/admin/audit"
+REST_ADMIN_ACTIVITY_PATH = f"{REST_API_PREFIX}/admin/activity"
+REST_ADMIN_CONNECTIONS_PATH = f"{REST_API_PREFIX}/admin/connections"
+REST_ADMIN_CONNECTION_PATH = f"{REST_ADMIN_CONNECTIONS_PATH}/{{bucket}}/{{cid}}"
+REST_ADMIN_PRUNE_CONFLICTS_PATH = f"{REST_API_PREFIX}/admin/maintenance/prune-conflicts"
+REST_ADMIN_PRUNE_BACKUPS_PATH = f"{REST_API_PREFIX}/admin/maintenance/prune-backups"
+REST_ADMIN_HISTORY_PRUNE_PATH = f"{REST_API_PREFIX}/admin/maintenance/prune-history"
+# Release check (ADR-0068): GET reads the last answer, POST asks GitHub now.
+REST_ADMIN_UPDATE_PATH = f"{REST_API_PREFIX}/admin/update"
+REST_ADMIN_UPDATE_CHECK_PATH = f"{REST_ADMIN_UPDATE_PATH}/check"
 
 # Bucket surface: the collection path plus per-bucket suffixes.
 REST_BUCKETS_PREFIX = f"{REST_API_PREFIX}/buckets"
@@ -196,6 +240,19 @@ REST_PATH_TEMPLATES = frozenset(
         REST_ADMIN_CLIENT_ENABLE_PATH,
         REST_ADMIN_CLIENT_EXPIRY_PATH,
         REST_ADMIN_CLIENT_ROTATE_KEY_PATH,
+        REST_ADMIN_CLIENT_ROLE_PATH,
+        REST_ADMIN_SESSION_PATH,
+        REST_ADMIN_OVERVIEW_PATH,
+        REST_ADMIN_CONFIG_PATH,
+        REST_ADMIN_AUDIT_PATH,
+        REST_ADMIN_ACTIVITY_PATH,
+        REST_ADMIN_CONNECTIONS_PATH,
+        REST_ADMIN_CONNECTION_PATH,
+        REST_ADMIN_PRUNE_CONFLICTS_PATH,
+        REST_ADMIN_PRUNE_BACKUPS_PATH,
+        REST_ADMIN_HISTORY_PRUNE_PATH,
+        REST_ADMIN_UPDATE_PATH,
+        REST_ADMIN_UPDATE_CHECK_PATH,
         REST_BUCKETS_PREFIX,
         REST_BUCKET_PATH_TEMPLATE,
         rest_bucket_template(REST_DIRS_SUFFIX),

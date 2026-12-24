@@ -1,6 +1,346 @@
 {
   "components": {
     "schemas": {
+      "AccountCounts": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "integer"
+          },
+          "admins": {
+            "description": "Active admin accounts",
+            "title": "Admins",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "active",
+          "admins"
+        ],
+        "title": "AccountCounts",
+        "type": "object"
+      },
+      "AccountInfo": {
+        "description": "An account as the API shows it: never its key hash or secret.",
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "key_expires_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Key expiry (Unix UTC)",
+            "title": "Key Expires At"
+          },
+          "key_generation": {
+            "title": "Key Generation",
+            "type": "integer"
+          },
+          "key_prefix": {
+            "title": "Key Prefix",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "client"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "disabled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "status",
+          "key_prefix",
+          "key_generation",
+          "created_at",
+          "last_used_at"
+        ],
+        "title": "AccountInfo",
+        "type": "object"
+      },
+      "AccountList": {
+        "properties": {
+          "clients": {
+            "items": {
+              "$ref": "#/components/schemas/AccountInfo"
+            },
+            "title": "Clients",
+            "type": "array"
+          }
+        },
+        "required": [
+          "clients"
+        ],
+        "title": "AccountList",
+        "type": "object"
+      },
+      "AccountRole": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "client"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role"
+        ],
+        "title": "AccountRole",
+        "type": "object"
+      },
+      "AccountStatus": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "disabled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "AccountStatus",
+        "type": "object"
+      },
+      "Activity": {
+        "properties": {
+          "interval_seconds": {
+            "title": "Interval Seconds",
+            "type": "integer"
+          },
+          "samples": {
+            "description": "Oldest first; the last hour",
+            "items": {
+              "$ref": "#/components/schemas/ActivitySampleInfo"
+            },
+            "title": "Samples",
+            "type": "array"
+          }
+        },
+        "required": [
+          "interval_seconds",
+          "samples"
+        ],
+        "title": "Activity",
+        "type": "object"
+      },
+      "ActivitySampleInfo": {
+        "properties": {
+          "at": {
+            "description": "End of the interval (Unix UTC)",
+            "title": "At",
+            "type": "integer"
+          },
+          "connections": {
+            "description": "Live WebSocket sessions at that moment",
+            "title": "Connections",
+            "type": "integer"
+          },
+          "errors": {
+            "description": "Of those, answered with a 5xx",
+            "title": "Errors",
+            "type": "integer"
+          },
+          "free_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Free space on the buckets volume",
+            "title": "Free Bytes"
+          },
+          "requests": {
+            "description": "Sync API requests answered in the interval",
+            "title": "Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "connections",
+          "requests",
+          "errors"
+        ],
+        "title": "ActivitySampleInfo",
+        "type": "object"
+      },
+      "AuditEntry": {
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the body asked, without secrets (dry run, settings named)",
+            "title": "Detail"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "'token' or 'session'; null when unauthenticated",
+            "title": "Via"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor_id",
+          "actor_name",
+          "method",
+          "path",
+          "status",
+          "address"
+        ],
+        "title": "AuditEntry",
+        "type": "object"
+      },
+      "AuditPage": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as 'before' for the next page",
+            "title": "Next Before"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "title": "AuditPage",
+        "type": "object"
+      },
       "Body_delete_file_api_v1_buckets__bucket__files_delete": {
         "properties": {
           "cid": {
@@ -119,6 +459,373 @@
         "title": "Body_upload_file_api_v1_buckets__bucket__files_post",
         "type": "object"
       },
+      "BucketDeleted": {
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "info": {
+            "title": "Info",
+            "type": "string"
+          }
+        },
+        "required": [
+          "info",
+          "bucket"
+        ],
+        "title": "BucketDeleted",
+        "type": "object"
+      },
+      "BucketHistory": {
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "entries": {
+            "description": "One page, newest first",
+            "items": {
+              "$ref": "#/components/schemas/HistoryEntryInfo"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as 'cursor' for the next page",
+            "title": "Next Cursor"
+          },
+          "storage_bytes": {
+            "description": "Bytes the bucket's history holds, unfiltered",
+            "title": "Storage Bytes",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Entries matching the filter, every page included",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bucket",
+          "entries",
+          "total",
+          "storage_bytes"
+        ],
+        "title": "BucketHistory",
+        "type": "object"
+      },
+      "BucketInventory": {
+        "properties": {
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/BucketInventoryItem"
+            },
+            "title": "Buckets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "buckets"
+        ],
+        "title": "BucketInventory",
+        "type": "object"
+      },
+      "BucketInventoryItem": {
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/BucketMember"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "on_disk": {
+            "description": "False for a bucket known only by its memberships",
+            "title": "On Disk",
+            "type": "boolean"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BucketMember"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for an orphan bucket"
+          }
+        },
+        "required": [
+          "name",
+          "on_disk",
+          "members"
+        ],
+        "title": "BucketInventoryItem",
+        "type": "object"
+      },
+      "BucketMember": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "owner",
+              "member"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role"
+        ],
+        "title": "BucketMember",
+        "type": "object"
+      },
+      "ConfigEntry": {
+        "properties": {
+          "apply": {
+            "description": "When a change takes effect",
+            "enum": [
+              "live",
+              "restart"
+            ],
+            "title": "Apply",
+            "type": "string"
+          },
+          "choices": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Allowed values of a choice",
+            "title": "Choices"
+          },
+          "default": {
+            "title": "Default"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "editable": {
+            "description": "The console may change it now",
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "fixed": {
+            "description": "Critical: changed only in the environment",
+            "title": "Fixed",
+            "type": "boolean"
+          },
+          "group": {
+            "enum": [
+              "network",
+              "security",
+              "tls",
+              "storage",
+              "transfers",
+              "rate_limits",
+              "websocket",
+              "logging",
+              "development"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Value type; bytes are integers",
+            "enum": [
+              "boolean",
+              "integer",
+              "number",
+              "bytes",
+              "string",
+              "choice",
+              "secret"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "maximum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum"
+          },
+          "minimum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum"
+          },
+          "name": {
+            "description": "Environment variable",
+            "title": "Name",
+            "type": "string"
+          },
+          "pending_restart": {
+            "description": "Configured value differs from the one the process runs with",
+            "title": "Pending Restart",
+            "type": "boolean"
+          },
+          "running_value": {
+            "description": "Value in effect, when a restart is pending",
+            "title": "Running Value"
+          },
+          "source": {
+            "description": "Where the value comes from: the environment (or env-file) wins over the console, which wins over the default",
+            "enum": [
+              "default",
+              "environment",
+              "console"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "description": "Configured value; secrets are redacted",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "name",
+          "group",
+          "kind",
+          "value",
+          "default",
+          "source",
+          "fixed",
+          "editable",
+          "apply",
+          "pending_restart",
+          "description"
+        ],
+        "title": "ConfigEntry",
+        "type": "object"
+      },
+      "ConfigUpdate": {
+        "properties": {
+          "values": {
+            "additionalProperties": true,
+            "description": "New values by environment variable; null restores the default",
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "values"
+        ],
+        "title": "ConfigUpdate",
+        "type": "object"
+      },
+      "ConfigView": {
+        "properties": {
+          "entries": {
+            "description": "Grouped, in display order",
+            "items": {
+              "$ref": "#/components/schemas/ConfigEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "restart_required": {
+            "description": "Some change waits for a restart",
+            "title": "Restart Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "entries",
+          "restart_required"
+        ],
+        "title": "ConfigView",
+        "type": "object"
+      },
+      "ConnectionInfo": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "account_name": {
+            "title": "Account Name",
+            "type": "string"
+          },
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "cid": {
+            "title": "Cid",
+            "type": "string"
+          },
+          "connected_at": {
+            "title": "Connected At",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cid",
+          "bucket",
+          "account_id",
+          "account_name",
+          "address",
+          "connected_at"
+        ],
+        "title": "ConnectionInfo",
+        "type": "object"
+      },
       "CreateBucketRequest": {
         "properties": {
           "bucket": {
@@ -160,7 +867,11 @@
           },
           "role": {
             "default": "client",
-            "description": "Account role: 'admin' or 'client'",
+            "description": "Account role",
+            "enum": [
+              "admin",
+              "client"
+            ],
             "title": "Role",
             "type": "string"
           },
@@ -182,6 +893,124 @@
           "name"
         ],
         "title": "CreateClientRequest",
+        "type": "object"
+      },
+      "CreateSessionRequest": {
+        "properties": {
+          "token": {
+            "description": "An admin account token",
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "CreateSessionRequest",
+        "type": "object"
+      },
+      "CreatedAccount": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "info": {
+            "title": "Info",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "client"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "token": {
+            "description": "Shown once: it cannot be recovered",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "token",
+          "info"
+        ],
+        "title": "CreatedAccount",
+        "type": "object"
+      },
+      "CreatedBucket": {
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "info": {
+            "title": "Info",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket",
+          "owner",
+          "info"
+        ],
+        "title": "CreatedBucket",
+        "type": "object"
+      },
+      "DeletedAccount": {
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "deleted"
+        ],
+        "title": "DeletedAccount",
+        "type": "object"
+      },
+      "DiskInfo": {
+        "properties": {
+          "free_bytes": {
+            "title": "Free Bytes",
+            "type": "integer"
+          },
+          "reserve_bytes": {
+            "description": "HSYNC_MIN_FREE_DISK_SPACE (0 = no reserve)",
+            "title": "Reserve Bytes",
+            "type": "integer"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_bytes",
+          "free_bytes",
+          "reserve_bytes"
+        ],
+        "title": "DiskInfo",
         "type": "object"
       },
       "GrantMemberRequest": {
@@ -227,6 +1056,400 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HistoryEntryInfo": {
+        "properties": {
+          "cid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cid"
+          },
+          "entry_id": {
+            "title": "Entry Id",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "overwrite",
+              "delete"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "recorded_at": {
+            "title": "Recorded At",
+            "type": "integer"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entry_id",
+          "path",
+          "size",
+          "recorded_at",
+          "reason",
+          "cid"
+        ],
+        "title": "HistoryEntryInfo",
+        "type": "object"
+      },
+      "HistoryPruneRequest": {
+        "properties": {
+          "bucket": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One bucket (default: every bucket)",
+            "title": "Bucket"
+          },
+          "dry_run": {
+            "default": true,
+            "description": "Report the targets without deleting them",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "max_bytes": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Byte budget (0 = age bound only; default: the quota policy)",
+            "title": "Max Bytes"
+          },
+          "older_than_days": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Default: the retention policy",
+            "title": "Older Than Days"
+          }
+        },
+        "title": "HistoryPruneRequest",
+        "type": "object"
+      },
+      "HistoryPruneResult": {
+        "properties": {
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "freed_bytes": {
+            "title": "Freed Bytes",
+            "type": "integer"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          },
+          "storage_bytes": {
+            "title": "Storage Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dry_run",
+          "removed",
+          "freed_bytes",
+          "storage_bytes"
+        ],
+        "title": "HistoryPruneResult",
+        "type": "object"
+      },
+      "KeyExpiry": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "key_expires_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Expires At"
+          }
+        },
+        "required": [
+          "id",
+          "key_expires_at"
+        ],
+        "title": "KeyExpiry",
+        "type": "object"
+      },
+      "MemberGranted": {
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "info": {
+            "title": "Info",
+            "type": "string"
+          }
+        },
+        "required": [
+          "info",
+          "bucket"
+        ],
+        "title": "MemberGranted",
+        "type": "object"
+      },
+      "MemberList": {
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/BucketMember"
+            },
+            "title": "Members",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bucket",
+          "members"
+        ],
+        "title": "MemberList",
+        "type": "object"
+      },
+      "MemberRevoked": {
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "revoked": {
+            "title": "Revoked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bucket",
+          "client_id",
+          "revoked"
+        ],
+        "title": "MemberRevoked",
+        "type": "object"
+      },
+      "Overview": {
+        "properties": {
+          "accounts": {
+            "$ref": "#/components/schemas/AccountCounts"
+          },
+          "buckets": {
+            "title": "Buckets",
+            "type": "integer"
+          },
+          "connections": {
+            "title": "Connections",
+            "type": "integer"
+          },
+          "disk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiskInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Volume holding the buckets; null if unreadable"
+          },
+          "history_bytes": {
+            "title": "History Bytes",
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Process start (Unix UTC)",
+            "title": "Started At"
+          },
+          "tls": {
+            "$ref": "#/components/schemas/TlsInfo"
+          },
+          "uptime_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uptime Seconds"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "uptime_seconds",
+          "tls",
+          "accounts",
+          "buckets",
+          "connections",
+          "history_bytes"
+        ],
+        "title": "Overview",
+        "type": "object"
+      },
+      "OwnerChanged": {
+        "properties": {
+          "action": {
+            "enum": [
+              "transferred",
+              "reclaimed"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket",
+          "owner",
+          "name",
+          "action"
+        ],
+        "title": "OwnerChanged",
+        "type": "object"
+      },
+      "PruneRequest": {
+        "properties": {
+          "bucket": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One bucket (default: every bucket)",
+            "title": "Bucket"
+          },
+          "dry_run": {
+            "default": true,
+            "description": "Report the targets without deleting them",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "older_than_days": {
+            "description": "Minimum age of a target, in days",
+            "minimum": 0.0,
+            "title": "Older Than Days",
+            "type": "number"
+          }
+        },
+        "required": [
+          "older_than_days"
+        ],
+        "title": "PruneRequest",
+        "type": "object"
+      },
+      "PruneResult": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/PrunedPath"
+            },
+            "title": "Paths",
+            "type": "array"
+          }
+        },
+        "required": [
+          "dry_run",
+          "count",
+          "paths"
+        ],
+        "title": "PruneResult",
+        "type": "object"
+      },
+      "PrunedPath": {
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket",
+          "path"
+        ],
+        "title": "PrunedPath",
+        "type": "object"
+      },
       "RestoreHistoryRequest": {
         "properties": {
           "overwrite": {
@@ -237,6 +1460,33 @@
           }
         },
         "title": "RestoreHistoryRequest",
+        "type": "object"
+      },
+      "RestoreResult": {
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "restored",
+              "unchanged"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "path",
+          "size"
+        ],
+        "title": "RestoreResult",
         "type": "object"
       },
       "RotateKeyRequest": {
@@ -283,6 +1533,60 @@
         "title": "RotateKeyRequest",
         "type": "object"
       },
+      "RotatedKey": {
+        "properties": {
+          "info": {
+            "title": "Info",
+            "type": "string"
+          },
+          "token": {
+            "description": "Shown once: it cannot be recovered",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "info"
+        ],
+        "title": "RotatedKey",
+        "type": "object"
+      },
+      "SessionInfo": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "account_name": {
+            "title": "Account Name",
+            "type": "string"
+          },
+          "csrf_token": {
+            "description": "Echo it in X-HSYNC-CSRF on unsafe requests",
+            "title": "Csrf Token",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "Absolute end of the session (Unix UTC)",
+            "title": "Expires At",
+            "type": "integer"
+          },
+          "idle_timeout_seconds": {
+            "title": "Idle Timeout Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account_id",
+          "account_name",
+          "csrf_token",
+          "expires_at",
+          "idle_timeout_seconds"
+        ],
+        "title": "SessionInfo",
+        "type": "object"
+      },
       "SetExpiryRequest": {
         "properties": {
           "expires_at": {
@@ -320,6 +1624,61 @@
         "title": "SetExpiryRequest",
         "type": "object"
       },
+      "SetRoleRequest": {
+        "properties": {
+          "role": {
+            "description": "The account's new role",
+            "enum": [
+              "admin",
+              "client"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "SetRoleRequest",
+        "type": "object"
+      },
+      "TlsInfo": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SHA-256 pin of the served certificate",
+            "title": "Fingerprint"
+          },
+          "not_valid_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Certificate expiry (Unix UTC)",
+            "title": "Not Valid After"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "TlsInfo",
+        "type": "object"
+      },
       "TransferOwnerRequest": {
         "properties": {
           "client_id": {
@@ -348,6 +1707,73 @@
           }
         },
         "title": "TransferOwnerRequest",
+        "type": "object"
+      },
+      "UpdateInfo": {
+        "properties": {
+          "automatic": {
+            "description": "HSYNC_UPDATE_CHECK: checked at startup and every 24 hours",
+            "title": "Automatic",
+            "type": "boolean"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last check (Unix UTC), successful or not; null before one",
+            "title": "Checked At"
+          },
+          "current_version": {
+            "title": "Current Version",
+            "type": "string"
+          },
+          "failed": {
+            "description": "The last check could not read the newest release",
+            "title": "Failed",
+            "type": "boolean"
+          },
+          "latest_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest release found by a successful check; null before one",
+            "title": "Latest Version"
+          },
+          "release_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Release page of latest_version",
+            "title": "Release Url"
+          },
+          "update_available": {
+            "description": "latest_version is newer than this server",
+            "title": "Update Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "current_version",
+          "update_available",
+          "failed",
+          "automatic"
+        ],
+        "title": "UpdateInfo",
         "type": "object"
       },
       "ValidationError": {
@@ -404,6 +1830,103 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/activity": {
+      "get": {
+        "description": "The last hour of activity samples, for the console's charts.",
+        "operationId": "get_activity_api_v1_admin_activity_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Activity",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/audit": {
+      "get": {
+        "description": "The administrative audit trail, newest first.",
+        "operationId": "list_audit_api_v1_admin_audit_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only entries older than this id",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only entries older than this id",
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Audit",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/api/v1/admin/buckets": {
       "get": {
         "description": "List all buckets (FS ∪ membership), including orphans and ghosts.",
@@ -412,7 +1935,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/BucketInventory"
+                }
               }
             },
             "description": "Successful Response"
@@ -445,7 +1970,9 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedBucket"
+                }
               }
             },
             "description": "Successful Response"
@@ -474,7 +2001,7 @@
     },
     "/api/v1/admin/buckets/{bucket}/history": {
       "get": {
-        "description": "List the versions the server preserved for one bucket, newest first.\n\nThe store, not the bucket directory, is the source of truth: a bucket that no\nlonger exists still answers with whatever it preserved (possibly nothing), as\n``admin history list`` does. No absolute server path is ever exposed.",
+        "description": "List the versions the server preserved for one bucket, newest first, by page.\n\nThe store, not the bucket directory, is the source of truth: a bucket whose\ndirectory went missing still answers with whatever it preserved (possibly\nnothing), as ``admin history list`` does. A cursor names a position, not an\nentry, so a page stays valid while entries are pruned. No absolute server\npath is ever exposed.",
         "operationId": "list_bucket_history_api_v1_admin_buckets__bucket__history_get",
         "parameters": [
           {
@@ -485,13 +2012,63 @@
               "title": "Bucket",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "'next_cursor' of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "'next_cursor' of the previous page",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "Only paths containing this text, case ignored",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only paths containing this text, case ignored",
+              "title": "Q"
+            }
           }
         ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/BucketHistory"
+                }
               }
             },
             "description": "Successful Response"
@@ -563,7 +2140,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreResult"
+                }
               }
             },
             "description": "Successful Response"
@@ -598,7 +2177,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AccountList"
+                }
               }
             },
             "description": "Successful Response"
@@ -631,7 +2212,9 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedAccount"
+                }
               }
             },
             "description": "Successful Response"
@@ -660,7 +2243,7 @@
     },
     "/api/v1/admin/clients/{client_id}": {
       "delete": {
-        "description": "Delete an account. Use ?cascade=true to delete owned buckets.",
+        "description": "Delete an account. Use ?cascade=true to delete owned buckets. Self-delete → 409.",
         "operationId": "delete_client_api_v1_admin_clients__client_id__delete",
         "parameters": [
           {
@@ -687,7 +2270,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedAccount"
+                }
               }
             },
             "description": "Successful Response"
@@ -733,7 +2318,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStatus"
+                }
               }
             },
             "description": "Successful Response"
@@ -779,7 +2366,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStatus"
+                }
               }
             },
             "description": "Successful Response"
@@ -835,7 +2424,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/KeyExpiry"
+                }
               }
             },
             "description": "Successful Response"
@@ -857,6 +2448,64 @@
           }
         ],
         "summary": "Set Expiry",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/clients/{client_id}/role": {
+      "patch": {
+        "description": "Make an account an admin or a client. Changing your own role → 409.",
+        "operationId": "set_role_api_v1_admin_clients__client_id__role_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountRole"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Role",
         "tags": [
           "Admin"
         ]
@@ -891,7 +2540,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/RotatedKey"
+                }
               }
             },
             "description": "Successful Response"
@@ -918,9 +2569,459 @@
         ]
       }
     },
+    "/api/v1/admin/config": {
+      "get": {
+        "description": "Every setting with its value, source and how a change applies; secrets are redacted.",
+        "operationId": "get_config_api_v1_admin_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Config",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "patch": {
+        "description": "Change settings, or restore their default with ``null``; all or nothing.\n\nThe values are stored in ``<state_dir>/settings.json``. Live settings apply\nat once, the others at the next start.",
+        "operationId": "update_config_api_v1_admin_config_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Config",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/connections": {
+      "get": {
+        "description": "Every live WebSocket session, oldest first.",
+        "operationId": "list_connections_api_v1_admin_connections_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionInfo"
+                  },
+                  "title": "Response List Connections Api V1 Admin Connections Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Connections",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/connections/{bucket}/{cid}": {
+      "delete": {
+        "description": "Close one session; the client reconnects (disable the account to keep it out).",
+        "operationId": "close_connection_api_v1_admin_connections__bucket___cid__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bucket",
+            "required": true,
+            "schema": {
+              "title": "Bucket",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Close Connection",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/maintenance/prune-backups": {
+      "post": {
+        "description": "Delete leftover overwrite snapshots (``admin maintenance prune-backups``).",
+        "operationId": "prune_backups_api_v1_admin_maintenance_prune_backups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PruneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PruneResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Prune Backups",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/maintenance/prune-conflicts": {
+      "post": {
+        "description": "Delete conflicted copies older than the given age (``admin maintenance prune-conflicts``).",
+        "operationId": "prune_conflicts_api_v1_admin_maintenance_prune_conflicts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PruneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PruneResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Prune Conflicts",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/maintenance/prune-history": {
+      "post": {
+        "description": "Delete preserved versions past the retention bounds (``admin history prune``).",
+        "operationId": "prune_history_api_v1_admin_maintenance_prune_history_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoryPruneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryPruneResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Prune History",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/overview": {
+      "get": {
+        "description": "Server health at a glance: version, uptime, TLS, disk, counts.",
+        "operationId": "get_overview_api_v1_admin_overview_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Overview",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/session": {
+      "delete": {
+        "description": "Log out: end the session and clear its cookie.\n\nIdempotent: a session that already ended still gets its cookie cleared. A\nlive one must pass ``verify_session`` (network and CSRF), so another page\ncannot end it.",
+        "operationId": "delete_session_api_v1_admin_session_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Delete Session",
+        "tags": [
+          "Admin console"
+        ]
+      },
+      "get": {
+        "description": "Describe the current console session.",
+        "operationId": "get_session_api_v1_admin_session_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Session",
+        "tags": [
+          "Admin console"
+        ]
+      },
+      "post": {
+        "description": "Log in to the console: verify an admin token and set the session cookie.",
+        "operationId": "create_session_api_v1_admin_session_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Session",
+        "tags": [
+          "Admin console"
+        ]
+      }
+    },
+    "/api/v1/admin/update": {
+      "get": {
+        "description": "The answer of the last release check, without asking GitHub.",
+        "operationId": "get_update_api_v1_admin_update_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Update",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/update/check": {
+      "post": {
+        "description": "Look the newest release up on GitHub now; a failure is reported in ``failed``.",
+        "operationId": "check_update_api_v1_admin_update_check_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Check Update",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/api/v1/buckets": {
       "post": {
-        "description": "Create a new bucket. The creator becomes the owner.\n\nReturns 409 if the bucket name is already taken (directory exists).\nReturns 403 if the caller already owns ``max_buckets_per_account`` buckets\n(per-account bucket quota; the upload that would create a bucket enforces\nthe same cap).",
+        "description": "Create a new bucket. The creator becomes the owner.\n\nReturns 409 if the bucket name is already taken: ``bucket_exists`` when the\ncaller may use the bucket, ``bucket_unavailable`` when another account\nholds it. The latter is charged to the account's\n``HSYNC_RATE_LIMIT_BUCKET_PROBE`` budget; once it is spent every creation\nanswers 429 until it refills, so the answers stop telling taken names from\nfree ones.\nReturns 403 if the caller already owns ``max_buckets_per_account`` buckets\n(per-account bucket quota; the upload that would create a bucket enforces\nthe same cap).",
         "operationId": "create_bucket_api_v1_buckets_post",
         "parameters": [
           {
@@ -983,7 +3084,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/BucketDeleted"
+                }
               }
             },
             "description": "Successful Response"
@@ -1865,7 +3968,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/MemberList"
+                }
               }
             },
             "description": "Successful Response"
@@ -1916,10 +4021,12 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGranted"
+                }
               }
             },
             "description": "Successful Response"
@@ -1974,7 +4081,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/MemberRevoked"
+                }
               }
             },
             "description": "Successful Response"
@@ -2030,7 +4139,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerChanged"
+                }
               }
             },
             "description": "Successful Response"

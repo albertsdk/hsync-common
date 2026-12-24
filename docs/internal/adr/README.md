@@ -90,6 +90,8 @@ consequences accepted. Code answers "how"; these records answer "why".
 | [0064](0064-download-bounded-by-response-framing.md) | A download is bounded by the response framing and identified by its digest | Accepted |
 | [0065](0065-p2p-group-presence.md) | P2P group presence, comparison epochs, and live activity | Accepted |
 | [0066](0066-rendezvous-advertisement-mac.md) | Rendezvous election advertisements are MAC-signed with the group key | Accepted |
+| [0067](0067-server-web-admin-console.md) | Server web admin console: same-origin SPA with a cookie session | Accepted |
+| [0068](0068-server-release-check.md) | Server release check: discovery only, automatic check opt-in | Accepted |
 
 ## Related documents
 

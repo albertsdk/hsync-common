@@ -47,3 +47,15 @@ def test_source_budget_key_is_the_ipv4_address_or_the_ipv6_slash_64(value, key):
 
 def test_source_budget_key_separates_neighbouring_ipv6_networks():
     assert source_budget_key("2001:db8:1:2::1") != source_budget_key("2001:db8:1:3::1")
+
+
+def test_source_budget_key_cache_is_bounded():
+    """Many distinct sources only evict: the memo cannot grow without bound."""
+    source_budget_key.cache_clear()
+    for i in range(5000):
+        source_budget_key(f"10.{i // 65536}.{(i // 256) % 256}.{i % 256}")
+
+    info = source_budget_key.cache_info()
+    assert info.maxsize == 4096
+    assert info.currsize == 4096
+    assert source_budget_key("2001:db8:1:2::9") == "2001:db8:1:2::/64"
