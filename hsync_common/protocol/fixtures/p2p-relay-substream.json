@@ -1,0 +1,81 @@
+{
+  "frames": [
+    {
+      "encoded_hex": "01000000000000000c636c69656e742d68656c6c6f",
+      "header_hex": "01000000000000000c",
+      "kind": 1,
+      "name": "data",
+      "payload_fill_hex": null,
+      "payload_len": 12,
+      "payload_sha256": "cefd4546ad7fa1981d75ac8ed34139203c43d6bf8eacbf01081047d02c9e9034",
+      "stream_id": 0
+    },
+    {
+      "encoded_hex": "01ffffffff0000000200ff",
+      "header_hex": "01ffffffff00000002",
+      "kind": 1,
+      "name": "data-high-id",
+      "payload_fill_hex": null,
+      "payload_len": 2,
+      "payload_sha256": "06eb7d6a69ee19e5fbdf749018d3d2abfa04bcbd1365db312eb86dc7169389b8",
+      "stream_id": 4294967295
+    },
+    {
+      "encoded_hex": null,
+      "header_hex": "010000000700010000",
+      "kind": 1,
+      "name": "data-max-payload",
+      "payload_fill_hex": "ab",
+      "payload_len": 65536,
+      "payload_sha256": "7c56cd2bee665a1839e41377e70c4a00e688c2b31e6e25638185b5ad1b1537e1",
+      "stream_id": 7
+    },
+    {
+      "encoded_hex": "020000000300000000",
+      "header_hex": "020000000300000000",
+      "kind": 2,
+      "name": "close",
+      "payload_fill_hex": null,
+      "payload_len": 0,
+      "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stream_id": 3
+    },
+    {
+      "encoded_hex": "030000000000000000",
+      "header_hex": "030000000000000000",
+      "kind": 3,
+      "name": "ping",
+      "payload_fill_hex": null,
+      "payload_len": 0,
+      "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stream_id": 0
+    },
+    {
+      "encoded_hex": "090000000100000004736b6970",
+      "header_hex": "090000000100000004",
+      "kind": 9,
+      "name": "unknown-kind",
+      "payload_fill_hex": null,
+      "payload_len": 4,
+      "payload_sha256": "42e93b9bb77d8a73e8412111b8f3d6befab66bf48fdcdefa80bb111819aa0cb1",
+      "stream_id": 1
+    }
+  ],
+  "header_size": 9,
+  "invalid_headers": [
+    {
+      "header_hex": "010000000100010001",
+      "name": "oversize-length"
+    },
+    {
+      "header_hex": "0100000001000100",
+      "name": "short-header"
+    }
+  ],
+  "kinds": {
+    "close": 2,
+    "data": 1,
+    "ping": 3
+  },
+  "max_payload": 65536
+}

@@ -88,6 +88,7 @@ consequences accepted. Code answers "how"; these records answer "why".
 | [0066](0066-rendezvous-advertisement-mac.md) | Rendezvous election advertisements are MAC-signed with the group key | Accepted |
 | [0067](0067-server-web-admin-console.md) | Server web admin console: same-origin SPA with a cookie session | Accepted |
 | [0068](0068-server-release-check.md) | Server release check: discovery only, automatic check opt-in | Accepted |
+| [0069](0069-android-rendezvous-transport.md) | Android reaches the rendezvous over TLS/TCP and relays without QUIC | Accepted |
 
 ## Related documents
 
