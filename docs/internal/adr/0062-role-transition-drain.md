@@ -38,10 +38,10 @@ delay server shutdown or the announcement that the node no longer serves.
    `update_server_not_ready`) and then waits for the drain. The requester start
    is what waits, so the prompt yield is preserved.
 6. If the drain does not complete within
-   `p2p_master_channel.MASTER_STATUS_STOP_TIMEOUT_S`, the transition fails
-   closed: the loop exits with `ExitCode.FATAL` instead of entering the requester
-   role over a live producer. No preview, initial sync or new status worker is
-   started.
+   `hsync_client/p2p/master_channel.py::MASTER_STATUS_STOP_TIMEOUT_S`, the
+   transition fails closed: the loop exits with `ExitCode.FATAL` instead of
+   entering the requester role over a live producer. No preview, initial sync or
+   new status worker is started.
 7. A serving stint starts a channel only when its control plane is running; a
    failed watcher return retires the previous channel.
 

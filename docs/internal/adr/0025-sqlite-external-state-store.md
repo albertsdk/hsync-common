@@ -5,46 +5,34 @@
 
 ## Context
 
-Persisting causal version metadata (ADR-0022) and deletion markers (ADR-0003) as
-per-peer JSON side-cars inside each synced bucket (``.hsyncstate``,
-``.hsynctombstones``) has no WAL, no checksums, and no lock of its own: every
-save rewrites the full map (``json.dumps`` + atomic ``tmp``/``replace``) and
-every start loads the full file into memory, so at scale it is O(N) per flush,
-crash-unsafe beyond the rename, and grows with peer count because each
-``vclock`` can hold up to 256 entries.
-
-The wire protocol is not the problem. Upload, listing, tombstone gossip,
-WS/p2p events and the ``vector_clocks`` capability already carry JSON
-``vclock`` / ``version`` dicts (``api/1``, ``ws/1``, ``p2p/2``). Only local
-persistence is inadequate.
+Every peer must persist causal version metadata (ADR-0022) and deletion markers
+(ADR-0003) for every path it tracks. The store has to be crash-safe, cost O(1)
+per mutation rather than rewriting the whole map, and stay bounded in memory and
+disk as peers multiply (each ``vclock`` holds up to 256 entries). It is local
+persistence only: the wire carries its own JSON ``vclock`` / ``version`` dicts.
 
 Alternatives considered:
 
 | Option | Verdict |
 |---|---|
-| Keep JSON + gzip / dirty-flag | Treats symptoms; still O(N); no crash-safety |
+| JSON side-car in the bucket | No WAL, no checksums, no lock of its own; O(N) per flush; crash-unsafe beyond the rename; engine files inside user data |
 | SQLite co-located in the bucket | ACID, but WAL/SHM artifacts inside user data, copy-consistency risk, exotic-FS failures |
 | Native KV (LevelDB / RocksDB / LMDB) | Native deps and operational burden with no benefit for this workload |
-| External SQLite + folder-ID marker (Syncthing model) | WAL+FULL on the system FS, zero engine artifacts in user data, same shape on Python and Android |
+| External SQLite + folder-ID marker (Syncthing model) | **Chosen**: WAL+FULL on the system FS, zero engine artifacts in user data, same shape on Python and Android |
 
 Industry reference: Syncthing keeps a single external index and only a small
 ``.stfolder`` marker inside the folder; Dropbox/Nextcloud journals live
 outside user folders.
 
-There are no production deployments, so the store is specified as if the
-projects were born with it: no JSON→SQLite migration, no ``.bak`` files, no
-legacy branches. A folder without a marker is a new folder (full rescan;
-content converges by hash; conflict copies are preserved).
-
 ## Decision
 
-We will persist causal versions and tombstones in **per-folder SQLite
-databases stored outside the synced bucket**, keyed by a **folder UUID**
-recorded in a small marker file inside the bucket. The client keeps one DB per
-folder under its device directory plus a small per-device index; the server
-keeps one DB per bucket plus a global auth DB. A process-wide
-``HSYNC_STATE_DB`` override collapses this to a single DB for that process
-(used by tests and manual isolation).
+We will persist causal versions and tombstones in **SQLite databases stored
+outside the synced bucket**, keyed by a **folder UUID** recorded in a small
+marker file inside the bucket. The Python client keeps one DB per folder under
+its device directory plus a small per-device index; the server keeps one DB per
+bucket plus a global auth DB; Android keeps a single DB for all folders. A
+process-wide ``HSYNC_STATE_DB`` override collapses the Python layout to a single
+DB for that process (used by tests and manual isolation).
 
 ### Storage locations
 
@@ -52,7 +40,7 @@ keeps one DB per bucket plus a global auth DB. A process-wide
 |---|---|---|
 | Client / p2p master (Python) | ``<device_dir>/syncstate/<folder_uuid>.db`` (``<device_dir>`` = ``$HSYNC_DEVICE_DIR`` or ``$XDG_STATE_HOME/hsync/device``); ``<device_dir>/syncstate/index.db`` maps ``canonical_path`` → UUID for re-anchoring | ``.hsyncfolder`` (UUIDv4 text + newline) |
 | Server (Python) | ``{state_dir}/server/<bucket>.db`` (``get_state_dir()``; env ``HSYNC_STATE_DIR``); ``{state_dir}/server/_auth.db`` (global auth; the leading ``_`` keeps it outside the bucket-name space) | none; the file is named by the (validated) bucket name |
-| Android | ``<filesDir>/syncstate/<uuid>.db`` | same ``.hsyncfolder`` marker (SAF/path) |
+| Android | ``<filesDir>/syncstate.db`` (all folders, rows keyed by folder UUID) | same ``.hsyncfolder`` marker (SAF/path) |
 
 ``HSYNC_STATE_DB``, when set, is the whole DB path for that process (client or
 server): the per-folder / per-bucket / index files are not opened. This keeps a
@@ -61,14 +49,14 @@ the layout.
 
 ### Schema
 
-Each per-folder / per-bucket DB uses the same tables as before — ``folders``
-(the client index DB holds only this mapping), ``buckets`` (server-only), and
-``versions`` / ``tombstones`` keyed by ``folder_id``. ``vclock`` remains a JSON
-string validated by the existing parsers (``parse_version_info`` /
-``parse_vclock`` in Python; ``parseStoredVclock`` on Android).
-``ts`` and ``corrected_mtime`` are ``REAL`` so int|float JSON parity is
-preserved. Version and tombstone keys stay the existing
-``tombstone_key(relpath)`` hashes (privacy-preserving, shared with
+The DBs share the tables ``folders`` (the client index DB holds only this
+mapping), ``buckets`` (server), ``versions`` / ``tombstones`` keyed by
+``folder_id``, and ``counters`` (the installation-wide clock floor of ADR-0022
+§6). ``vclock`` is a JSON string validated by the shared parsers
+(``parse_version_info`` / ``parse_vclock`` in Python; ``parseStoredVclock`` on
+Android). ``ts`` and ``corrected_mtime`` are ``REAL`` so int|float JSON parity
+is preserved. Version and tombstone
+keys are the ``tombstone_key(relpath)`` hashes (privacy-preserving, shared with
 Android).
 
 ### Folder ID lifecycle
@@ -103,9 +91,10 @@ Android).
   ``BEGIN IMMEDIATE … COMMIT``. Realtime single-row flushes (p2p delete)
   are one statement + commit.
 - ``journal_mode=WAL``, ``synchronous=FULL``, ``busy_timeout=5000``,
-  ``foreign_keys=ON``, ``auto_vacuum=INCREMENTAL``, ``user_version=1``. WAL
-  probe falls back to ``journal_mode=DELETE`` on filesystems that reject WAL.
-- ``retain()`` uses a temp-table anti-join so SQLite's parameter limit is
+  ``foreign_keys=ON``, ``auto_vacuum=INCREMENTAL``, ``user_version`` set from
+  ``SCHEMA_USER_VERSION``. WAL probe falls back to ``journal_mode=DELETE`` on
+  filesystems that reject WAL.
+- Pruning deletes rows by key in bounded chunks, so SQLite's parameter limit is
   never hit.
 
 ### Maintenance
@@ -127,8 +116,8 @@ set before the schema is created, and the freed space is reclaimed by:
   (``hsync-client/hsync_client/state/maintenance.py``). The server's startup
   VACUUM is **gated on the freelist size** (``state_db_freelist_count``) so a
   clean restart — whose shutdown VACUUM already reclaimed to zero — skips the
-  redundant rebuild, and the boundary VACUUM is **single-flight across
-  uvicorn workers** via a non-blocking ``flock`` on a sidecar lock file.
+  redundant rebuild. The server is a single process per state directory, so the
+  boundary VACUUM has no concurrent runner.
 
 The cadence is a single policy in ``models/sqlstore.py``
 (``INCREMENTAL_VACUUM_INTERVAL_S`` / ``INCREMENTAL_VACUUM_PAGES``); pruning
@@ -137,14 +126,14 @@ correctness never depends on it (space reclamation is purely a storage bound).
 ### Wire hardening
 
 ``.hsyncfolder`` is in ``INTERNAL_FILENAMES`` and must never be
-accepted from the wire. ``.hsyncstate`` / ``.hsynctombstones`` are rejected so
-they can never be written through the sync channel. The wire format itself is
-untouched.
+accepted from the wire; ``.hsyncstate`` / ``.hsynctombstones`` are reserved
+internal names, rejected the same way.
 
 ### Governed code
 
 - ``hsync_common/constants.py`` — ``HSYNCFOLDER_FILENAME``,
-  ``HSYNC_STATE_DIR_ENV``, ``SYNCSTATE_DB_FILENAME``
+  ``HSYNC_STATE_DIR_ENV``, ``SYNCSTATE_DIRNAME``,
+  ``STATE_INDEX_DB_FILENAME``, ``AUTH_DB_FILENAME``
 - ``hsync_common/models/folder.py`` — marker + state-dir helpers
 - ``hsync_common/models/sqlstore.py`` — connection, schema, statements
 - ``hsync_common/models/version_store.py`` — ``SyncStateStore`` SQLite backend (re-exported from ``models/version.py``)
@@ -158,12 +147,7 @@ untouched.
 
 - Crash-safety is SQLite ACID on the system filesystem; copying a bucket
   copies only user data and the marker.
-- An unmarked folder is treated as new (full rescan). There is no JSON side-car
-  import.
-- Public store method semantics (``record`` / ``clear`` / ``retain`` /
-  ``get`` / ``load`` / ``save`` / tombstone merge) are unchanged; only
-  construction (``db_path`` + ``folder_id``) and the backing file differ.
-- Client, server and Android share the same store through their own wrappers;
-  the shared wire fixtures, schemas and OpenAPI snapshots stay byte-identical.
-- The SQLite + ``.hsyncfolder`` model is the only persistence model; the causal
-  algorithms of ADR-0003 / ADR-0016 / ADR-0022 are unchanged.
+- An unmarked folder unknown to the index is treated as new (full rescan):
+  content converges by hash and conflict copies are preserved.
+- Client, server and Android share the schema through their own wrappers, and the
+  causal algorithms of ADR-0003 / ADR-0016 / ADR-0022 are independent of it.

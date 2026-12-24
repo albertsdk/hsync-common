@@ -101,7 +101,7 @@ def plan_self_record(
 
     A write the receiver did not observe leaves the stored ``base_hash`` behind
     the file on disk; recording that content under the receiver's own cid before
-    comparing keeps its clock honest (anti-aliasing invariant, ADR-0022 §3.4.7).
+    comparing keeps its clock honest (anti-aliasing invariant, ADR-0022 §6).
 
     Returns ``None`` when there is nothing to record: no stored version, unknown
     disk content, content already equal to the base, or no cid to attribute the
@@ -150,7 +150,7 @@ def apply_self_record(
 
     Runs the :func:`plan_self_record` → ``store.record`` → re-read sequence every
     receiver performs before arbitrating an upload, so the two hubs cannot
-    diverge on the anti-aliasing invariant (ADR-0022 §3.4.7). The caller keeps
+    diverge on the anti-aliasing invariant (ADR-0022 §6). The caller keeps
     what is genuinely local: which store, which cid, and the surrounding lock.
 
     Args:

@@ -5,16 +5,16 @@
 
 ## Context
 
-The server keeps exactly **one blob per path**. `hsync_server/api/files/upload.py`
-snapshots the previous content to `<path>.backup` for the length of the publish
-and removes it afterwards, and `hsync_server/maintenance.py::delete_path_state`
-unlinks the last copy after writing the causal tombstone. Once a cycle completes,
-the previous content is gone and only the client keeps a copy — and the client's
-trash (ADR-0056) cannot help with an **overwrite**: the peer that produced the new
-version already holds it as its own current state, so "restore" on that peer means
-"write the old bytes back", not "revert a deletion".
+The server keeps exactly **one blob per path**: publishing an overwrite
+replaces the previous content, and `hsync_server/maintenance.py::delete_path_state`
+unlinks the file after writing the causal tombstone, which keeps no bytes. The
+`.backup.part.part` snapshot `hsync_server/api/files/upload.py` takes lasts only
+for the publish. Without a history the only other copy is a client's, and the
+client's trash (ADR-0056) cannot help with an **overwrite**: the peer that
+produced the new version already holds it as its own current state, so "restore"
+on that peer means "write the old bytes back", not "revert a deletion".
 
-That leaves one gap the product has no answer for: a wrong or corrupted upload
+That is the gap to close: a wrong or corrupted upload
 that the server accepted destroys the only server-side copy of the previous
 content, and a deletion destroys the only server-side copy of the file.
 
@@ -49,12 +49,11 @@ under the installation state dir, for a retention window:
 - Storage: a replaced blob is duplicated once per overwrite inside the window, so
   a hot path (a log file rewritten every minute) costs more; the size budget, not
   the age, is what bounds that.
-- The `.backup` transient keeps its current role (readers keep a complete copy
-  while the publish runs); the history entry is the durable one, and the two must
-  not be confused when the sweep reclaims an orphaned snapshot.
+- The `.backup.part.part` transient (`BACKUP_SUFFIX`) keeps readers on a
+  complete copy while the publish runs; the history entry is the durable one,
+  and the two must not be confused when the sweep reclaims an orphaned snapshot.
 - A restore writes the bytes back into the bucket. The server is then the author
-  of a new version, which must supersede the tombstone the deletion recorded —
-  this is the invariant the implementation tests first, not last
+  of a new version, which must supersede the tombstone the deletion recorded
   (`hsync-server/hsync_server/maintenance.py::restore_entry`). The new version's
   clock merges the marker's clock and any surviving version clock and is ticked
   under the server's cid, so the restore is causally *after* the deletion instead
@@ -66,8 +65,9 @@ under the installation state dir, for a retention window:
   it refuses to publish a payload whose size or SHA-256 no longer matches the
   record — the store may be hardlinked, so an external writer editing the
   original in place is exactly the case that check exists for.
-- No new wire contract: the admin CLI's `--json` listing is the only surface a
-  front-end reads, and it carries the same fields plus `reason`. `history
-  restore` mutates the bucket, so it also mutates the causal state above; it
-  broadcasts no live event, and every connected client picks the path up on its
-  next cycle.
+- No new sync wire contract: the admin CLI (`admin history list|restore`, with
+  `--json`) and the admin REST routes (`hsync_server/api/admin.py`) list and
+  restore entries, each listing carrying the entry id, path, size,
+  `recorded_at`, `reason` and `cid`. A restore mutates the bucket, so it also
+  mutates the causal state above; it broadcasts no live event, and every
+  connected client picks the path up on its next cycle.

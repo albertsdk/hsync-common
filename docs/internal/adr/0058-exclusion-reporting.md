@@ -68,8 +68,7 @@ reason. The lesson is the separation: a *view* toggle decides what is listed, a
 
 - **Re-deriving the reason in the GUI** (parse `.hsyncignore` again): two
   interpretations of the same rules drift, and the panel would then claim a
-  file is synced that the engine drops — the defect that motivated the
-  shared-extra-patterns fix in the same change.
+  file is synced that the engine drops.
 - **A dot-name heuristic** for "hidden": wrong in both directions — dotfiles are
   synchronised by default, while `.DS_Store` and `*.tmp` are excluded by
   built-in patterns.
@@ -84,8 +83,9 @@ reason. The lesson is the separation: a *view* toggle decides what is listed, a
 
 ## Consequences
 
-- `hsync-common` gains a diagnostic API consumed only by `hsync-desktop`; the
-  wire protocol, fixtures and the Android mirror are untouched.
+- `hsync-common` provides the diagnostic API `hsync-desktop` consumes, and
+  `hsync-android` mirrors it (`util/IgnoreMatcher.kt::IgnoreMatcher.explain`,
+  `util/ExclusionsReport.kt`). The wire protocol is untouched.
 - The report describes the *ignore rules*, not the `--subdir` filter: a
   subdirectory restriction is a different concern (a scoped run), and mixing
   the two would report a whole share as excluded.

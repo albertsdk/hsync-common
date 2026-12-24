@@ -55,7 +55,8 @@ ranked (`hsync_common.clock.CLOCK_SOURCE_PRECEDENCE`):
    than an anchor of its own, so the whole group orders timestamps on one basis.
    The label is consumer-side only and never travels on the wire.
 3. **`ntp`** — explicit SNTP (`HSYNC_NTP_HOSTS`): an opt-in deployment anchor for
-   a serving node with no rendezvous, never a silent public-pool default.
+   a serving node with no external anchor, or a consumer whose authority gives
+   none, never a silent public-pool default.
 4. **`rendezvous`** — the echo in the rendezvous `ack`: a TLS-pinned
    control-plane node whose reply already traverses the NAT, reachable exactly
    where UDP/123 is filtered. Its timestamp has one-second resolution, so the
@@ -96,10 +97,10 @@ The store enforces the ranking in one place (`ClockOffsetStore`):
 taken and degrades on its own:
 
 * `is_trusted()` also requires `age() <= CLOCK_OFFSET_MAX_AGE_SECONDS` for a
-  measured anchor; an expired measurement is not a reference, which is why every
-  role re-probes: the sync server and a p2p slave at the start of each `sync()`
-  cycle, the serving master from its maintenance tick. The local basis does not
-  expire: it is the clock itself, not a claim about it;
+  measured anchor; an expired measurement is not a reference, which is why a
+  server-mode client and a p2p slave refresh their anchor at the start of each
+  `sync()` cycle, and the serving master from its maintenance tick. The local
+  basis does not expire: it is the clock itself, not a claim about it;
 * `observe()` compares the wall clock against the monotonic clock on every
   sample `now_corrected()` takes. A divergence larger than
   `CLOCK_STEP_THRESHOLD_SECONDS` is a **step** (time daemon, manual change,
@@ -137,7 +138,7 @@ SHA-256 fallback decides, exactly as for an absent timestamp.
   from the term of a log entry.
 - The election is clock-free: an epoch is a counter, and the ordering consumes
   only per-candidate values (pinned by
-  `hsync_common/tests/test_p2p_election_properties.py`).
+  `hsync-common/tests/test_p2p_election_properties.py`).
 - A host that cannot keep time honest is not a time authority *by itself*
   (expiry, step, a revocation from the source that granted it). A serving node
   with no external anchor still gives the group a basis (`local`), and each

@@ -40,25 +40,31 @@ bucket access via **explicit membership**:
 - **Token format**: `hs_<account_id 21 alnum>_<secret 64 hex>`. The account id
   is opaque, server-minted, and immutable. The secret is `secrets.token_hex(32)`.
   The token is presented as `Authorization: Bearer <token>` (REST) and as the
-  `token` field of the WS `auth` frame — the wire envelope is unchanged.
+  `token` field of the WS `auth` frame. The web admin console authenticates its
+  browser requests with admin sessions
+  ([ADR-0067](0067-server-web-admin-console.md)).
 - **Account store**: `clients` table on the global auth DB (server-only schema,
   not in the common `sqlstore`). Fields: id, name (UNIQUE, immutable), role
-  (`admin` | `client`), status (`active` | `disabled`), PHC-style scrypt hash,
+  (`admin` | `client`), status (`active` | `disabled`), secret hash (SHA-256),
   key prefix (8 hex for logs), key generation, expiry, prior-key (grace), timestamps.
 - **Membership**: `bucket_members` table `(bucket, client_id, role)` with exactly
   one owner per bucket (partial UNIQUE index). Admin bypasses membership.
-- **Hashing**: scrypt (N=2^17, r=8, p=1) PHC-style at rest; secret in clear only
-  at emission. KDF cache (SHA-256(token) → account_id + generation) avoids
-  re-hashing on every request; a DB SELECT re-checks status/generation/expiry.
-- **Rendezvous**: on first start (empty `clients`), an admin account is created
+- **Hashing**: SHA-256 at rest, compared in constant time; the secret is in the
+  clear only at emission. The secret is 256 random bits, so a fast hash already
+  makes recovering it from a leaked database infeasible, while a slow password
+  KDF would add per-request cost and a memory-exhaustion surface for
+  unauthenticated callers. Every request reads the account row, so status,
+  generation and expiry are always current.
+- **Bootstrap**: on first start (empty `clients`), an admin account is created
   from `HSYNC_ADMIN_KEY` (64 hex, silent) or generated and printed once.
-- **Anti-enumeration**: unknown account_id triggers a dummy scrypt; disabled /
-  expired / non-member all return the same wire response as "invalid key" (REST
-  401, WS 4003) or "bucket not found" (REST 404, WS 4009).
+- **Anti-enumeration**: unknown account, wrong secret, disabled and expired all
+  return the same wire response, "invalid key" (REST 401, WS 4003); a non-member
+  gets "bucket not found" (REST 404, WS 4009).
 - **CLI**: `hsync-server admin` operates directly on the store (filesystem
   authority, no key required) for account CRUD, membership, and recovery.
-- **WS revocation**: eager close on the local worker; cross-worker re-check on
-  every inbound frame, every ping, and before every broadcast send.
+- **WS revocation**: eager close by the serving process; a re-check on every
+  inbound frame, every ping, and before every broadcast send picks up the
+  changes made by the admin CLI.
 
 Alternatives rejected:
 
@@ -67,7 +73,7 @@ Alternatives rejected:
   deployment.
 - **TLS client certificates**: strong but operationally painful — certificate
   provisioning on Android, renewal, and explaining PKI to non-technical users is
-  not worth the security margin over Bearer+scrypt over HTTPS.
+  not worth the security margin over Bearer tokens over HTTPS.
 - **Single shared key**: cannot revoke per-device or restrict bucket access.
 
 ## Consequences
@@ -80,10 +86,11 @@ Alternatives rejected:
   separate server instances behind a reverse proxy.
 - **Admin recovery**: if the admin key is lost, `hsync-server admin client
   rotate-key --name admin` from the host filesystem recovers access.
-- **The token travels over HTTPS only** — the deployment guide mandates a reverse
-  proxy terminating TLS; plain HTTP is for LAN/testing only.
+- **The token travels over HTTPS** — an Internet-facing server runs behind a
+  reverse proxy terminating TLS; the built-in TLS serves a trusted private LAN,
+  and plain HTTP is for testing.
 - **`HSYNC_API_KEY` (client-side)** remains the env var name that holds the
-  account token on the client; the server uses `HSYNC_ADMIN_KEY` for rendezvous only.
+  account token on the client; the server uses `HSYNC_ADMIN_KEY` for bootstrap only.
 
 ## See also
 
@@ -92,4 +99,4 @@ Alternatives rejected:
 - [ADR-0012](0012-rate-limiting.md) — rate limiting is per-IP; admin endpoints
   have a stricter limit.
 - [Deployment Guide](https://github.com/albertsdk/hsync-server/blob/main/docs/deployment.md) —
-  key generation and rendezvous instructions.
+  key generation and bootstrap instructions.

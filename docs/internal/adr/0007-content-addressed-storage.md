@@ -34,8 +34,9 @@ upload:
   rejects the upload (400).
 - **Idempotent upload**: if a file already exists at the target path AND its
   stored SHA-256 matches the new upload, the server returns `409 Conflict`
-  and skips the transfer — no data is rewritten. This protects against
-  accidental re-uploads of unchanged content.
+  and leaves the content untouched, updating only the mtime. When the upload
+  carries a different permission mode, the mode is applied and the answer is
+  `200`. This protects against accidental re-uploads of unchanged content.
 - **No deduplication across paths**: each file path is an independent artifact
   reflecting the exact state of the client that uploaded it. Hard links and
   content-addressed storage are explicitly rejected (see below).

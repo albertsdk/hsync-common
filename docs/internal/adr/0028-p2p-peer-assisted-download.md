@@ -1,6 +1,6 @@
 # ADR 0028 — p2p peer-assisted download
 
-- **Status:** Accepted — the participation switches it names are superseded by ADR-0052
+- **Status:** Accepted
 - **Date:** 2026-09-09
 
 ## Context
@@ -11,8 +11,8 @@ unnecessarily concentrates network and disk load. A peer-assisted path must not
 give seeders write authority, weaken checksum verification, change election or
 presence, or turn file transfer into multi-source chunking.
 
-The capability must degrade safely for mixed `p2p/2` peers and for stale or
-spoofed mDNS hints. Inventory publication also needs a bounded, sequenced
+The capability must degrade safely for peers that do not offer it and for stale
+or spoofed discovery hints. Inventory publication also needs a bounded, sequenced
 contract: exposing a partial snapshot, accepting an ambiguous retry, or trusting
 an old connection after a CID reconnect would make source answers incorrect.
 
@@ -25,8 +25,9 @@ boundaries:
    download fallback. Uploads, deletes, renames, permission changes, tombstone
    mutation, and delta transfer remain master-coordinated. Delta-to-master is
    attempted before peer-assisted full transfer.
-2. Peer download is enabled by default (`HSYNC_P2P_PEER_DOWNLOAD`) and may be
-   disabled explicitly (`--no-peer-download`). A requester tries at most
+2. The peer lane is on by default; serving blocks, fetching from peers and
+   publishing an inventory are switched independently
+   ([ADR-0052](0052-peer-mesh-capabilities.md)). A requester tries at most
    `HSYNC_P2P_PEER_SOURCES_MAX` unique peer CIDs per file (default 3, valid range
    1–8). Missing support and every peer failure remain a transparent master
    fallback. Eligibility is decided by live seeder capacity, not by file size
@@ -38,14 +39,15 @@ boundaries:
    configurable only in the bounded range 1–32; saturation answers `503` with a
    `Retry-After` delay before the file is opened, which the requester honours as
    a deferral of that source rather than a health failure (ADR-0030).
-4. `Capability.peer_download` means a node implements inventory, batch source
-   lookup, and seeder semantics. A master advertises optional TXT
-   `peer_download=true` when its source endpoint is available; a serving master
-   or seeder also publishes `https` and `cert_fp` endpoint material. Whether a
-   slave can serve *now* is deliberately not a rendezvous fact: it is decided by
+4. `Capability.peer_download` means a node serves file blocks; inventory
+   support and publishing are separate tokens (ADR-0052). A node that serves
+   blocks advertises the optional TXT `peer_download=true` (on a master, serving
+   blocks is what makes the source endpoint available); a serving master or
+   seeder also publishes `https` and `cert_fp` endpoint material. Whether a
+   slave can serve *now* is deliberately not a discovery fact: it is decided by
    its authenticated WSS session and the `serve_slots` capacity it advertises
    there (ADR-0030), so a stale TXT record can never exclude a live seeder.
-5. We will keep `p2p/2`. The WSS capability is authoritative after an
+5. The lane is part of `p2p/2`. The WSS capability is authoritative after an
    authenticated handshake; TXT and no-key hello values are availability hints.
    Missing support or any peer-source failure degrades to master-only download.
 6. Requesters batch at most 500 unique normalized paths in
@@ -58,13 +60,15 @@ boundaries:
    arrived from one of the endpoints the peer announced, so a multi-homed peer
    qualifies from any of them), and current liveness. Ranking biases same-subnet
    peers first (IPv4 `/24`, IPv6 `/64`) and
-   randomizes within each partition; proximity is never authority.
+   randomizes within each partition; proximity is never authority. Candidates
+   travel only in this lookup, never in events: events are broadcast to every
+   slave, while a candidate list is per requester and excludes its recipient.
 7. The master stores holder inventory in the role-local SQLite database
    `default_device_dir()/lan-index/<sha256(bucket UTF-8)>.sqlite3` (with an
    app-private equivalent on Android). Master activation transactionally clears
    crash leftovers and rebuilds state from publisher snapshots. Endpoint
-   material is resolved from live rendezvous at lookup time rather than persisted
-   in the index.
+   material is resolved from live peer discovery state at lookup time rather than
+   persisted in the index.
 8. Seeder inventory uses additive WSS `inventory` and `inventory_ack` frames.
    Frames carry non-boolean signed-64-bit `gen`/`seq`, `snapshot|delta` mode,
    `more`, and at most 500 strict entries. Snapshots are staged and atomically
@@ -85,11 +89,12 @@ boundaries:
    reads; list, source, delta, tombstone, and mutation routes are unavailable.
 10. Seeder identity uses TOFU certificate pinning. Strict pairing remains scoped
    to the elected master. Persisting a first-use seeder pin must succeed before
-   transfer proceeds. Requesters use a fresh explicit pinned client per
-   candidate, fixed 2-second connect and 30-second read timeouts, and no HTTP
-   retry layer. They retain partial bytes only after an interrupted body and
-   discard completed corrupt or range-inconsistent bodies before trying another
-   peer or the master.
+   transfer proceeds. Requesters dial each candidate through an HTTP session
+   pinned to its certificate, with fixed 2-second connect and 30-second read
+   timeouts; the only transport retry is the session's connection-level retry of
+   idempotent requests. They retain partial bytes only after an interrupted body
+   and discard completed corrupt or range-inconsistent bodies before trying
+   another peer or the master.
 11. No new structured event names are introduced. A successful existing
    `transfer` event may include `source_cid` only when a peer supplied the fully
    verified full-file body; master and delta transfers omit it.
@@ -102,11 +107,14 @@ download decision.
 
 - Large p2p downloads can use another exact-hash holder while preserving the
   master's authority and fallback availability.
-- Mixed `p2p/2` fleets remain interoperable through additive capability gates.
+- A peer without the optional capabilities syncs through the master.
+- The lane costs a slave per-file and per-event work (source lookup in the apply
+  path, inventory publication on the event loop). That cost is accepted with the
+  lane on by default; ADR-0052 switches turn each role off.
 - The master gains a role-local SQLite holder index and sequencing/quota
   machinery; publishers gain snapshot/delta lifecycle and reconnect handling.
 - Every slave seeder adds a read-only network surface, certificate pin, bounded
   concurrent-read cost, and descriptor-safe serving obligation.
-- Source selection is an optimization only: stale rendezvous, missing inventory,
+- Source selection is an optimization only: stale discovery, missing inventory,
   TLS/pin failure, overload, content mismatch, or unsupported peers cannot make
   synchronization depend on a seeder.

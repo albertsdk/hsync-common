@@ -36,34 +36,19 @@ clock value (`hsync_client.state.sync_state._corrected_mtime_of`, Android
 `TimeSync.advertisedCorrectedMtime`), so every receiver sees the same "unknown"
 and reaches the same winner (ADR-0054).
 
-### 1. Clock offset subsystem
+### 1. Clock offset
 
-A clock offset (trusted remote clock − local clock) is measured and kept
-process-local by ``hsync_common.clock``:
-
-- **Client-server mode** — the HSYNC server is the time authority: an NTP-like
-  HTTP round-trip against ``/api/v1/time`` (``measure_clock_offset`` /
-  ``compute_clock_offset``).
-- **p2p mode** — the elected master is the group basis. With an external anchor
-  it answers ``ntp``/``rendezvous`` and the slave adopts its clock. With none it
-  declares its own clock the basis (``reference: local``); the slave measures
-  the round trip and adopts it only when the two clocks agree within
-  ``CORRECTED_MTIME_TIE_BREAK_BOUND_SECONDS``. A wider gap records no trust and
-  publishes ``0`` (unknown) instead of mixing a second clock into the group.
-- **Explicit SNTP (opt-in)** — a configurable host list (UDP, RFC 4330) is
-  probed in order until one answers (``measure_clock_offset_ntp_multi``); the
-  estimate is the median of several round-trips. ``HSYNC_NTP_HOSTS`` is the only
-  way to enable it: no public server is ever probed by default.
-- **Rendezvous echo** — a reachable rendezvous node supplies a coarse
-  one-second anchor in its registration ``ack``.
-- **Offline / air-gapped** — a serving node still has its local basis; any other
-  host with no reachable basis records offset 0 and publishes no corrected mtime,
-  so the hash fallback covers it. Synchronisation proceeds normally.
-
-The measurement is never persisted and never writes the system clock; it is
-re-measured at process start, on each sync cycle, on the maintenance tick and
-whenever a clock step revokes trust. Android mirrors the exact algorithm in
-Kotlin (SNTP and HTTP/RTT, including the local basis and the alignment check).
+The offset (trusted remote clock − local clock) is measured and held by
+``hsync_common.clock``: against the server's ``/api/v1/time`` in client-server
+mode, against the elected master's basis in p2p mode. The anchors, their
+ranking and the expiry of trust are defined in
+[ADR-0055](0055-leadership-terms-and-clock-uncertainty.md). Explicit SNTP
+(UDP, RFC 4330) is opt-in, through ``HSYNC_NTP_HOSTS`` (on Android also the
+``ntpHosts`` setting): hosts are probed in order until one answers, the estimate
+is the median of several round-trips, and no public server is probed by default.
+The measurement is never persisted and never writes the system clock. A host
+with no reachable basis publishes no corrected mtime, so the hash fallback
+covers it and synchronisation proceeds normally.
 
 ### 2. ``corrected_mtime`` version metadata
 
@@ -72,12 +57,12 @@ is recorded/advertised** (self-record and upload/listings/events metadata) and
 carried alongside the vector clock:
 
 - `FileVersion` (private store) and `VersionInfo` (wire form, inside
-  `FileDict["version"]`) both gain the integer field.
+  `FileDict["version"]`) both carry the integer field.
 - Wire parsing stays tolerant: an absent or malformed ``corrected_mtime``
   parses as 0 (unknown), which triggers the *hash fallback* — never a
   protocol error, consistently with ADR-0022 §7.
-- No protocol-version bump: the field is optional metadata inside the
-  `vector_clocks` capability payload (ADR-0005 / ADR-0022 §7).
+- The field is optional metadata inside the `vector_clocks` capability payload
+  (ADR-0005 / ADR-0022 §7).
 - Receiver-side guard: a peer-supplied ``corrected_mtime`` far in the future
   relative to the receiver's corrected clock is clamped
   (`CORRECTED_MTIME_MAX_FUTURE_SKEW = 300 s`) so a mis-set or malicious peer
@@ -85,26 +70,21 @@ carried alongside the vector clock:
 
 ### 3. Tie-break rule
 
-`resolve_three_way` gains ``local_corrected_mtime`` and
-``remote_corrected_mtime`` keyword inputs. On true concurrent divergence:
+`resolve_three_way` takes ``local_corrected_mtime``, ``remote_corrected_mtime``
+and ``mtime_uncertainty`` keyword inputs. On true concurrent divergence:
 
-1. If **both** sides carry a known corrected mtime (> 0), the **higher
-   (more recent) value wins** the original path.
-2. Otherwise — a side unknown (0), or the two values equal — the existing
-   deterministic **SHA-256 fallback** decides, so every peer still converges
-   on the same winner from the same inputs.
+1. If **both** sides carry a known corrected mtime (> 0) and they differ by
+   more than ``CORRECTED_MTIME_TIE_BREAK_BOUND_SECONDS``, the **higher (more
+   recent) value wins** the original path.
+2. Otherwise — a side unknown (0), or the values within the bound — the
+   deterministic **SHA-256 fallback** decides, so every peer converges on the
+   same winner from the same inputs.
 3. Causal dominance (upstream of the tie-break) is never overridden: the
    corrected mtime is consulted only for genuine divergence.
 
-The losing content keeps the existing preservation contract (ADR-0021):
+The losing content follows the preservation contract of ADR-0021:
 ``<stem>_conflicted_copy_<ISO8601-UTC>_<cid>.<ext>`` and the
 ``conflict_resolved`` UI event.
-
-### 4. Relationship to ADR-0022
-
-ADR-0022 §3 defines the tie-break on true divergence; the corrected mtime is
-the primary criterion and the SHA-256 hash is the fallback. §3.4.5 of ADR-0022
-(the SHA fallback) is otherwise unchanged.
 
 ## Consequences
 
@@ -116,7 +96,7 @@ the primary criterion and the SHA-256 hash is the fallback. §3.4.5 of ADR-0022
 - A peer that cannot align with the serving node's local basis publishes `0`
   (unknown) and the hash fallback decides, so an isolated LAN still converges
   safely without requiring an external time source.
-- Cross-language parity is enforced through the regenerated
+- Cross-language parity is enforced through the
   `causal-resolution-scenarios.json` golden fixtures, replayed by Python and
   Android tests (ADR-0022 §Consequences).
 - The ``HSYNC_NTP_HOSTS`` environment variable is surfaced in the WD OS5
@@ -126,10 +106,10 @@ the primary criterion and the SHA-256 hash is the fallback. §3.4.5 of ADR-0022
 
 - [ADR-0021](0021-server-conflicted-copy.md) — conflicted-copy preservation
 - [ADR-0022](0022-causal-vector-clock-conflict-model.md) — causal model
-  (tie-break defined here)
 - `hsync_common/clock.py` — HTTP/NTP offset measurement, offset store,
   clamping
 - `hsync_common/models/version.py` — `corrected_mtime` field and tie-break
-- `hsync-client` (`sync_state.py`, `transfer.py`, `main_logic.py`,
-  `p2p_handler.py`) — probing and metadata propagation
-- `hsync-server/arbitration.py` — upload arbitration consuming the field
+- `hsync-client` (`net/timesync.py`, `state/sync_state.py`, `transfer/`,
+  `p2p/handler.py`) — probing and metadata propagation
+- `hsync-server/hsync_server/arbitration.py` — upload arbitration consuming the
+  field

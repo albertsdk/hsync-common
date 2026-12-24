@@ -85,21 +85,22 @@ directory owner floor) on the apply side.
   `chmod 755` permission-change event — never as a setuid. This is documented
   behaviour, not a bug.
 - **Consistency:** the rule is enforced through a single SSOT
-  (`hsync_common.permissions`) consumed by `hsync-client` and `hsync-server` (both
-  `set_permissions`/`set_permissions_on_dir`), with a mirrored contract enforced
-  on the metadata-only `PATCH …/files/permissions` REST/p2p route and unit-tested
-  in `hsync-common/tests/test_permissions.py` and `hsync-client/tests/test_security_inbound.py`.
+  (`hsync_common.permissions`) consumed by `hsync-client` and `hsync-server`
+  (`apply_remote_permissions`, `sanitize_remote_permissions`), with a mirrored
+  contract enforced on the metadata-only `PATCH …/files/permissions` REST/p2p
+  route and unit-tested in `hsync-common/tests/test_permissions.py` and
+  `hsync-client/tests/test_security_inbound.py`.
 - **Directory availability:** recipient directories always expose at least
   `0o700` for the storage owner, preventing self-lockout from peer-supplied `000`.
-- **No backward compatibility burden** (per HSYNC's *Zero Backward Compatibility*
-  stance): consumer repositories apply the policy atomically from the SSOT.
 
 ## See also
 
 - [`permissions.py`](../../../hsync_common/permissions.py) — the SSOT: masks,
   `mode_to_octal`, `sanitize_remote_permissions`, `octal_to_mode`.
-- `hsync-client/hsync_client/utils.py` (`_apply_permissions`, `set_permissions`,
-  `set_permissions_on_dir`) and `hsync-server/hsync_server/api/utils.py`
-  (`set_permissions`, `set_directory_permissions`) — apply-side wiring.
+- `hsync-client/hsync_client/utils/permissions.py` (`_apply_permissions`,
+  `set_permissions`, `set_permissions_on_dir`),
+  `hsync-server/hsync_server/api/fs_metadata.py` (`set_permissions`,
+  `set_directory_permissions`) and
+  `hsync-server/hsync_server/api/paths.py::chmod_within` — apply-side wiring.
 - Reference behaviour: rsync `--perms`/`-a` + `--fake-super`; Syncthing
   `lib/scanner/walk.go` (`CreateFileInfo`, mask to `fs.ModePerm` = `0o777`).

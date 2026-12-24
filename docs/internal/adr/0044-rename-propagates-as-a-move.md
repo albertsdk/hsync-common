@@ -6,22 +6,22 @@
 ## Context
 
 A rename is a content-preserving operation, but a sync engine only observes its
-two halves: one path disappears and another appears. Both transports already
-propagated a *live* rename as a move (a `renamed` WebSocket event in server
-mode, `PATCH …/files?src&dst=` on the p2p master), yet a rename performed while
-the peer was **not watching** — offline, during a one-shot run, or through a
-watcher that cannot observe moves (an Android SAF tree) — reached the reconcile
-loop as a tombstone-confirmed `delete_remote` plus an `upload`. The file was
-then deleted on the peer and re-sent in full: the single most expensive way to
+two halves: one path disappears and another appears. A *live* rename travels as
+a move on both transports (a `renamed` WebSocket event in server mode,
+`PATCH …/files?src&dst=` on the p2p master), but a rename performed while the
+peer is **not watching** — offline, during a one-shot run, or through a watcher
+that cannot observe moves (an Android SAF tree) — reaches the reconcile loop as a
+tombstone-confirmed `delete_remote` plus an `upload`. Executed as such, the file
+is deleted on the peer and re-sent in full: the single most expensive way to
 express "the same bytes, another name".
 
 The information needed to do better was already in hand: the remote listing
 advertises `sha256sum` + `size`, and the local scan computes the same hash, so
 the two halves of a rename are recognisable without any extra round trip.
 
-The receiving side had the mirror optimisation already (`split_rename_pairs` +
-`_apply_local_rename`: a tombstone-confirmed delete plus a download of identical
-content becomes one local `os.replace`), which made the asymmetry visible.
+The receiving side has the same shape: a tombstone-confirmed delete plus a
+download of identical content is one local `os.replace`
+(`split_rename_pairs` + `_apply_local_rename`).
 
 ## Decision
 
@@ -29,7 +29,7 @@ content becomes one local `os.replace`), which made the asymmetry visible.
 every vacated path with a new path carrying the same `(sha256, size)` and, for
 the outbound direction, asks the peer to move its own copy over
 `PATCH …/files?src=&dst=`. One contract covers the central server and the p2p
-master — the server endpoint was added rather than inventing a second shape.
+master, which expose the same request shape.
 
 The move is **causal, not merely physical**, so offline peers converge too:
 
@@ -83,7 +83,8 @@ confirmation shows and the plan the run executes cannot disagree (ADR-0043).
 ## References
 
 - Server endpoint: `hsync-server/hsync_server/api/files/rename.py::rename_file`
-- P2P master: `hsync-client/hsync_client/p2p/server.py::P2PEndpointMixin._handle_rename`
+- P2P master: `hsync-client/hsync_client/p2p/endpoints/mutation.py`
+  (`_handle_rename`, mixed into `P2PEndpointMixin`)
 - Client action: `hsync-client/hsync_client/transfer/upload.py::rename_file_remote`
 - Pairing (shared with the preview): `hsync-client/hsync_client/sync/tombstones.py::split_rename_pairs`
 - Cycle wiring: `hsync-client/hsync_client/sync/tombstones.py::_apply_remote_rename`,

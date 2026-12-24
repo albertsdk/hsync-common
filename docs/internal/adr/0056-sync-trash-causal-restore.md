@@ -5,13 +5,11 @@
 
 ## Context
 
-A deletion applied by the engine is a hard `unlink`:
-`hsync_client/sync/deletions.py::_apply_deletions` removes the local copy and records a
-causal deletion marker (ADR-0003). Nothing survives the call, and the product
-offers no restore path (`hsync-client/docs/conflict-resolution.md`). The
-confirmation dialog in `hsync-desktop` is therefore the only human gate on an
-irreversible operation, which pushes the front-end towards confirming more than
-it should (the routine, non-destructive plan included).
+A causal deletion marker (ADR-0003) records that a file was removed, not its
+bytes. An engine that simply unlinked them would offer no restore path, leaving
+the confirmation dialog in `hsync-desktop` as the only human gate on an
+irreversible operation and pushing the front-end towards confirming more than it
+should (the routine, non-destructive plan included).
 
 Deletions themselves are already causal and correct: a tombstone proves the
 removal is intentional, so an offline peer does not resurrect the file, and a
@@ -33,6 +31,10 @@ A deletion applied by the engine **moves the bytes** into a device-local trash
 store instead of unlinking them, and a restore is a plain file write that the
 causal model resolves.
 
+* **Scope**: the store is on by default and `--no-trash` turns it off. A
+  recursive directory deletion parks at most `TREE_TRASH_MAX_FILES` files and
+  `TREE_TRASH_MAX_BYTES`, and logs how many keep no copy. Engine artifacts and
+  the `.hsynckeep` sentinel carry no user bytes and get no entry.
 * **Location**: under the installation state dir (ADR-0025), never inside the
   synced folder — `<trash root>/<folder id>/<entry id>/`, with `entry.json` and
   `payload/<relpath>`. `HSYNC_TRASH_DIR` relocates the root. Keeping the store
@@ -67,16 +69,15 @@ causal model resolves.
   on device B's trash.
 * `--trash-max-size`/retention bound the store per installation (one budget
   across folders), so N shares cannot each fill the same volume.
-* Symlinks and special files are still deleted outright: their "content" is a
+* Symlinks and special files are deleted outright: their "content" is a
   target outside the store, and moving the link would preserve nothing the user
   can recover.
-* Front-ends get one contract instead of the layout: `hsync trash list --json`
-  returns `[{entry_id, path, size, deleted_at, origin, cid, bucket}]`, the shape
-  the desktop and Android mirror. Front-ends also inherit the guards (an entry
-  whose destination exists is never overwritten, a `download-only` folder
-  refuses the restore); the desktop's system-trash action is subsumed, since a
-  delete that bypasses the store has no coherent restore.
-* Follow-up obligations: man page, `docs/configuration.md`, the WD OS5 web UI
-  (`trash.php`) and the Android mirror read the same `TrashEntry` shape; a
-  restore into a `download-only` folder must be refused (the mirror rule would
-  delete it again).
+* Front-ends get one contract instead of the layout: the `hsync trash` verbs
+  (`list`, `add`, `restore`, `empty`, `stats`, `prune`). `list --json` returns
+  `[{entry_id, path, size, deleted_at, origin, cid, bucket, payload_present}]`,
+  the shape the desktop and Android mirror. A front-end's own delete goes through
+  `trash add` (origin `user`), since a delete that bypasses the store has no
+  coherent restore. Front-ends also inherit the guards: an existing destination
+  is replaced only with `--force`, which parks it in the trash first, and a
+  `download-only` folder refuses the restore (the mirror rule would delete the
+  file again).

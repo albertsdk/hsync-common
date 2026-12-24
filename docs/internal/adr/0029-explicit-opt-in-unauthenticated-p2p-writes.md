@@ -7,11 +7,11 @@
 
 TLS with a self-signed certificate protects p2p traffic in transit, and TOFU
 pins the endpoint after first use, but neither grants a peer permission to
-mutate the master's bucket. [ADR-0020](0020-p2p-security-model.md) establishes
-the shared p2p key as write authorization. Interactivity must not be treated as
-authorization: it is local process state, not evidence the master can
-authenticate or authorize the remote peer, and it does not provide a safe
-server-side default.
+mutate the master's bucket. The shared p2p key is that permission
+([ADR-0020](0020-p2p-security-model.md) gives the threat model).
+Interactivity must not be treated as authorization: it is local process state,
+not evidence the master can authenticate or authorize the remote peer, and it
+does not provide a safe server-side default.
 
 p2p peer-assisted download adds more read-only endpoints and makes the
 read/write boundary more visible. No-key reads must continue to work on an
@@ -22,8 +22,9 @@ sides deliberately enable the dangerous mode.
 
 We will use this p2p mutation policy:
 
-1. When a p2p key is configured, every mutating request requires the matching
-   Bearer key. The unauthenticated-write setting is ignored and cannot bypass a
+1. When a p2p key is configured, every mutating request requires the Bearer
+   peer token derived from it for the master's certificate; the key itself never
+   travels. The unauthenticated-write setting is ignored and cannot bypass a
    configured key.
 2. When no p2p key is configured and `allow unauthenticated writes` is false
    (the default), read endpoints, health/time, source lookup, and read-only
@@ -46,9 +47,10 @@ The settings are explicit and disabled by default:
 Python and the corresponding persisted advanced setting on Android. Their UI
 and CLI presentation must label the mode as dangerous.
 
-The TLS, TOFU, p2p-key, rendezvous-trust, and strict-pairing decisions are
-defined by [ADR-0020](0020-p2p-security-model.md); this record defines the
-write-authorization policy that complements them.
+The threat model is [ADR-0020](0020-p2p-security-model.md), and certificate
+trust is decided by [ADR-0040](0040-p2p-master-trust-policy.md) for the master
+and ADR-0036 for the rendezvous; this record defines the write-authorization
+policy that complements them.
 
 ## Consequences
 

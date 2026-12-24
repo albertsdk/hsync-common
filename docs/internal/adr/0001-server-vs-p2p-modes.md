@@ -24,8 +24,9 @@ We support **two explicit sync modes** behind a shared data/protocol core:
 
 - **Server mode** — clients talk REST + WebSocket to `hsync-server`, the single
   transport hub.
-- **p2p mode** — peers self-discover over mDNS/TXT and **elect a master**
-  among themselves (see [ADR-0002](0002-p2p-master-election.md)); the elected
+- **p2p mode** — peers discover each other over mDNS/TXT and/or a rendezvous
+  node ([ADR-0039](0039-combined-rendezvous.md)) and **elect a master** among
+  themselves (see [ADR-0002](0002-p2p-master-election.md)); the elected
   master is the transport coordinator (who hosts the HTTPS/WSS hub and relays
   events) for that bucket.
 

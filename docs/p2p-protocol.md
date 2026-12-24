@@ -913,8 +913,8 @@ self-record runs with `touch=True`), and a peer adopts it by vclock dominance.
 One shared comparator decides every case (`_metadata_only_decision`): with
 trusted clocks a non-comparable (equal/concurrent) version breaks the tie by the
 caller's role, and with no measured clock the advertised raw mtime decides (the
-greater value wins, clamped at the receiver) — clock-free determinism that is
-the same on both replicas.
+greater value wins; a far-future value is rejected, never adopted) — clock-free
+determinism that is the same on both replicas.
 
 A p2p **slave** that touches a file pushes it with
 `PATCH …/files/permissions`. That route carries the ADR-0023 *corrected*
@@ -1107,7 +1107,7 @@ tombstone mutation all use this same matrix.
 TOFU trusts a peer's *first* certificate automatically, which is convenient on a
 trusted network but assumes no attacker was already present at first sighting.
 The p2p master therefore follows the same SSH-style policy as the rendezvous and the
-sync server (`TrustPolicy`, ADR-0035/ADR-0036), resolved by
+sync server (`TrustPolicy`, ADR-0036), resolved by
 `resolve_self_signed_policy` from `--p2p-trust` > `HSYNC_P2P_TRUST` >
 `DEFAULT_SELF_SIGNED_POLICY` (`ask`):
 

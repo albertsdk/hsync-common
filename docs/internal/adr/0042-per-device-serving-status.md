@@ -31,6 +31,10 @@ every per-file row with its coverage.
   ``pending_here`` (its identities the share lacks) and ``pending_there`` (share
   identities it does not hold). It is emitted inside the
   ``comparison_start``/``comparison_end`` bracket, before the per-file rows.
+  A one-way serving device reports ``0`` for the direction it does not apply
+  (``pending_here`` under ``upload-only``, ``pending_there`` under
+  ``download-only``) and marks those per-file rows ``to_download_blocked`` /
+  ``to_upload_blocked``.
 * ``file_status`` carries ``holders`` and ``devices``: how many of the compared
   devices hold the identity. A row is plain *in sync* only when
   ``holders == devices``. It also carries ``synced_at``: the moment this device
@@ -67,11 +71,11 @@ holder count and the per-device tallies come from the same read
 
 ### Costs and limits
 
-- The wire grows by one event per device per pass and two integers per file row.
+- The wire carries one event per device per pass and two integers per file row.
 - The pass keeps one small integer per distinct identity (the per-identity holder
   count); the per-device tallies stay O(devices).
-- A serving pass still has no ``to_delete``/``to_rename`` verdict: it compares
-  identities the devices hold, not the intent to delete.
+- A serving pass carries no deletion or rename verdict
+  ([ADR-0041](0041-serving-side-status-pass-events.md)).
 
 ## References
 

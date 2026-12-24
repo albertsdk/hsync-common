@@ -29,7 +29,8 @@ of the page**:
 
 - **Login exchanges an admin token for a session** (`REST_ADMIN_SESSION_PATH`).
   The token is verified exactly like a Bearer token (same failed-attempt budget),
-  must belong to an `admin` account and is never stored. The answer sets the
+  must belong to an `admin` account, must be its active key (a rotated-out key
+  still in its grace window is refused) and is never stored. The answer sets the
   opaque `ADMIN_SESSION_COOKIE`: `HttpOnly`, `Secure`, `SameSite=Strict`,
   `Path=/`. The server keeps only the SHA-256 of the session id, in memory: one
   process serves a state directory (instance lock), and a restart asks the
@@ -52,7 +53,8 @@ of the page**:
   cookie-authenticated request) answers only to `HSYNC_ADMIN_ALLOWED_NETWORKS`,
   and **to loopback only when that list is empty**.
 - **Response hardening** on console pages: a strict `Content-Security-Policy`
-  (`'self'` only, no inline script, `frame-ancestors 'none'`),
+  (`'self'` only, plus `data:` images; no inline script;
+  `frame-ancestors 'none'`),
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`; every asset
   is self-hosted.
 - **On by default** (`HSYNC_WEBUI_ENABLED`): the network gate limits it to

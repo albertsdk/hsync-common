@@ -16,25 +16,30 @@ Options:
 - **Tus protocol** — an open standard for resumable uploads over HTTP with
   `Upload-Offset` and `PATCH`. Well-designed but adds a separate protocol
   layer and is overkill for a single-server deployment.
-- **Custom `Content-Range` + temp files** — use standard HTTP `Content-Range`
-  header to resume partial uploads, write to a temporary file, and atomically
-  rename on completion. Simpler, uses existing HTTP infrastructure.
+- **Offset form field + partial files** — the client asks how many bytes the
+  server holds, sends the rest in an ordinary multipart upload, and the server
+  atomically renames the completed file.
 - **Chunked upload with separate endpoint** — split into chunks, upload each,
-  then a final "assemble" call. Adds state management and an extra endpoint.
+  then a final "assemble" call. Adds state management and an assembly step.
 
 ## Decision
 
-We will support **resumable uploads via `Content-Range` with atomic file rename**,
+We will support **resumable uploads by byte offset with atomic file rename**,
 implemented in `api/files/upload.py`:
 
-- The client sends `Content-Range: bytes X-Y/Z` to resume from offset X.
-- The server writes to a **temporary file** (`{filename}.partial`) in the
-  bucket directory, appending to it if it already exists (resume).
-- On receiving the final chunk (range end ≥ file size), the server computes
-  SHA-256, verifies it matches the client-provided checksum, and **atomically
-  renames** `.partial` → final filename via `os.replace()`.
-- If the checksum doesn't match, the `.partial` file is deleted and the client
+- The client probes `GET …/files/upload-status` (name, checksum, size), which
+  answers `complete`, `resumable` with the offset, or `new`.
+- It then POSTs the multipart upload with the `offset` and `size` form fields,
+  sending the bytes from `offset` on.
+- The server appends to a **partial file** (`PARTIAL_DOWNLOAD_SUFFIX`, `.part`)
+  beside the destination, under a per-path lock. It answers `202` while the file
+  is incomplete, or with the true offset when the client's one does not match.
+- On the final chunk, the server verifies the SHA-256 against the
+  client-provided checksum and **atomically renames** the file into place via
+  `os.replace()`.
+- If the checksum doesn't match, the partial file is deleted and the client
   must restart.
+- Compressed uploads are not resumable: the full payload is sent in one request.
 - The server enforces a maximum upload size (`HSYNC_MAX_UPLOAD_SIZE`,
   default 10 GB) and minimum free disk space (`HSYNC_MIN_FREE_DISK_SPACE`,
   default `500MB`; a size with an explicit unit) before accepting any upload.
@@ -45,18 +50,17 @@ Alternatives rejected:
   state machine, extension negotiation, and server-side metadata storage.
   HSYNC's needs are simpler.
 - **Chunked upload with assemble step**: adds client state (which chunks are
-  done), server state (assembling chunks), and an extra API call. More failure
+  done), server state (assembling chunks), and an assembly call. More failure
   modes for no benefit over a single resumable stream.
 - **No resume support**: unacceptable for mobile clients and large files.
 
 ## Consequences
 
-- **Resume is transparent to the HTTP layer** — standard `Content-Range` header,
-  no new endpoints or protocols.
-- **`.partial` files are cleanup responsibility** — interrupted uploads leave
-  orphaned `.partial` files. The server does not garbage-collect them
-  automatically (they serve as resume state). A manual cleanup or future GC
-  policy may be added.
+- **Resume uses the ordinary upload endpoint** — the only addition is the
+  read-only status probe.
+- **Partial files are cleanup responsibility** — interrupted uploads leave
+  orphaned `.part` files. The server does not garbage-collect them
+  automatically (they serve as resume state).
 - **Atomic rename guarantees consistency** — clients never see a partially
   written file; it either appears complete or not at all.
 - **Checksum verification is the integrity gate** — the server trusts the
@@ -67,5 +71,5 @@ Alternatives rejected:
 
 - [hsync_server/api/files/upload.py](https://github.com/albertsdk/hsync-server/blob/main/hsync_server/api/files/upload.py) —
   implementation.
-- [ADR-0007](0007-content-addressed-storage.md) — SHA-256 hashing for
-  deduplication.
+- [ADR-0007](0007-content-addressed-storage.md) — SHA-256 integrity
+  verification.

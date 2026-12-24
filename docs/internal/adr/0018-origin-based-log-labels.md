@@ -21,9 +21,11 @@ indistinguishable at a glance and force per-role mental translation.
 
 ### D1 — One verb vocabulary
 
-Event stems are limited to `CREATE`, `MODIFY`, `RENAME`, `DELETE`, `SYMLINK`,
-`DEL KEPT`, `KEEP`. There are no role abbreviations: the role is implicit in
-which node produces the line.
+Sync event stems are `CREATE`, `MODIFY`, `RENAME`, `DELETE`, `SYMLINK`,
+`DEL KEPT`, `KEEP`. Prefixed labels outside this set are diagnostics or serving
+lines: `[LOCAL SECURITY]` / `[REMOTE SECURITY]` (unsafe path), `[REMOTE ECHO]`
+(suppressed echo) and `[REMOTE DOWNLOAD]` (bytes served to a peer). There are no
+role abbreviations: the role is implicit in which node produces the line.
 
 ### D2 — The prefix encodes origin, in both modes
 
@@ -57,7 +59,7 @@ mirroring the single `[DOWNLOAD]` line of the inbound path.
 
 - `BaseFileEventHandler._label(name, src_path, dst_path)` computes the prefix
   by reusing the `_origin_cid()` hook (`"REMOTE "` when it returns a CID, else
-  `"LOCAL "`); there is no static per-class `_LOG_PREFIX`. The p2p master's
+  `"LOCAL "`). The p2p master's
   `_origin_cid` peeks the inbound-origin map without consuming it (the
   subsequent `_broadcast_event` still consumes it for echo suppression), so no
   second peek is needed.

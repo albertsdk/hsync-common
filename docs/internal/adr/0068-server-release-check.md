@@ -22,7 +22,7 @@ startup alone could go stale for months.
 
 `hsync-server` performs a **release check only**, never a self-update.
 
-- The lookup is the one the desktop already uses, moved to
+- The lookup is shared with the desktop, in
   `hsync-common/hsync_common/releases.py`: a `HEAD` on the project's pinned
   `releases/latest` redirect, reading the tag from the final URL. No GitHub
   API, no token, no identifier; GitHub never resolves `latest` to a prerelease.

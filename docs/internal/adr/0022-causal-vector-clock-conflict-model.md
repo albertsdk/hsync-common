@@ -25,9 +25,9 @@ Kotlin (`util/Version.kt`).
 ### 2. Causal resolution matrix
 
 `resolve_three_way(local_hash, local_vclock, remote_hash, remote_vclock,
-base_hash)` decides by content identity first, then causal dominance, then a
-deterministic tie-break — never by wall clock (see the source docstring for the
-6-rule matrix).
+base_hash)` decides by content identity first, then the common ancestor (the
+side still equal to `base_hash` yields), then causal dominance, then a
+deterministic tie-break — never by the raw wall clock.
 
 ### 3. Tie-break on true divergence
 
@@ -35,8 +35,9 @@ When clocks are concurrent (true divergence), the version with the higher
 **corrected modification time** (``corrected_mtime``, the local mtime shifted
 by the clock offset measured against the group's clock basis — the server, an
 explicit SNTP source, or the serving node's verified local clock) wins.
-When either side lacks the field or the two values tie, the deterministic
-SHA-256 fallback picks the winner. The losing content is preserved as a
+When either side lacks the field, or the two values differ by no more than
+`CORRECTED_MTIME_TIE_BREAK_BOUND_SECONDS`, the deterministic SHA-256 fallback
+picks the winner. The losing content is preserved as a
 ``_conflicted_copy_`` — the only case for conflict copies (extrema ratio).
 Both sides compute the same winner from the same inputs.
 
@@ -75,20 +76,20 @@ reserves a value from an installation-wide monotonic counter
 (`StateDb.next_counter`, raised by every persisted version and marker clock),
 strictly above everything the node has ever published.
 
-### 7. Capability, not version bump
+### 7. Capability
 
-A `Capability.vector_clocks` is advertised on the authenticated handshakes
-(WS auth, p2p WSS) within the same protocol version (`api/1`, `ws/1`, `p2p/2`).
-Version metadata is attached to file payloads (`FileDict.version`)
-unconditionally by new builds; old peers ignore unknown fields. Absent metadata
-⇒ empty clock, handled natively by the same matrix.
+A `Capability.vector_clocks` is advertised on the handshakes (WS auth, p2p WSS),
+within the protocol versions `api/1`, `ws/1`, `p2p/2`. Version metadata is
+attached to file payloads (`FileDict.version`) whenever a version is recorded.
+Absent metadata ⇒ empty clock, handled natively by the same matrix.
 
 ## Consequences
 
 - Conflict copies appear only on true causal divergence.
-- The raw wall clock is informational only (`ts`); causal decisions use hashes
-  and vector clocks. The chronological tie-break uses only offset-corrected
-  `corrected_mtime` values, never the raw clock (ADR-0023).
+- For content conflicts the raw wall clock is informational only (`ts`): causal
+  decisions use hashes and vector clocks, and the chronological tie-break uses
+  only offset-corrected `corrected_mtime` values (ADR-0023). A metadata-only
+  touch follows ADR-0054.
 - Deletions follow the same causal model: tombstones carry vector clocks
   inherited from the deleted version and ticked by the deleter (ADR 0003).
 - All consumers (server, client, Android) mirror the algorithm; cross-language

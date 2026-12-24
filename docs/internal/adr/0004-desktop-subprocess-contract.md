@@ -19,7 +19,7 @@ rather than log scraping and hard-coded assumptions:
 
 - **Structured events** — the client emits versioned JSON Lines on a dedicated
   channel (`--events-json-fd`) carrying `schema_version`; the desktop consumes
-  *only* these events for state (`role_changed`, `transfer`, `sync_complete`,
+  *only* these events for state (`role`, `transfer`, `sync_complete`,
   `pairing_needed`, …).
 - **Capability rendezvous** — the client prints a capabilities document via
   `--capabilities-json` (assembled by `hsync_common.protocol.capabilities`):
@@ -35,7 +35,8 @@ rather than log scraping and hard-coded assumptions:
 - The CLI surface advertised by `--capabilities-json` is introspected from the
   real subcommands, so it cannot drift from the actual interface.
 - Desktop ↔ client compatibility becomes contract-testable against fixtures
-  rather than against prose; an unknown event/capabilities `schema_version` is
-  rejected explicitly.
+  rather than against prose; an events `schema_version` mismatch is reported as
+  an error, and a capabilities document of an unknown schema is ignored, which
+  leaves every control enabled.
 - New client features are surfaced to the desktop by adding a capability/event,
   not by changing log strings — see [ADR-0005](0005-protocol-versioning.md).

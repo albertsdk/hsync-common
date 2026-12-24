@@ -26,10 +26,9 @@ incorrect.
    token. The master pushes the same snapshot on the WSS control channel and on
    admission. A slave applies only the selected authority's snapshot; it never
    merges local discovery into authoritative membership.
-3. `comparison_start`/`comparison_end` replace the producer-less preview and
-   status-pass pairs. Every burst carries an engine-local `comparison_id`, a
-   `producer` (`preview` or `serving`), and the serving stint/generation. Scoped
-   rows carry the comparison id; applied-cycle rows carry their `plan_id`.
+3. `comparison_start`/`comparison_end` bracket every comparison; the tags that
+   attribute a burst to its producer and serving stint are defined by
+   [ADR-0062](0062-role-transition-drain.md).
 4. The serving pass reports `complete`, `awaiting_inventory`,
    `no_comparable_devices`, `failed` or `cancelled`. Only `complete` marks the
    file tree verified and updates the last-check/sync stamp. An incomplete pass

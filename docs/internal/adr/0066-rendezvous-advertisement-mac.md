@@ -9,12 +9,13 @@ Accepted.
 The `rdv/1` rendezvous relays each peer's election advertisement
 (`server_ready`, `prefer_master`, `never_master`, `inbound`, `epoch`,
 `sync_direction`) so a rendezvous-discovered peer ranks like an mDNS one
-(ADR-0055). On an open bucket anyone may `register`, and the advertisement was
-an unauthenticated claim. One forged `register` with `server_ready` and the
-maximal `epoch` won the election on every client: the real master gave the
-role up, and the group stalled behind a pin prompt (or, under `accept-new`,
-synced against the impostor). The rendezvous node
-cannot authenticate the advertisement because it never holds the group key.
+(ADR-0055). On an open bucket anyone may `register`, so an unsigned
+advertisement is an unauthenticated claim: one forged `register` with
+`server_ready` and the maximal `epoch` would win the election on every client,
+making the real master give the role up and stalling the group behind a pin
+prompt (or, where a first sighting is accepted silently, syncing it against the
+impostor). The rendezvous node cannot authenticate the advertisement because it
+never holds the group key.
 
 ## Decision
 
@@ -31,8 +32,7 @@ cannot authenticate the advertisement because it never holds the group key.
    verifies. Otherwise the peer stays visible (presence, seeding) but is
    non-electable (`server_ready`/`prefer_master`/`inbound` false,
    `never_master` true, `epoch` 0).
-4. The field is optional, so the protocol stays `rdv/1`, as when `epoch` was
-   added.
+4. The field is optional within `rdv/1`.
 5. Producers clamp the leadership term to `EPOCH_MAX`, so a long-lived term
    never leaves the wire domain.
 
@@ -45,8 +45,7 @@ Rejected alternatives:
 
 ## Consequences
 
-- A stranger on an open bucket can no longer take the master role from keyed
-  clients.
+- A stranger on an open bucket cannot take the master role from keyed clients.
 - Keyless clients remain exposed. The documentation tells operators of public
   nodes to configure a group key.
 - mDNS advertisements are not MAC'd. The LAN trust model is unchanged.

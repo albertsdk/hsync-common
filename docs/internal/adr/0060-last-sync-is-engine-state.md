@@ -12,10 +12,9 @@ hour is healthy, a run that failed five minutes ago is not.
 
 HSYNC answers the first at three scales: the link state and the file-set state in
 the status bar, the per-row verdict in the file list, and the per-path verdict in
-the details pane. The moments were missing or owned by the wrong side:
-the per-row "last synced" was stamped by the front-end with its own clock, so it
-was lost on restart and could claim a sync the engine had never recorded, and the
-moment of the last run existed only as a time of day inside one tooltip.
+the details pane. The moments need an owner: a per-row "last synced" stamped by a
+front-end with its own clock is lost on restart and can claim a sync the engine
+never recorded.
 
 A single "last sync" number cannot carry both facts. A run that transfers nothing
 but fails a file must not move the success moment, or the interface dates a sync
@@ -52,10 +51,10 @@ that did not happen.
 - The bar reads "aligned · last sync 3 min ago", the card reads the two absolute
   moments, and the tray repeats the bar while the window is closed — one
   formulation, one test.
-- A restart no longer erases either scale: the per-file stamp comes from the
+- A restart erases neither scale: the per-file stamp comes from the
   causal store, the per-share stamp from the settings.
 - A failed run is visible as a failure instead of being hidden behind a fresh
   timestamp, and the problems badge stays the place where the *reasons* live.
-- The event contract gained a required field, so the envelope version moved with
-  it (`hsync_common/protocol/events.py::EVENTS_SCHEMA_VERSION`) and every producer
-  must supply it: a partial `file_status` cannot be emitted at all.
+- `synced_at` is a required field of `file_status`, so every producer must supply
+  it: a partial `file_status` cannot be emitted at all. The envelope is versioned
+  by `hsync_common/protocol/events.py::EVENTS_SCHEMA_VERSION`.

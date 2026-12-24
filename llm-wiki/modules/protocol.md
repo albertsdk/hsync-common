@@ -33,7 +33,7 @@ consumers never redefine these constants.
   and `index`/`peer_download` are capability tokens; the member list is
   `Capability` / `ALL_CAPABILITIES`.
 
-### `rdv/1` (ADR-0032/0033)
+### `rdv/1` (ADR-0033)
 - Frames are defined once, here, and used by both `hsync-client` and the
   `hsync-rendezvous` daemon; `hsync-rendezvous/protocol-spec/rdv-1.md` holds the
   semantics.
@@ -94,7 +94,7 @@ consumers never redefine these constants.
 - **Burst bracketing**: every `file_status`/`rename_status` burst sits inside
   exactly one of three pairs — `preview_*`, `comparison_*` (a serving device's
   pass, `hsync-client/hsync_client/p2p/master_status.py::MasterSyncStatus.run_now`)
-  or `sync_plan_*` (applied cycle's transfer queue, ADR-0061) — so no consumer
+  or `sync_plan_*` (applied cycle's transfer queue, ADR-0041) — so no consumer
   infers a burst end from quiet periods. Only the preview pair confirms a pending
   sync; the other two never do. `sync_plan_*` announces transfers only (deletes,
   renames, empty dirs have their own events).

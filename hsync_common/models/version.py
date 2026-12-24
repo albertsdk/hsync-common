@@ -213,7 +213,7 @@ def tick_vclock(vclock: dict[str, int] | None, cid: str) -> dict[str, int]:
 
     A node ticks its own counter exactly once per observed local edit, producing
     monotonically increasing clocks (``M:1`` → ``M:2``) so two distinct versions
-    can never alias the same clock (the anti-aliasing invariant, §3.4.7 of
+    can never alias the same clock (the anti-aliasing invariant, §6 of
     ADR-0022). Absent foreign keys are preserved; ``vclock`` is never mutated.
 
     Consumers: ``hsync-client`` (``sync_state.note_local_edit``,
@@ -345,7 +345,7 @@ def resolve_three_way(
 
     Args:
         local_hash: SHA-256 of the local file (None if absent).
-        local_vclock: stored local clock (always honest via self-record, §3.4.7
+        local_vclock: stored local clock (always honest via self-record, §6
             of ADR-0022; None ⇒ empty).
         remote_hash: SHA-256 of the advertised remote file (None if absent).
         remote_vclock: advertised remote clock (None/absent on the wire ⇒ empty).

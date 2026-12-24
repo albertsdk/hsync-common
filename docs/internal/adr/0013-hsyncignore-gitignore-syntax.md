@@ -26,8 +26,10 @@ We will use **gitignore-compatible syntax** for `.hsyncignore` files, placed at
 the root of each sync directory:
 
 - The ignore logic is implemented in `hsync_common.ignore` using
-  `pathspec.PathSpec` (the same library Git uses internally), guaranteeing
-  exact compatibility with `.gitignore` patterns.
+  `pathspec.PathSpec`, a Python implementation of gitignore pattern matching.
+- Three layers apply in order: built-in default patterns (OS cache and editor
+  temporary files), the `.hsyncignore` file, and the extra patterns supplied by
+  the client. The total number of patterns is capped to bound matching cost.
 - Standard gitignore features are supported: `*` wildcards, `**` for recursive
   matching, `/` for root-anchored patterns, `!` for negation, `#` for comments.
 - The file is named `.hsyncignore` (not `.gitignore`) to avoid conflating sync
@@ -48,14 +50,14 @@ Alternatives rejected:
 - **Zero learning curve for developers** — `.hsyncignore` is literally a
   `.gitignore` with a different name. Migration from Syncthing's `.stignore` or
   rsync's `--exclude` is straightforward.
-- **Pattern matching is exact** — the same `pathspec` library Git uses ensures
-  no subtle incompatibilities.
+- **Pattern matching is gitignore-compatible** — `pathspec` follows the
+  documented gitignore semantics, so existing knowledge and pattern lists carry
+  over.
 - **Separate from `.gitignore`** means users must maintain two files if their
   sync and Git ignore lists differ, but this is the correct trade-off: sync
   ignores and VCS ignores are different concerns.
 - **No per-directory `.hsyncignore`** — only the root file is read. This
-  simplifies implementation and avoids ordering/merge complexity. If needed
-  later, nested ignore files could be added without breaking compatibility.
+  simplifies implementation and avoids ordering/merge complexity.
 
 ## See also
 

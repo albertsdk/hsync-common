@@ -1,4 +1,4 @@
-# ADR 0059 — Periodic full check: on by default, `0` to switch it off, watchdog at two intervals
+# ADR 0059 — Periodic full check: engine default on, `0` off, watchdog at two intervals
 
 - **Status:** Accepted
 - **Date:** 2026-01-12
@@ -22,11 +22,13 @@ than one interval, and a warning that is always on carries no information.
 
 ## Decision
 
-1. **Enabled by default, one value.** `hsync_common/defaults.py::RESYNC_DEFAULT`
+1. **Enabled by default in the engine, one value.** `hsync_common/defaults.py::RESYNC_DEFAULT`
    is the single source of truth. The client (`hsync_client/config/constants.py`) and
    the desktop (`hsync_desktop/config.py::DEFAULT_RESYNC_INTERVAL`) alias it
    instead of repeating the literal, and a parity test guards the alias. Defaults
    in this family come from the engine, never from a GUI's idea of a safe start.
+   The WD My Cloud package is the deliberate exception: it ships the check off
+   (`HSYNC_INTERVAL=0`) and passes `--interval 0`.
 2. **`0` means "off" everywhere.** `-i 0` and `HSYNC_RESYNC=0` are the same
    statement: `hsync_client/cli/options.py::_require_resync` accepts `0` or
    `RESYNC_MIN..RESYNC_MAX` and nothing in between, and the desktop emits
@@ -48,8 +50,9 @@ than one interval, and a warning that is always on carries no information.
 
 ## Consequences
 
-- The engine default, the GUI field and the NAS package agree on one interval,
-  and a front-end that stores the value also honours it.
+- The engine default and the GUI field agree on one interval, the WD My Cloud
+  package ships the check off on purpose, and a front-end that stores a value
+  also honours it.
 - `-i 0` is the documented way to disable the check, which any packaging layer
   can pass; the interval flag and the environment variable are interchangeable.
 - A genuinely stuck cycle takes twice as long to warn about, and the warning
@@ -57,6 +60,6 @@ than one interval, and a warning that is always on carries no information.
 - Anything that wants a shorter or longer check must say so explicitly: there is
   no ambient fallback left to inherit by accident.
 - The parity test (`hsync-desktop/tests/test_defaults_parity.py`) fails if the
-  desktop ever reintroduces a literal, and
+  desktop introduces a literal, and
   `hsync-client/tests/test_sync_local.py` pins the disabled and 2×-interval
   behaviour of the loop.

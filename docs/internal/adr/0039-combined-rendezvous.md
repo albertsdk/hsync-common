@@ -8,33 +8,34 @@
 A p2p group needs two rendezvous scopes at once: devices on the local network must
 find each other with no external dependency, and devices on different networks
 must find each other through the `rdv/1` rendezvous node
-([ADR-0032](0032-rdv-protocol.md)). A client is frequently in both
-situations at the same time — for example a laptop on the home LAN that also
-needs to reach a peer elsewhere. Rendezvous was selected as one of two
-**mutually exclusive** plans: with a rendezvous configured the mDNS plan did not
-run, so a node on the local network was invisible to a rendezvous-configured peer
-on the same network unless both were registered with the node and the NAT offered
-a hairpin route, and every local sync paid a round trip through the rendezvous.
+([ADR-0033](0033-rdv-frame-models-in-hsync-common.md)). A client is frequently in
+both situations at the same time — for example a laptop on the home LAN that also
+needs to reach a peer elsewhere. Making the two sources **mutually exclusive**
+would hide a node on the local network from a rendezvous-configured peer on the
+same network unless both were registered with the node and the NAT offered a
+hairpin route, and every local sync would pay a round trip through the node.
 
-The two sources already agree on the contract: mDNS TXT and the `rdv/1`
-`register` carry the same election advertisement (the same fields are relayed
-verbatim by the node), and both are unauthenticated hints with the identity
-established by certificate pinning. Nothing in the election or the data plane
-requires the sources to be exclusive; only the plan selector did.
+The two sources agree on the contract: mDNS TXT and the `rdv/1` `register` carry
+the same election advertisement (relayed verbatim by the node), and both are
+hints, with the identity established by certificate pinning (the relayed election
+fields also carry a MAC when a group key is set,
+[ADR-0066](0066-rendezvous-advertisement-mac.md)). Nothing in the election or the
+data plane requires the sources to be exclusive.
 
 ## Decision
 
 We will run both sources together when a rendezvous is configured, over **one
 shared** peer state:
 
-1. `build_rendezvous_plan` returns `MdnsRendezvous` when no rendezvous is set, and a
-   new `HybridRendezvous` (mDNS + `RdvRendezvous`) when one is — the single
-   decision point, unchanged in shape for the sync core, which still sees only
-   the `RendezvousPlan` surface.
-2. Both plans run over **one** `PeerManager`: `RendezvousPlanState.create_peer_manager`
+1. `build_rendezvous_plan` returns `MdnsRendezvous` when no rendezvous server is
+   set. With servers it builds one `RdvRendezvous` per server (combined by
+   `MultiRdvRendezvous` when there are several) and wraps it with mDNS in a
+   `HybridRendezvous`, unless mDNS is switched off (`MDNS_ENABLED`). It is the
+   single decision point: the sync core only sees the `RendezvousPlan` surface.
+2. The plans run over **one** `PeerManager`: `RendezvousPlanState.create_peer_manager`
    is the single construction point, `start(peer_manager=...)` lets a plan adopt
-   a shared instance, and the hybrid builds the manager once and injects it into
-   both. A peer seen through both sources is one candidate, so the election sees
+   a shared instance, and the combining plan builds the manager once and injects
+   it. A peer seen through several sources is one candidate, so the election sees
    one set; the authoritative device roster is produced separately by the serving
    master (`GroupPresence`), never by summing discovery sources.
 3. `wait_for_rendezvous` blocks on the shared condition once. The mDNS child owns
@@ -49,36 +50,31 @@ shared** peer state:
    traffic: with a rendezvous the node is "ready" only once its endpoint is
    registered with the node (mDNS has no separate step), preserving the bounded
    readiness wait; a disabled source, which can never publish, is not waited on.
-5. Merging a peer seen through both sources prefers the information each source
-   actually has: the non-empty candidate list wins (`RdvPeer.endpoints` is the
-   full list; mDNS supplies one address), and `Peer.capabilities_known` stops the
-   rendezvous relay — which carries no capability flags — from clearing the TXT
-   capabilities (`compression`, `delta`, `peer_download`) that mDNS advertised.
-6. The `rendezvous` UI event reports `plan: "mdns+rendezvous"` when a rendezvous is
-   configured (`"mdns"` otherwise) and the rendezvous host; the field stays a flat
-   optional string, so no events-schema bump.
+5. Merging a peer seen through several sources keeps what each actually has: each
+   source replaces its own candidate list and `endpoints` is their union, and
+   `Peer.capabilities_known` stops the rendezvous relay — which carries no
+   capability flags — from clearing the TXT capabilities (`compression`,
+   `delta`, `peer_download`) that mDNS advertised.
+6. The `rendezvous` UI event reports `plan` as `"mdns"`, `"mdns+rendezvous"` or
+   `"rendezvous"` (mDNS off) and lists the configured servers in the flat optional
+   `rendezvous` string.
 
-Alternatives rejected: keeping the plans exclusive and documenting the limit
-(the mixed-configuration case is a normal usage, not an error); relaying mDNS
-through the rendezvous (the node is a registry, not a relay).
+Alternatives rejected: keeping the sources exclusive and documenting the limit
+(the mixed-configuration case is a normal usage, not an error); forwarding mDNS
+announcements through the rendezvous (local discovery would depend on a third
+party that it does not need).
 
 ## Consequences
 
-- A rendezvous-configured client is discoverable and discoverable-to both on the
-  local network and across networks; a same-network peer is reached directly
-  (and, behind the same NAT, over the local candidate per
+- A rendezvous-configured client can discover and be discovered both on the local
+  network and across networks; a same-network peer is reached directly (and,
+  behind the same NAT, over the local candidate per
   [ADR-0038](0038-rendezvous-endpoint-candidate-list.md)) instead of by a hairpin
   route through the node.
 - Discovery is merged once and the election is single, because peer state is
   shared rather than duplicated; presence is the serving master's roster.
-- The rendezvous lease cadence (spec `rdv-1.md`: refresh every 30 s) is
-  unchanged; mDNS adds only local broadcast, which does not consume the node's
-  rate budget.
-- Obligations: the single `PeerManager` construction and injection, the presence
-  and readiness composition, the source-aware peer merge, the
-  `rendezvous`-event value, the per-source failure isolation
-  ([ADR-0045](0045-rendezvous-source-degradation.md)), and their tests and
-  documentation.
+- The rendezvous lease cadence follows the spec (`rdv-1.md`: refresh every 30 s);
+  mDNS adds only local broadcast, which does not consume the node's rate budget.
 - The local source is best-effort like any mDNS deployment: where mDNS is blocked
   (AP isolation) the local path is simply absent and the rendezvous path carries
-  the group, as before.
+  the group.

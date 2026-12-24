@@ -27,8 +27,11 @@ the overhead exceeds the savings.
 
 ## Decision
 
-We will use **Zstandard (zstd) at compression level 3** with **adaptive
-thresholds** that vary by context:
+We will use **Zstandard (zstd)** with **adaptive levels and thresholds** that
+vary by context (`compression_level`, `should_compress`):
+
+- **Levels**: `COMPRESSION_LEVEL` for server downloads;
+  `COMPRESSION_LEVEL_FAST` for uploads and p2p, where a client pays the CPU.
 
 - **Algorithm**: Zstandard via the `zstandard` Python library (C extension for
   speed), exposed through `hsync_common.compression`.
@@ -74,8 +77,8 @@ Alternatives rejected:
 - Zstandard requires the `zstandard` Python package on both client and server,
   and the C extension may need compilation on some platforms (pre-built wheels
   cover most).
-- The `compression` capability flag lets clients that don't have zstd installed
-  still sync (just without compression), maintaining compatibility.
+- The `compression` capability flag follows each node's compression setting: a
+  peer with compression disabled still syncs, with uncompressed bodies.
 
 ## See also
 

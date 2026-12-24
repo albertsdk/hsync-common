@@ -52,7 +52,7 @@ the governed code here.
 | [0058 exclusion-reporting](../docs/internal/adr/0058-exclusion-reporting.md) | `hsync_common/ignore.py::IgnoreMatcher.explain`, `::ExclusionReason`; desktop exclusion report |
 | [0059 periodic-full-check](../docs/internal/adr/0059-periodic-full-check.md) | `hsync_common/defaults.py::RESYNC_DEFAULT`; client `hsync_client/sync/cycle.py::periodic_resync` (`0` disables) |
 | [0060 last-sync-is-engine-state](../docs/internal/adr/0060-last-sync-is-engine-state.md) | `hsync_common/protocol/events.py::UiEventDict.synced_at`; source `hsync-client/hsync_client/state/sync_state.py::synced_at_for_relpath` |
-| [0061 applied-sync-plan-events](../docs/internal/adr/0061-applied-sync-plan-events.md) | `hsync_common/protocol/events.py::UiEventName.sync_plan_start`, `::sync_plan_end` |
+| [0041 serving-side-status-pass-events](../docs/internal/adr/0041-serving-side-status-pass-events.md) (applied-sync plan events) | `hsync_common/protocol/events.py::UiEventName.sync_plan_start`, `::sync_plan_end` |
 | [0062 role-transition-drain](../docs/internal/adr/0062-role-transition-drain.md) | client `hsync_client/p2p/master_status.py::MasterSyncStatus.stop`; desktop fail-closed comparison |
 | [0063 coherent-file-metadata-snapshot](../docs/internal/adr/0063-coherent-file-metadata-snapshot.md) | `hsync_common/models/file.py::File.get`; `hsync_common/hashing.py::compute_sha256_stream` |
 | [0064 download-bounded-by-response-framing](../docs/internal/adr/0064-download-bounded-by-response-framing.md) | `hsync_common/constants.py::HEADER_UNCOMPRESSED_SIZE`; client `hsync_client/transfer/download.py` validation |

@@ -23,14 +23,16 @@ We will define one coherent capability-negotiation policy across every channel:
    p2p WSS handshake JSON Schema (`p2p/wss-schema.json`) and golden fixtures
    pin these frames cross-language.
 2. **Every frame of the p2p master⇄slave WSS handshake carries
-   `protocol_version` and `capabilities`.** A mismatch is a hard failure
-   (peer refused), exactly like the WS channel. Hello frames exchange
-   capabilities for coherence only — without a `P2P_KEY` they are **not
-   authenticated** and are logged, never trusted.
+   `protocol_version`, and every frame but the auth rejection carries
+   `capabilities`.** A mismatch is a hard failure (peer refused), exactly like
+   the WS channel. Hello frames exchange capabilities for coherence only —
+   without a `P2P_KEY` they are **not authenticated** and are logged, never
+   trusted.
 3. **The authenticated transport is the authoritative capability source.**
-   The slave adopts the master's capabilities from the auth reply into the
-   transfer gates (`SERVER_COMPRESSION_ENABLED` / `SERVER_DELTA_ENABLED`). The
-   TXT record is a rendezvous-time hint only.
+   The slave seeds the transfer gates (`SERVER_COMPRESSION_ENABLED` /
+   `SERVER_DELTA_ENABLED`) from the master's discovery record (TXT), then
+   overrides them with the capabilities of the auth reply. Without a `P2P_KEY`
+   there is no auth reply and the discovery values stand.
 4. **Intersection semantics, never negotiation**: a feature is used only when
    both sides advertise it; an absent capability degrades the feature (delta →
    full transfer, compression → raw, no clocks → empty clock), never an error.
@@ -42,16 +44,18 @@ We will define one coherent capability-negotiation policy across every channel:
    the conflict/deletion model (ADR-0022/0003), so every build supports them;
    they are negotiated on the authenticated handshake only and carry no
    information on the unauthenticated TXT record, which does not advertise them.
-   The central-server auth reply and the p2p handshake use the same
-   runtime-derived set (`hsync_client.runtime.capabilities.local_capabilities`).
+   The client's WS auth request and the p2p handshake use the runtime-derived
+   set `hsync_client.runtime.capabilities.local_capabilities`; the central
+   server derives the set of its auth reply from its own configuration
+   (`hsync_server/api/events.py`).
 6. **The desktop `CapabilitiesDoc` is NOT a wire mechanism**: it crosses a
    process boundary (binary → GUI) and carries `subcommands` plus the
    per-subcommand `cli_options`; it is not extended into the network handshakes.
 
 Alternatives rejected: negotiating across protocol versions (contradicts
-ADR-0005 — versions hard-fail, only capabilities are flags); trusting the TXT
-record at connection time (it is unauthenticated and staleable — the security
-model treats rendezvous data as "hint, never proof").
+ADR-0005 — versions hard-fail, only capabilities are flags); letting the TXT
+record override the authenticated handshake (it is unauthenticated and
+staleable — the security model treats rendezvous data as "hint, never proof").
 
 ## Consequences
 

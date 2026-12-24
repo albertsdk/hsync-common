@@ -10,8 +10,7 @@ and three clients (Python, desktop, Android). The *app* version and the
 *protocol* version are distinct concerns: a cosmetic app bump must not imply a
 protocol change, and compatibility must be checked against an explicit protocol
 version rather than fuzzy "is this version new enough?" logic — which, across
-independent repos, invites silent drift and ambiguous failures. There is **no
-legacy install base** to keep working.
+independent repos, invites silent drift and ambiguous failures.
 
 ## Decision
 
@@ -21,15 +20,19 @@ capabilities explicit, with a single source of truth in
 
 - Per-channel constants `PROTOCOL_VERSION_REST = "api/1"`,
   `PROTOCOL_VERSION_WS = "ws/1"`, `PROTOCOL_VERSION_P2P = "p2p/2"`, bumped only on
-  a breaking change to *that* channel's wire shape.
+  a breaking change to *that* channel's wire shape. The rendezvous channel's
+  `PROTOCOL_VERSION_RDV` lives in `hsync_common.protocol.rendezvous`
+  ([ADR-0033](0033-rdv-frame-models-in-hsync-common.md)).
 - A mismatched `protocol_version` is a **hard failure** (REST → 426, WS →
   handshake closed, p2p → peer ignored), never a negotiation.
 - A `Capability` registry (`compression`, `tombstones`, `never_master`,
-  `https`, `delta`, `vector_clocks`) carried on the handshake channels as
+  `https`, `delta`, `vector_clocks`, `index`, `publishes_index`,
+  `peer_download`, `readonly_permissions`) carried on the handshake channels as
   **feature flags within the same protocol version** — unknown tokens are
   dropped, never treated as a version conflict.
-- All sides build/parse handshakes via the shared `build_*`/`parse_*` helpers;
-  Android mirrors them in `Protocol.kt` and validates against golden fixtures.
+- All sides build handshakes via the shared `build_*` helpers and read the
+  advertised flags with `decode_capabilities`; Android mirrors them in
+  `Protocol.kt` and validates against golden fixtures.
 
 ## Consequences
 

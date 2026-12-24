@@ -8,17 +8,17 @@
 The server needs to support two distinct communication patterns:
 
 - **File transfer** (upload, download, list, delete): request-response, benefits
-  from HTTP features like `Content-Range` for resumable uploads, `Content-Type`
-  negotiation, and caching headers.
-- **Real-time events** (file added/modified/deleted on another peer): push-based,
-  low-latency, bidirectional, where the server must fan-out notifications to all
-  connected clients for a bucket.
+  from HTTP features like `Range` requests, content negotiation and status
+  codes.
+- **Real-time events** (file added/modified/deleted/renamed on a peer):
+  low-latency and bidirectional — a client reports its changes and the server
+  fans out notifications to all connected clients for a bucket.
 
 A single transport could theoretically handle both, but each has different
 requirements. Options:
 
 - **Pure WebSocket** — multiplex file transfers and events over one WS
-  connection. Works, but loses HTTP caching, range requests, and tooling
+  connection. Works, but loses HTTP range requests and tooling
   (curl, load balancers). Streaming large files over WS frames is less
   efficient than HTTP chunked transfer.
 - **gRPC** — strong typing, bidirectional streaming, HTTP/2 multiplexing.
@@ -36,25 +36,27 @@ We will use **REST for data operations and WebSocket for real-time events**,
 as separate channels:
 
 - **REST endpoints** (`/api/v1/buckets/{bucket}/files/...`) handle upload,
-  download, list, delete. They benefit from HTTP caching (`ETag`/`If-None-Match`
-  for downloads), range requests (`Content-Range` for resumable upload), and
-  standard monitoring (status codes, middleware).
-- **WebSocket** (`/api/v1/buckets/{bucket}/events/{cid}`) is used exclusively
-  for real-time event broadcasting: when client A uploads a file, the server
-  pushes a `file_added` event to clients B and C via their open WebSocket
-  connections.
+  download, list, delete. Downloads honour `Range` requests and carry the
+  content checksum; uploads resume by offset
+  ([ADR-0011](0011-resumable-upload.md)); status codes and middleware give
+  standard monitoring.
+- **WebSocket** (`/api/v1/buckets/{bucket}/events/{cid}`) carries real-time
+  events in both directions: a client sends `added`, `modified`, `deleted`,
+  `renamed` and `symlink` events for its local changes, the server applies them
+  and broadcasts them to the bucket's other clients. File content travels over
+  REST.
 - The WebSocket connection is **authenticated** (first message is a JSON `auth`
   frame with the account token) and **per-bucket** (one WS per bucket per client).
 - The REST API is versioned (`api/v1`) and the WebSocket uses the protocol
   versioning from [ADR-0005](0005-protocol-versioning.md).
   The `v1` in the URL prefix `/api/v1/` corresponds to
   `PROTOCOL_VERSION_REST = "api/1"` ([ADR-0005](0005-protocol-versioning.md)).
-  A bump to `"api/2"` would introduce `/api/v2/` endpoints and retire `/api/v1/`
-  in the same clean breaking change — no deprecation window.
+  A bump to `"api/2"` introduces `/api/v2/` endpoints and retires `/api/v1/` in
+  the same change.
 
 Alternatives rejected:
 
-- **Pure WebSocket**: loses HTTP caching, content negotiation, standard load
+- **Pure WebSocket**: loses range requests, content negotiation, standard load
   balancer support, and the ability to use tools like `curl` for testing.
 - **gRPC**: adds build complexity (protobuf compilation for Python + Kotlin),
   harder debugging, and is overengineered for a single-server deployment.

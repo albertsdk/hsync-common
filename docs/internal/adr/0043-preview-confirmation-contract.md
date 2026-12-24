@@ -19,22 +19,22 @@ carries both paths), but two facts are not:
   A confirmation that promised the wipe would be wrong about the run it describes.
 * **where a deletion happens.** A plan removes files on this device (`to_delete`)
   and, for a proven local removal, copies on the other side (`to_delete_remote`).
-  Both were reported as `to_delete`, so the confirmation called every removal
+  Reporting both as `to_delete` would make the confirmation call every removal
   recoverable from this device's trash.
 * **the deletions the run itself will detect.** The run mints deletion markers for
   tracked files missing from disk (deleted while the engine was stopped, or the
   share is empty), and those markers turn the peer-only copies into remote
-  deletions. A preview that planned with the remote markers alone showed those
-  paths as *downloads*, so the confirmation described a different run.
+  deletions. A preview planning with the remote markers alone would show those
+  paths as *downloads*, so the confirmation would describe a different run.
 
 ## Decision
 
 `preview_skipped` (`reason="deletion_policy"`, `count`, `size`) and
-`preview_warning` / `sync_paused` (`reason`, `deletes`, `local`, `side`) are
-emitted inside the preview cycle, before the per-file rows. A front-end states
-both, and never infers them from the absence of a row. `side` names the guard's
-direction: `local` for deletions held on this device, `remote` for deletions this
-device would send to the others.
+`preview_warning` (`reason`, `deletes`, `local`, `side`) are emitted inside the
+preview cycle, before the per-file rows; an applied cycle reports the same guard
+pause as `sync_paused`. A front-end states both, and never infers them from the
+absence of a row. `side` names the guard's direction: `local` for deletions held
+on this device, `remote` for deletions this device would send to the others.
 
 `file_status` reports a removal on this device as `to_delete` and the copy the run
 removes on the other side as `to_delete_remote`. Only `to_delete` is restorable
@@ -72,7 +72,7 @@ always exact.
 
 ### Costs and limits
 
-- The event vocabulary grew by two preview-only names; a consumer that ignores
+- The event vocabulary carries two preview-only names; a consumer that ignores
   them shows a plan without the policy/guard context (still correct, less informative).
 - The preview repeats the run's offline-deletion scan, so it walks the share and
   reads the state store it would only write during the run.
@@ -82,5 +82,5 @@ always exact.
 ## References
 
 - Wire contract: `hsync-common/hsync_common/protocol/events.py::UiEventName.preview_skipped`
-- Producer: `hsync-client/hsync_client/preview.py::_run_preview`
+- Producer: `hsync-client/hsync_client/sync/preview.py::_run_preview`
 - Consumer: `hsync-desktop/hsync_desktop/preview_summary_dialog.py::PreviewSummaryDialog`

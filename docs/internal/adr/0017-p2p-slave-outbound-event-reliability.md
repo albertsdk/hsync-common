@@ -60,6 +60,11 @@ This makes the reliable `from_closed=True` path win whenever it exists, while
 preserving the fast-path that exists precisely because `on_created` cannot know
 whether a `on_closed` will follow.
 
+On Android the same precedence comes from event coalescing rather than a
+per-file timer: `util/FileEventQueue.kt::FileEventQueue` holds events for its
+debounce window and folds the create and the `CLOSE_WRITE` of one file into a
+single create flagged `fromClosed`.
+
 ### 2. Echo-pair rename caching (404 disambiguation)
 
 The slave records the exact `(src, dst)` pair of every rename it applies locally
@@ -91,9 +96,9 @@ has a *different* pair and is never misclassified as an echo.
   `on_closed` expected).
 - **Spurious `404` `WARNING` on rename echo eliminated**; real divergences
   still surface as `WARNING`.
-- **Uniform principle across clients**: Python (`p2p_websocket.py`) and Android
-  (`P2PSync.kt` + `InboundRenameEchoTracker.kt`) share the exact-pair cache and
-  the defer-to-close behaviour.
+- **Uniform principle across clients**: Python (`hsync_client/p2p/ws/handlers.py`)
+  and Android (`P2PSync.kt` + `InboundRenameEchoTracker.kt`) share the
+  exact-pair cache and the close-event precedence.
 
 ### Costs and limits
 
@@ -110,16 +115,12 @@ has a *different* pair and is never misclassified as an echo.
   complete after a newer one. The periodic resync remains the safety net,
   consistent with the causal resolution model (ADR 0022).
 
-### Follow-up obligations
-
-- Both clients must mirror the behaviour (Python `hsync_client/p2p/ws/`
-  `P2PSlaveFileEventHandler`; Android `P2PSync.kt` + `InboundRenameEchoTracker.kt`).
-- Tests must cover: echo match / wrong-pair / expiry; `404` echo vs divergence;
-  create defer / cancel-on-close / fire-on-no-close; cancel on delete/moved.
-- The slave's deferred-create debug log label (`[LOCAL CREATE]`, see ADR 0018)
-  means "deferred to on_closed"; the log legend documents that semantics.
-
 ## Cross-client deployment constraint
+
+Both clients must mirror the behaviour (Python `hsync_client/p2p/ws/`
+`P2PSlaveFileEventHandler`; Android `P2PSync.kt` + `InboundRenameEchoTracker.kt`).
+The slave's deferred-create debug log label (`[LOCAL CREATE]`, see ADR 0018)
+means "deferred to on_closed"; the log legend documents that semantics.
 
 The defer-to-close upload behaviour and echo-pair rename cache are
 **behavioural**, not wire-format, changes: they are not captured by the golden

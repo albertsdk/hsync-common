@@ -11,14 +11,17 @@ open thousands of WebSocket connections. Rate limiting is essential for
 availability and fair resource allocation.
 
 The server uses per-account tokens ([ADR-0008](0008-client-accounts.md)) but
-rate limiting remains per-IP (the account id is opaque and an attacker can
-mint many tokens). Admin endpoints have a stricter limit. Different endpoints
-have different costs and risk profiles:
+rate limiting is per-IP: the budgets must also cover unauthenticated traffic and
+failed token verifications, which have no account. Different endpoints have
+different costs and risk profiles:
 
 - **Uploads** are the most expensive (disk I/O, SHA-256, potential disk
-  exhaustion) — should be the most restricted.
+  exhaustion) — should be restricted.
 - **Downloads** are cheaper (read-only, kernel-cached) — can be more permissive.
 - **General API** (list, delete, bucket ops) — moderate cost.
+- **Delta transfer** — signature matching is CPU-bound.
+- **Admin and authentication** — account management and token guessing need
+  tight budgets.
 - **WebSocket connections** — long-lived, consume memory and file descriptors.
 - **WebSocket messages** — high-frequency within a connection; a spammy client
   could flood event handlers.
@@ -28,24 +31,32 @@ for uploads.
 
 ## Decision
 
-We will use **tiered per-IP rate limiting** via the `slowapi` library (which
-builds on `limits` and integrates with FastAPI middleware):
+We will use **tiered per-IP rate limiting** (`hsync_server/rate_limiter.py`):
 
-- **Tiers** (configurable via environment variables):
-  - `HSYNC_RATE_LIMIT_DEFAULT`: 500/minute — list, delete, bucket operations.
-  - `HSYNC_RATE_LIMIT_UPLOAD`: 200/minute — file uploads (most restricted due to
-    resource cost).
+- **HTTP tiers**, enforced with `slowapi` (fixed window; `429` with
+  `Retry-After`), configurable via environment variables:
+  - `HSYNC_RATE_LIMIT_DEFAULT`: 500/minute — list, delete, bucket operations
+    and every route without its own tier.
+  - `HSYNC_RATE_LIMIT_UPLOAD`: 200/minute — file uploads.
   - `HSYNC_RATE_LIMIT_DOWNLOAD`: 1000/minute — file downloads (most permissive,
     read-only).
-  - `HSYNC_RATE_LIMIT_WEBSOCKET`: 50/minute — WebSocket connection upgrades.
+  - `HSYNC_RATE_LIMIT_DELTA`: 100/minute — delta transfer endpoints.
+  - `HSYNC_RATE_LIMIT_ADMIN`: 20/minute — each admin endpoint.
+- **Token-bucket budgets** (`hsync_common.ratelimit`):
   - `HSYNC_RATE_LIMIT_WS_MESSAGES`: 10/second — per-connection WebSocket event
     messages.
+  - `HSYNC_RATE_LIMIT_AUTH`: 30/minute — failed token verifications per client
+    network; a valid token costs nothing.
+  - `HSYNC_RATE_LIMIT_BUCKET_PROBE`: 10/hour — bucket names refused to an
+    account because another account holds them.
+- **WebSocket admission** is bounded by concurrent connections
+  (`HSYNC_WS_MAX_CONNECTIONS`, `HSYNC_WS_MAX_CONNECTIONS_PER_IP`), not by a
+  request rate.
+- **Client key**: the IPv4 address or the IPv6 /64 network.
 - **Reverse proxy handling**: `HSYNC_TRUSTED_PROXIES` defines a list of trusted
-  reverse-proxy IPs. `X-Forwarded-For` is honoured **only** when the direct peer
-  is in this list; otherwise the header is ignored to prevent IP spoofing and
-  rate-limit bypass.
-- Limiting uses **token bucket** algorithm (burst allowance with sustained rate
-  enforcement) provided by `slowapi`.
+  reverse-proxy IPs (loopback by default). `X-Forwarded-For` is honoured
+  **only** when the direct peer is in this list; otherwise the header is ignored
+  to prevent IP spoofing and rate-limit bypass.
 
 Alternatives rejected:
 
@@ -55,8 +66,6 @@ Alternatives rejected:
   operations.
 - **Per-bucket limiting**: adds complexity with no clear benefit — all buckets
   share the same disk and network, so per-IP is the right granularity.
-- **Custom token bucket implementation**: `slowapi` is a well-tested FastAPI
-  integration; reinventing it adds maintenance burden.
 
 ## Consequences
 
