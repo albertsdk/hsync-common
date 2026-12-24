@@ -173,9 +173,9 @@ PRECOMPRESSED_EXTENSIONS = frozenset(
 
 
 # Compressor/decompressor instances are NOT safe to share across threads on
-# python-zstandard 0.25.x: concurrent use of a single instance — one-shot
+# python-zstandard: concurrent use of a single instance — one-shot
 # compress() included — corrupts streams and can segfault the process
-# (reproduced empirically with the pinned version; see the concurrency
+# (reproduced empirically; see the concurrency
 # regression test). Construction is the expensive part (tables + context),
 # so instances are cached per *thread* instead of per call: the common
 # pattern (a worker pool where each thread performs many compress or

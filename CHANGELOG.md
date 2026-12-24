@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - OpenAPI snapshot: the admin bucket history is paged (`limit`, `cursor`, `q`; `total`, `next_cursor`) and admin audit entries carry `detail`.
 - `compact_json_str` / `compact_json_bytes` reuse one encoder instead of building one per call: same bytes, about a quarter less time per encoded object.
 - The `transfer_paths` documentation names the server's overwrite snapshot `.backup.part.part`.
+- Dependencies: cryptography 51 (OpenSSL 4.1 in the prebuilt wheels) and zstandard 0.26 (zstd 1.6); the compressed format stays compatible.
 
 ### Security
 
