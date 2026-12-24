@@ -15,7 +15,7 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 | delta | `hsync_common/delta/plan.py::plan_delta_download`, `hsync_common/delta/reconstruct.py::reconstruct_and_verify`, `hsync_common/delta/token_store.py::DeltaTokenStore` | rsync-style matching, planning, rebuild proof, single-use tokens |
 | compression | `hsync_common/compression.py::should_compress`, `::decompress_data` | Zstandard gates/streams |
 | permissions | `hsync_common/permissions.py::apply_remote_permissions` | octal SSOT + receiver-side apply |
-| net / paths | `hsync_common/net.py::normalize_peer_ip`, `hsync_common/path_validation.py::validate_remote_relpath`, `hsync_common/transfer_paths.py::transfer_sidecar` | peer identity, remote-path safety, transfer artifacts |
+| net / paths | `hsync_common/net.py::normalize_peer_ip`, `hsync_common/net.py::source_budget_key`, `hsync_common/path_validation.py::validate_remote_relpath`, `hsync_common/transfer_paths.py::transfer_sidecar` | peer identity, remote-path safety, transfer artifacts |
 | fs | `hsync_common/fs.py::atomic_write_bytes`, `::rmtree_converging`, `hsync_common/symlink_fs.py::materialize_symlink` | durable writes, recovery records, symlinks |
 | upload | `hsync_common/upload_status.py::probe_resumable_upload` | upload-status decision |
 | ignore | `hsync_common/ignore.py::IgnoreMatcher` | `.hsyncignore` matcher |
@@ -141,6 +141,9 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
   and duplicate-identity checks (client master, `hsync_server/rate_limiter.py::resolve_client_ip`,
   rendezvous). `is_loopback_host` backs the server's cleartext-bind guard and the
   rendezvous metrics-bind guard; hostnames other than `localhost` are not loopback.
+- `source_budget_key` is the one budget key (IPv4 address, IPv6 /64) for the
+  server's per-client limits and every rendezvous per-source budget; exact-peer
+  checks (ownership, allowlists) keep the observed address.
 
 ### path_validation (security-critical)
 - **Portable-name policy** (`is_valid_filename`): no `< > : " / \ | ? *`/control

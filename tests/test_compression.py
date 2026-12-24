@@ -17,6 +17,7 @@ from hsync_common.compression import (
     PRECOMPRESSED_EXTENSIONS,
     compress_data,
     compress_file_to_file,
+    compress_to_temp_file,
     compression_level,
     decompress_data,
     decompress_stream,
@@ -268,6 +269,31 @@ class TestCompressionLevel:
 
         assert decompress_data(dst_fast.read_bytes()) == original
         assert decompress_data(dst_default.read_bytes()) == original
+
+
+class TestCompressToTempFile:
+    def test_writes_a_frame_the_caller_owns(self, tmp_path):
+        src = tmp_path / "data.bin"
+        src.write_bytes(b"temp " * 10_000)
+
+        out = compress_to_temp_file(
+            str(src), level=COMPRESSION_LEVEL, prefix="hsync-test-", directory=str(tmp_path)
+        )
+
+        assert os.path.basename(out).startswith("hsync-test-")
+        assert out.endswith(".zst")
+        assert decompress_data(open(out, "rb").read()) == src.read_bytes()
+
+    def test_failure_removes_the_temporary_file(self, tmp_path):
+        with pytest.raises(OSError):
+            compress_to_temp_file(
+                str(tmp_path / "missing.bin"),
+                level=COMPRESSION_LEVEL,
+                prefix="hsync-test-",
+                directory=str(tmp_path),
+            )
+
+        assert list(tmp_path.iterdir()) == []
 
 
 class TestCompressFileToFile:

@@ -1,6 +1,8 @@
 """Tests for hsync_common.net (peer-address normalization)."""
 
-from hsync_common.net import is_loopback_host, normalize_peer_ip
+import pytest
+
+from hsync_common.net import is_loopback_host, normalize_peer_ip, source_budget_key
 
 
 def test_normalize_peer_ip_maps_ipv4_mapped_and_keeps_the_rest():
@@ -25,3 +27,23 @@ def test_is_loopback_host_accepts_localhost_and_loopback_literals():
 def test_is_loopback_host_rejects_wildcards_hostnames_and_empty():
     for host in ("0.0.0.0", "::", "192.168.1.5", "example.test", ""):
         assert is_loopback_host(host) is False, host
+
+
+@pytest.mark.parametrize(
+    ("value", "key"),
+    [
+        ("203.0.113.7", "203.0.113.7"),
+        ("::ffff:203.0.113.7", "203.0.113.7"),
+        ("2001:db8:1:2::1", "2001:db8:1:2::/64"),
+        ("2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:2::/64"),
+        ("fe80::1%eth0", "fe80::/64"),
+        ("unknown", "unknown"),
+        ("", ""),
+    ],
+)
+def test_source_budget_key_is_the_ipv4_address_or_the_ipv6_slash_64(value, key):
+    assert source_budget_key(value) == key
+
+
+def test_source_budget_key_separates_neighbouring_ipv6_networks():
+    assert source_budget_key("2001:db8:1:2::1") != source_budget_key("2001:db8:1:3::1")

@@ -8,6 +8,7 @@ from __future__ import annotations
 import socket
 import ssl
 import threading
+from pathlib import Path
 
 import pytest
 from cryptography import x509
@@ -17,6 +18,7 @@ from hsync_common.ssl_utils import create_service_identity
 from hsync_common.tls_context import (
     disable_certificate_verification,
     fetch_peer_certificate,
+    pinned_ssl_context,
     unverified_ssl_context,
     verified_ssl_context,
 )
@@ -92,3 +94,63 @@ class TestFetchPeerCertificate:
         monkeypatch.setattr("hsync_common.tls_context.socket.create_connection", boom)
         with pytest.raises(OSError, match="connection refused"):
             fetch_peer_certificate("h", 443, unverified_ssl_context(), timeout=1.0)
+
+
+class TestPinnedSslContext:
+    def _identity(self, tmp_path, name="localhost"):
+        return create_service_identity(
+            tmp_path / f"{name}.crt",
+            tmp_path / f"{name}.key",
+            subject_attrs=[x509.NameAttribute(NameOID.COMMON_NAME, name)],
+            san_list=[x509.DNSName(name)],
+            validity_days=1,
+            cert_mode=0o600,
+        )
+
+    def test_requires_certificate_without_hostname_check(self, tmp_path):
+        identity = self._identity(tmp_path)
+        pem = Path(identity.cert_file).read_text(encoding="ascii")
+        context = pinned_ssl_context(pem)
+        assert context.verify_mode == ssl.CERT_REQUIRED
+        assert context.check_hostname is False
+
+    @staticmethod
+    def _handshake(client_context, server_context):
+        c_in, c_out = ssl.MemoryBIO(), ssl.MemoryBIO()
+        s_in, s_out = ssl.MemoryBIO(), ssl.MemoryBIO()
+        client = client_context.wrap_bio(c_in, c_out, server_hostname="localhost")
+        server = server_context.wrap_bio(s_in, s_out, server_side=True)
+        pending = [client, server]
+        for _ in range(20):
+            for side, tx, peer_rx in ((client, c_out, s_in), (server, s_out, c_in)):
+                if side not in pending:
+                    continue
+                try:
+                    side.do_handshake()
+                    pending.remove(side)
+                except ssl.SSLWantReadError:
+                    pass
+                peer_rx.write(tx.read())
+            if not pending:
+                return
+
+    def _server_context(self, identity):
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(identity.cert_file, identity.key_file)
+        return context
+
+    def test_accepts_the_pinned_certificate(self, tmp_path):
+        identity = self._identity(tmp_path)
+        pem = Path(identity.cert_file).read_text(encoding="ascii")
+        self._handshake(pinned_ssl_context(pem), self._server_context(identity))
+
+    def test_rejects_any_other_certificate(self, tmp_path):
+        pinned = self._identity(tmp_path, "pinned")
+        other = self._identity(tmp_path, "other")
+        pem = Path(pinned.cert_file).read_text(encoding="ascii")
+        with pytest.raises(ssl.SSLCertVerificationError):
+            self._handshake(pinned_ssl_context(pem), self._server_context(other))
+
+    def test_invalid_pem_raises(self):
+        with pytest.raises(ssl.SSLError):
+            pinned_ssl_context("not a certificate")

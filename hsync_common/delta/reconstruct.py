@@ -58,6 +58,15 @@ class ReconstructionMismatch(DeltaError):
     error_code = "HSYNC-DELTA-0002"
     default_message = "Delta reconstruction produced unexpected content"
 
+    def reason_and_details(self) -> tuple[str, dict[str, object]]:
+        """Return the mismatch reason and the remaining details.
+
+        The shape of the HTTP 422 body both delta receivers send:
+        ``{"detail": reason, **details}``.
+        """
+        details = dict(self.details)
+        return str(details.pop("reason", MISMATCH_HASH)), details
+
 
 def reconstruct_and_verify(
     base_path: str,

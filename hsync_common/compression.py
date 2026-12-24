@@ -12,8 +12,11 @@ compression functionality, and may extend it with project-specific logic.
 """
 
 from collections.abc import Iterator
+from contextlib import suppress
 from io import BytesIO
+from os import close, remove
 from os.path import getsize, splitext
+from tempfile import mkstemp
 from threading import local
 from typing import IO
 
@@ -390,3 +393,26 @@ def compress_file_to_file(
             while chunk := fin.read(read_size):
                 writer.write(chunk)
     return getsize(dst)
+
+
+def compress_to_temp_file(
+    src: str, *, level: int, prefix: str, directory: str | None = None
+) -> str:
+    """Stream-compress *src* into a new ``.zst`` temporary file; return its path.
+
+    The caller owns the returned file and must delete it. On any failure the
+    temporary file is removed before the error propagates, so a failed
+    compression never leaks a partial frame.
+
+    Consumers: ``hsync-client`` (compressed upload, delta literals on both the
+    client and the p2p master side), tests.
+    """
+    fd, tmp_path = mkstemp(prefix=prefix, suffix=".zst", dir=directory)
+    close(fd)
+    try:
+        compress_file_to_file(src, tmp_path, level=level)
+    except BaseException:
+        with suppress(OSError):
+            remove(tmp_path)
+        raise
+    return tmp_path

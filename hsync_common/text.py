@@ -18,6 +18,8 @@ Currently exposes loguru-safe formatting primitives:
   JSON-compatible object to the canonical compact wire form used across the
   LAN/peer protocol (the ``str`` variant feeds text-frame transports such as
   ``aiohttp`` ``send_str``).
+- :func:`split_csv` splits a comma-separated setting into trimmed, non-empty
+  items.
 """
 
 from __future__ import annotations
@@ -79,3 +81,13 @@ def compact_json_bytes(obj: Any) -> bytes:
     (``protocol.peer_download._fits_encoded_limit``), shared fixtures/tests.
     """
     return compact_json_str(obj).encode("utf-8")
+
+
+def split_csv(value: str | None) -> list[str]:
+    """Split a comma-separated setting into stripped, non-empty items.
+
+    ``None`` and blank input yield an empty list.
+    """
+    if not value:
+        return []
+    return [item.strip() for item in value.split(",") if item.strip()]

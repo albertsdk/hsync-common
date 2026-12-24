@@ -77,9 +77,17 @@ def _split_path_components(path: str) -> list[str]:
 # LRU-1 cache of the *prefix* component split: ``relpath_in_bucket`` / decoded
 # models call :func:`_strip_prefix_components` once per scanned path with the
 # same bucket root, so re-splitting the constant prefix per entry is pure waste.
-# A single entry keeps memory bounded; a concurrent miss just recomputes.
-_last_prefix: str | None = None
-_last_prefix_parts: list[str] = []
+# One tuple ``(prefix, parts, head)`` bound in a single assignment, so a thread
+# never pairs one prefix with another prefix's parts; a concurrent miss just
+# recomputes. ``head`` is ``prefix + "/"`` when the prefix is already in
+# canonical form (the fast path below), else ``None``.
+_last_prefix: tuple[str, list[str], str | None] | None = None
+
+
+def _prefix_entry(prefix: str) -> tuple[str, list[str], str | None]:
+    parts = _split_path_components(prefix)
+    head = prefix + "/" if os.sep == "/" and "/".join(parts) == prefix else None
+    return prefix, parts, head
 
 
 def _strip_prefix_components(path: str, prefix: str) -> str | None:
@@ -102,19 +110,32 @@ def _strip_prefix_components(path: str, prefix: str) -> str | None:
     parsing costs ~12.7 us per call against ~1.0 us here, and it is invoked once
     per path of every scan (``relpath_in_bucket``) and per decoded model.
     """
-    global _last_prefix, _last_prefix_parts
+    global _last_prefix
     if not prefix:
         return None
-    if prefix == _last_prefix:
-        prefix_parts = _last_prefix_parts
+    entry = _last_prefix
+    if entry is None or entry[0] != prefix:
+        entry = _last_prefix = _prefix_entry(prefix)
+    _, prefix_parts, head = entry
+    path = str(path)
+    # Fast path: a canonical prefix followed by a tail with no empty or ``.``
+    # component is exactly the component match below, without splitting and
+    # re-joining the whole path.
+    tail = path[len(head) :] if head is not None and path.startswith(head) else None
+    if (
+        tail is not None
+        and "//" not in tail
+        and "/./" not in tail
+        and not tail.startswith(("/", "./"))
+        and not tail.endswith(("/", "/."))
+        and tail != "."
+    ):
+        relative = tail
     else:
-        prefix_parts = _split_path_components(prefix)
-        _last_prefix = prefix
-        _last_prefix_parts = prefix_parts
-    path_parts = _split_path_components(str(path))
-    if len(path_parts) < len(prefix_parts) or path_parts[: len(prefix_parts)] != prefix_parts:
-        return None
-    relative = "/".join(path_parts[len(prefix_parts) :])
+        path_parts = _split_path_components(path)
+        if len(path_parts) < len(prefix_parts) or path_parts[: len(prefix_parts)] != prefix_parts:
+            return None
+        relative = "/".join(path_parts[len(prefix_parts) :])
     if not unicodedata.is_normalized("NFC", relative):
         relative = unicodedata.normalize("NFC", relative)
     return relative

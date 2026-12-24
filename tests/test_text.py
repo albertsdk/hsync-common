@@ -14,6 +14,7 @@ from hsync_common.text import (
     compact_json_str,
     escape_loguru_markup,
     safe_json_for_log,
+    split_csv,
 )
 
 
@@ -104,3 +105,18 @@ class TestCompactJson:
         with ThreadPoolExecutor(max_workers=8) as pool:
             for _ in range(5):
                 assert list(pool.map(compact_json_bytes, payloads)) == expected
+
+
+class TestSplitCsv:
+    @pytest.mark.parametrize("value", [None, "", "   ", ",", " , ,, "])
+    def test_blank_input_yields_empty_list(self, value):
+        assert split_csv(value) == []
+
+    def test_strips_and_drops_empty_items(self):
+        assert split_csv(" a, b ,,c ,") == ["a", "b", "c"]
+
+    def test_single_item(self):
+        assert split_csv("only") == ["only"]
+
+    def test_keeps_order_and_duplicates(self):
+        assert split_csv("b,a,b") == ["b", "a", "b"]

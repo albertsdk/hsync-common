@@ -759,6 +759,11 @@ class TestReconstructAndVerify:
 
         assert excinfo.value.details["reason"] == MISMATCH_SIZE
         assert excinfo.value.details["expected_size"] == 99
+        reason, details = excinfo.value.reason_and_details()
+        assert reason == MISMATCH_SIZE
+        assert "reason" not in details
+        assert details["expected_size"] == 99
+        assert excinfo.value.details["reason"] == MISMATCH_SIZE  # the exception is untouched
 
     def test_is_a_delta_error(self, tmp_path):
         base = self._base(tmp_path)

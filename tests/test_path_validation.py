@@ -3,6 +3,8 @@
 import os
 from pathlib import Path
 
+import pytest
+
 from hsync_common.path_validation import (
     FORBIDDEN_FILENAME_CHARS,
     FORBIDDEN_PATH_CHARS,
@@ -23,6 +25,7 @@ from hsync_common.path_validation import (
     is_valid_filename,
     is_valid_group_name,
     links_stay_confined,
+    normalize_group_name,
     open_within,
     resolve_within,
     safe_resolve_path,
@@ -230,6 +233,17 @@ class TestGroupName:
         assert not is_valid_group_name("home/1")
         assert not is_valid_group_name("home group")
         assert not is_valid_group_name("home\x00")
+
+    def test_normalize_strips_a_valid_name(self):
+        assert normalize_group_name("  home  ") == "home"
+
+    @pytest.mark.parametrize("blank", [None, "", "   "])
+    def test_normalize_maps_blank_to_none(self, blank):
+        assert normalize_group_name(blank) is None
+
+    def test_normalize_refuses_an_invalid_name(self):
+        with pytest.raises(ValueError, match="starting with a letter or digit"):
+            normalize_group_name("-home")
         assert not is_valid_group_name("x" * (MAX_GROUP_NAME_LENGTH + 1))
 
 

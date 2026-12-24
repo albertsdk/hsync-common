@@ -254,6 +254,13 @@ class TestConflictedCopyName:
         name = conflicted_copy_name("/b/f.txt", "a/../b " + "x" * 40, "ts")
         assert name == "/b/f_conflicted_copy_ts_a..b" + "x" * 28 + ".txt"
 
+    def test_timestamp_defaults_to_now(self, monkeypatch):
+        monkeypatch.setattr(
+            "hsync_common.models.arbitration.conflict_timestamp", lambda: "20250101T000000Z"
+        )
+        name = conflicted_copy_name("/b/f.txt", CID_A)
+        assert name == f"/b/f_conflicted_copy_20250101T000000Z_{CID_A}.txt"
+
     def test_unknown_cid_falls_back(self):
         assert conflicted_copy_name("/b/f.txt", None, "ts") == "/b/f_conflicted_copy_ts_unknown.txt"
 
