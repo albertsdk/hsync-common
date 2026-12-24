@@ -66,6 +66,15 @@ consumers never redefine these constants.
   schema pattern. The group key never travels. Vectors: `p2p-peer-token` fixture;
   Kotlin mirror `hsync-android/app/src/main/java/com/hsync/android/util/PeerToken.kt::PeerToken`.
 
+### Tunnel framing (`relay_tunnel.py`)
+- `hsync_common/protocol/relay_tunnel.py::encode_substream` /
+  `::decode_substream_header`: the 9-byte `kind|stream id|length` header that
+  multiplexes REST + WSS connections over one relayed or direct tunnel
+  (`DATA`/`CLOSE`/`PING`, payload ≤ `SUBSTREAM_MAX_PAYLOAD` = 64 KiB). The node
+  never parses it; peers must agree byte for byte. Vectors: `p2p-relay-substream`
+  fixture; consumers `hsync-client` (`p2p/transport/tunnel.py`) and the Android
+  mirror.
+
 ### Rendezvous fixtures
 - `build_rdv_fixtures` validates every valid frame through its adapter and fails
   if the models accept an invalid vector. `scripts/sync_protocol_mirrors.py`

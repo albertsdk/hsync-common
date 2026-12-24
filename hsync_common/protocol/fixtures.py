@@ -70,6 +70,14 @@ from .peer_download import (
 )
 from .rdv_fixtures import FIXTURE_ADV_KEY, REGISTER_ADVERTISEMENT, build_rdv_fixtures
 from .rdv_tokens import advertisement_mac, derive_bucket_token
+from .relay_tunnel import (
+    SUBSTREAM_CLOSE,
+    SUBSTREAM_DATA,
+    SUBSTREAM_HEADER,
+    SUBSTREAM_MAX_PAYLOAD,
+    SUBSTREAM_PING,
+    encode_substream,
+)
 from .tls_trust import TrustPolicy, evaluate_tls_trust, resolve_auto_policy
 from .transfer_progress import build_p2p_file_progress
 
@@ -542,6 +550,49 @@ def _rendezvous_bucket_token_vectors() -> dict[str, Any]:
             }
             for node_fp in _TOKEN_NODE_FPS
             for bucket in ("shared", "photos")
+        ],
+    }
+
+
+def _relay_substream_vectors() -> dict[str, Any]:
+    """Tunnel substream framing vectors (``relay_tunnel``), encode and decode.
+
+    ``frames`` encode and decode both ways; ``invalid_headers`` must make the
+    receiver tear the tunnel down (``decode_substream_header`` is ``None``).
+    """
+    frames = (
+        ("data", SUBSTREAM_DATA, 0, b"client-hello"),
+        ("data-high-id", SUBSTREAM_DATA, 0xFFFFFFFF, b"\x00\xff"),
+        ("data-max-payload", SUBSTREAM_DATA, 7, b"\xab" * SUBSTREAM_MAX_PAYLOAD),
+        ("close", SUBSTREAM_CLOSE, 3, b""),
+        ("ping", SUBSTREAM_PING, 0, b""),
+        ("unknown-kind", 9, 1, b"skip"),
+    )
+    oversize = SUBSTREAM_HEADER.pack(SUBSTREAM_DATA, 1, SUBSTREAM_MAX_PAYLOAD + 1)
+    return {
+        "header_size": SUBSTREAM_HEADER.size,
+        "max_payload": SUBSTREAM_MAX_PAYLOAD,
+        "kinds": {"data": SUBSTREAM_DATA, "close": SUBSTREAM_CLOSE, "ping": SUBSTREAM_PING},
+        # ``encoded_hex`` is the whole frame; the max-payload frame, too large to
+        # inline, is ``payload_len`` copies of the ``payload_fill_hex`` byte.
+        "frames": [
+            {
+                "name": name,
+                "kind": kind,
+                "stream_id": stream_id,
+                "payload_len": len(payload),
+                "payload_sha256": sha256(payload).hexdigest(),
+                "header_hex": SUBSTREAM_HEADER.pack(kind, stream_id, len(payload)).hex(),
+                "encoded_hex": (
+                    encode_substream(kind, stream_id, payload).hex() if len(payload) <= 64 else None
+                ),
+                "payload_fill_hex": payload[:1].hex() if len(payload) > 64 else None,
+            }
+            for name, kind, stream_id, payload in frames
+        ],
+        "invalid_headers": [
+            {"name": "oversize-length", "header_hex": oversize.hex()},
+            {"name": "short-header", "header_hex": oversize[:-1].hex()},
         ],
     }
 
@@ -1027,6 +1078,7 @@ def build_fixtures() -> dict[str, dict[str, Any]]:
         "p2p-rendezvous-adv-mac": _rendezvous_adv_mac_vectors(),
         "p2p-rendezvous-bucket-token": _rendezvous_bucket_token_vectors(),
         "p2p-peer-token": _peer_token_vectors(),
+        "p2p-relay-substream": _relay_substream_vectors(),
         "causal-resolution-scenarios": _causal_resolution_scenarios(),
         "causal-tombstone-scenarios": _causal_tombstone_scenarios(),
         "ntp-targets-scenarios": _ntp_targets_scenarios(),

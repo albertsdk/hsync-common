@@ -14,8 +14,9 @@ the same golden fixtures.
 | Full-download checksum header | `hsync_common.constants.HEADER_CHECKSUM_SHA256` (`X-Checksum-SHA256`) |
 | Election algorithm | `hsync_common.protocol.p2p` (`rank_election_candidates`, `elect_master`, `election_sort_key`) |
 | Pairing / trust policy | `hsync_common.protocol.pairing` (`evaluate_pin`, `p2p_write_requires_key`) + `hsync_common.protocol.tls_trust` (`TrustPolicy`, `evaluate_tls_trust`, `resolve_self_signed_policy`) |
+| Tunnel substream framing | `hsync_common.protocol.relay_tunnel` (`encode_substream`, `decode_substream_header`) |
 | Kotlin mirror | `com.hsync.android.p2p.Election`, `com.hsync.android.p2p.Pairing`, `com.hsync.android.data.api.Protocol` |
-| Cross-language scenarios | `protocol/fixtures/p2p-election-scenarios.json`, `protocol/fixtures/p2p-pairing-scenarios.json`, `protocol/fixtures/p2p-sources-*.json`, `protocol/fixtures/p2p-wss-*.json`, `protocol/fixtures/p2p-peer-token.json` |
+| Cross-language scenarios | `protocol/fixtures/p2p-election-scenarios.json`, `protocol/fixtures/p2p-pairing-scenarios.json`, `protocol/fixtures/p2p-sources-*.json`, `protocol/fixtures/p2p-wss-*.json`, `protocol/fixtures/p2p-peer-token.json`, `protocol/fixtures/p2p-relay-substream.json` |
 
 ## mDNS / TXT record
 
@@ -142,6 +143,17 @@ data plane itself, pairing the elected master with the requester over the same
   own `listen_port` (`RelayAcceptor`, started and stopped with the serving role).
   Logs and UI keep showing the master's real address: only the transport is
   loopback.
+- **Substream framing.** One paired stream carries every connection of the sync
+  cycle: the peers multiplex them with the header
+  `kind (1) | stream id (4, BE) | payload length (4, BE) | payload`
+  (`hsync_common.protocol.relay_tunnel`; vectors in `p2p-relay-substream.json`).
+  `DATA` (1) carries at most 64 KiB of one connection, and the serving side opens
+  its local connection to `listen_port` lazily on a stream id's first `DATA`;
+  `CLOSE` (2) ends a connection in both directions and its id is never reused in
+  that tunnel; `PING` (3, stream id `0`, empty) is the keepalive and is ignored on
+  receipt. A header announcing more than 64 KiB ends the whole tunnel; an unknown
+  kind is read and dropped, never delivered to a connection. The node never
+  parses this layer, and the direct tier below uses the same framing.
 - **Session idle, not directional.** Both client sides treat a relayed session
   as idle only when no byte moves in *either* direction for the idle timeout: a
   long unidirectional upload — whose HTTP reply arrives only once the request
