@@ -4,6 +4,7 @@ import io
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 import zstandard as zstd
@@ -282,7 +283,7 @@ class TestCompressToTempFile:
 
         assert os.path.basename(out).startswith("hsync-test-")
         assert out.endswith(".zst")
-        assert decompress_data(open(out, "rb").read()) == src.read_bytes()
+        assert decompress_data(Path(out).read_bytes()) == src.read_bytes()
 
     def test_failure_removes_the_temporary_file(self, tmp_path):
         with pytest.raises(OSError):
