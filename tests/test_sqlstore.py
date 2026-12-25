@@ -44,7 +44,14 @@ class TestOpenStateDb:
             tables = {
                 row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
             }
-            assert {"folders", "buckets", "versions", "tombstones", "counters"} <= tables
+            assert {
+                "folders",
+                "buckets",
+                "versions",
+                "unconfirmed_edits",
+                "tombstones",
+                "counters",
+            } <= tables
             assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_USER_VERSION
             mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
             assert str(mode).lower() == "wal"
@@ -182,9 +189,21 @@ class TestStateDb:
             ts=1.0,
             vclock="{}",
             corrected_mtime=0.0,
+            synced_hash="older",
         )
 
         assert db.reset_folder(bucket_folder) == (1, 0)
+        db.upsert_version(
+            bucket_folder,
+            "k",
+            base_hash="h",
+            version_id="v",
+            origin_cid=None,
+            ts=1.0,
+            vclock="{}",
+            corrected_mtime=0.0,
+        )
+        assert [row["synced_hash"] for row in db.iter_versions(bucket_folder)] == [None]
         assert db.folder_canonical_path(bucket_folder) == "bucket:photos"
         assert db.ensure_bucket_id("photos") == bucket_folder
 

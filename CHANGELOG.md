@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `SyncStateStore.record_local_edit`, `confirm` and `confirmed_hash` keep the last agreed content hash (`synced_hash`, table `unconfirmed_edits`) while no other replica has confirmed a local edit.
+- `filelock.exclusive_lock` holds a cross-process lock for the length of a block.
 - Device names: `device_name.py` holds the grammar, the host-name default and the display form of the human-readable name shown next to a CID; the `device-name-scenarios` fixture pins it across languages.
 - The WebSocket and P2P handshakes and the presence bootstrap require the device name as `label`; an invalid one is refused with `invalid_label` (HTTP 400 on the bootstrap). The CID stays the only identity.
 - UI events about a peer carry `peer_name` next to `peer_cid` when the name is known.
@@ -23,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `compact_json_str` / `compact_json_bytes` reuse one encoder instead of building one per call: same bytes, about a quarter less time per encoded object.
 - The `transfer_paths` documentation names the server's overwrite snapshot `.backup.part.part`.
 - Dependencies: cryptography 51 (OpenSSL 4.1 in the prebuilt wheels) and zstandard 0.26 (zstd 1.6); the compressed format stays compatible.
+
+### Fixed
+
+- `load_or_create_service_identity` creates the keypair under a lock: processes that start together share one identity instead of each creating its own.
 
 ### Security
 

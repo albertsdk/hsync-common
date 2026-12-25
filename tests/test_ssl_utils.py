@@ -2,6 +2,8 @@
 
 import hashlib
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -436,6 +438,19 @@ class TestServiceIdentityOperations:
         assert loaded.created is False
         assert created.fingerprint == loaded.fingerprint
         assert loaded.cert_pem == created.cert_pem
+
+    def test_concurrent_first_starts_share_one_pair(self, tmp_path):
+        """Regression: two starts at the same time each created an identity."""
+        start = threading.Barrier(4)
+
+        def create(_: int) -> str:
+            start.wait()
+            return load_or_create_service_identity(
+                tmp_path / "svc.crt", tmp_path / "svc.key", **self._params()
+            ).fingerprint
+
+        with ThreadPoolExecutor(4) as pool:
+            assert len(set(pool.map(create, range(4)))) == 1
 
     def test_a_partial_pair_is_never_accepted(self, tmp_path):
         cert = tmp_path / "svc.crt"

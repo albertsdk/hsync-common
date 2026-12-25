@@ -1,5 +1,7 @@
 """Tests for hsync_common.models.version (causal vector-clock model, ADR-0022)."""
 
+import pytest
+
 from hsync_common.models.version import (
     FileVersion,
     SyncDecision,
@@ -7,6 +9,7 @@ from hsync_common.models.version import (
     VClockOrder,
     VersionInfo,
     compare_vclocks,
+    confirmed_hash,
     merge_vclocks,
     new_version_id,
     parse_version_info,
@@ -561,6 +564,81 @@ def _version_store(tmp_path, folder_id=_FOLDER):
         folder_id=folder_id,
         canonical_path=str(tmp_path / "bucket"),
     )
+
+
+class TestUnconfirmedEdits:
+    """A local edit keeps the last content both sides agreed on as its ancestor."""
+
+    @staticmethod
+    def _edit(store: SyncStateStore, content: str, counter: int = 2) -> None:
+        store.record_local_edit("a.txt", content, vclock={CID_A: counter}, origin_cid=CID_A)
+
+    def test_an_edit_keeps_the_confirmed_hash_through_a_reload(self, tmp_path):
+        store = _version_store(tmp_path)
+        store.record("a.txt", base_hash="agreed", vclock={CID_A: 1})
+        self._edit(store, "first")
+        self._edit(store, "second", 3)
+        store.save()
+
+        reloaded = _version_store(tmp_path)
+        reloaded.load()
+        assert reloaded.base_hash("a.txt") == "second"
+        assert confirmed_hash(reloaded.get("a.txt")) == "agreed"
+
+    def test_a_file_that_was_never_synced_has_no_confirmed_hash(self):
+        store = SyncStateStore()
+        self._edit(store, "first")
+
+        assert confirmed_hash(store.get("a.txt")) is None
+        assert confirmed_hash(None) is None
+
+    def test_an_edit_back_to_the_confirmed_content_is_confirmed(self):
+        store = SyncStateStore()
+        store.record("a.txt", base_hash="agreed", vclock={CID_A: 1})
+        self._edit(store, "other")
+        self._edit(store, "agreed", 3)
+
+        assert confirmed_hash(store.get("a.txt")) == "agreed"
+        assert "synced_hash" not in (store.get("a.txt") or {})
+
+    @pytest.mark.parametrize("how", ["record", "confirm"])
+    def test_a_sync_confirms_the_edit_on_disk_too(self, tmp_path, how):
+        store = _version_store(tmp_path)
+        store.record("a.txt", base_hash="agreed", vclock={CID_A: 1})
+        self._edit(store, "edit")
+        store.save()
+        if how == "record":
+            store.record("a.txt", base_hash="edit", vclock={CID_A: 2})
+        else:
+            assert store.confirm("a.txt", "edit") is True
+        store.save()
+
+        reloaded = _version_store(tmp_path)
+        reloaded.load()
+        assert confirmed_hash(reloaded.get("a.txt")) == "edit"
+
+    def test_confirming_other_content_changes_nothing(self):
+        store = SyncStateStore()
+        self._edit(store, "edit")
+
+        assert store.confirm("a.txt", "something else") is False
+        assert store.confirm("missing.txt", "edit") is False
+        assert confirmed_hash(store.get("a.txt")) is None
+
+    def test_a_rename_carries_the_unconfirmed_edit(self, tmp_path):
+        store = _version_store(tmp_path)
+        store.record("a.txt", base_hash="agreed", vclock={CID_A: 1})
+        self._edit(store, "edit")
+        store.save()
+        store.move("a.txt", "b.txt")
+        store.save()
+
+        reloaded = _version_store(tmp_path)
+        reloaded.load()
+        assert confirmed_hash(reloaded.get("b.txt")) == "agreed"
+        # The old path starts afresh: no ancestor is left behind.
+        reloaded.record("a.txt", base_hash="new", vclock={CID_A: 3})
+        assert confirmed_hash(reloaded.get("a.txt")) == "new"
 
 
 class TestSyncStateStorePersistence:

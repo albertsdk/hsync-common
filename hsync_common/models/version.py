@@ -35,7 +35,7 @@ The persistence layer (:class:`SyncStateStore`) lives in
 import secrets
 from collections.abc import Mapping
 from enum import StrEnum
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from hsync_common.coercion import coerce_int, is_strict_int
 from hsync_common.ids import is_valid_cid
@@ -50,6 +50,7 @@ __all__ = [
     "VClockOrder",
     "VersionInfo",
     "compare_vclocks",
+    "confirmed_hash",
     "merge_vclocks",
     "new_version_id",
     "parse_vclock",
@@ -71,19 +72,34 @@ VCLOCK_MAX_ENTRIES = 256
 
 
 class FileVersion(TypedDict):
-    """Recorded common-ancestor version for a single path (private, never exchanged).
+    """Recorded version of a single path (private, never exchanged).
+
+    ``synced_hash`` is present only while the version is a local edit no other
+    replica has confirmed: ``base_hash`` is then this node's own content and the
+    common ancestor is ``synced_hash`` (:func:`confirmed_hash`).
 
     Consumers: ``hsync-client`` (``sync_state`` store wrapper), ``hsync-server``
     (``versions.py`` per-bucket stores), ``hsync-android`` (``Version.kt``
     ``SyncStateStore`` mirror).
     """
 
-    base_hash: str  # content hash agreed on at the last successful sync
+    base_hash: str  # content hash of this version
     version_id: str  # opaque id of that version (lineage, not content-derived)
     origin_cid: str | None  # peer that authored the version (None if unknown)
     ts: int  # wall-clock timestamp the base was recorded (information only)
     vclock: dict[str, int]  # causal history: node cid -> logical counter
     corrected_mtime: int  # local mtime + measured clock offset (ADR-0023)
+    synced_hash: NotRequired[str]  # last confirmed content hash ("" if there was none)
+
+
+def confirmed_hash(entry: FileVersion | None) -> str | None:
+    """Return the content hash both sides last agreed on, or ``None``.
+
+    Consumers: ``hsync-client`` (``sync_state``) and :class:`SyncStateStore`.
+    """
+    if entry is None:
+        return None
+    return entry.get("synced_hash", entry["base_hash"]) or None
 
 
 class VersionInfo(TypedDict):

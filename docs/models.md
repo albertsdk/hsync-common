@@ -156,7 +156,8 @@ commands live in `hsync-server`.
 Backs the causal three-way merge (vector-clock) conflict model. `SyncStateStore`
 persists per-file versions in the per-folder SQLite DB (keyed by the
 `.hsyncfolder` UUID); each `FileVersion`
-records the base content hash, the causal `vclock`, and a `corrected_mtime`
+records the content hash, the causal `vclock`, the last hash both sides agreed on
+while a local edit is unconfirmed (`synced_hash`), and a `corrected_mtime`
 (the local modification time corrected by the clock offset measured against
 the server or the NTP servers — see the [Clock section](utilities.md#clock-synchronisation-hsync_commonclock)).
 When two devices edit the same file concurrently, the version with the most

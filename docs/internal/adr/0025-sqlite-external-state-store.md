@@ -51,7 +51,8 @@ the layout.
 
 The DBs share the tables ``folders`` (the client index DB holds only this
 mapping), ``buckets`` (server), ``versions`` / ``tombstones`` keyed by
-``folder_id``, and ``counters`` (the installation-wide clock floor of ADR-0022
+``folder_id``, ``unconfirmed_edits`` (the last agreed content hash of every
+version no other replica has confirmed, ADR-0022 §1), and ``counters`` (the installation-wide clock floor of ADR-0022
 §6). ``vclock`` is a JSON string validated by the shared parsers
 (``parse_version_info`` / ``parse_vclock`` in Python; ``parseStoredVclock`` on
 Android). ``ts`` and ``corrected_mtime`` are ``REAL`` so int|float JSON parity

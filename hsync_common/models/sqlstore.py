@@ -95,6 +95,15 @@ CREATE TABLE IF NOT EXISTS versions (
   PRIMARY KEY (folder_id, key)
 ) WITHOUT ROWID;
 
+-- Local edits no other replica has confirmed, with the content hash both sides
+-- last agreed on ('' when there was none). A version without a row is confirmed.
+CREATE TABLE IF NOT EXISTS unconfirmed_edits (
+  folder_id   TEXT NOT NULL REFERENCES folders(folder_id) ON DELETE CASCADE,
+  key         TEXT NOT NULL,
+  synced_hash TEXT NOT NULL,
+  PRIMARY KEY (folder_id, key)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS tombstones (
   folder_id  TEXT NOT NULL REFERENCES folders(folder_id) ON DELETE CASCADE,
   key        TEXT NOT NULL,
@@ -594,8 +603,13 @@ class StateDb:
         ts: float,
         vclock: str,
         corrected_mtime: float | None,
+        synced_hash: str | None = None,
     ) -> None:
-        """Insert or replace one version row."""
+        """Insert or replace one version row.
+
+        *synced_hash* marks a local edit no other replica has confirmed; ``None``
+        records a confirmed version.
+        """
         with self._lock:
             self._conn.execute(
                 """
@@ -605,11 +619,26 @@ class StateDb:
             """,
                 (folder_id, key, base_hash, version_id, origin_cid, ts, vclock, corrected_mtime),
             )
+            if synced_hash is None:
+                self._delete_keys("unconfirmed_edits", folder_id, (key,))
+            else:
+                self._conn.execute(
+                    "INSERT OR REPLACE INTO unconfirmed_edits (folder_id, key, synced_hash)"
+                    " VALUES (?, ?, ?)",
+                    (folder_id, key, synced_hash),
+                )
 
     def iter_versions(self, folder_id: str) -> list[sqlite3.Row]:
-        """Return every version row for *folder_id* as a list."""
+        """Return every version row for *folder_id*, with its ``synced_hash`` or NULL."""
         with self._lock:
-            return self._iter_rows("versions", folder_id)
+            return list(
+                self._conn.execute(
+                    "SELECT v.*, u.synced_hash FROM versions AS v"
+                    " LEFT JOIN unconfirmed_edits AS u USING (folder_id, key)"
+                    " WHERE v.folder_id = ?",
+                    (folder_id,),
+                )
+            )
 
     def count_versions(self, folder_id: str) -> int:
         """Return the number of version rows for *folder_id*."""
@@ -623,6 +652,7 @@ class StateDb:
     def delete_versions(self, folder_id: str, keys: Sequence[str]) -> int:
         """Delete the given version rows; return the number actually removed."""
         with self._lock:
+            self._delete_keys("unconfirmed_edits", folder_id, keys)
             return self._delete_keys("versions", folder_id, keys)
 
     # ── tombstones ──────────────────────────────────────────────────
@@ -674,6 +704,7 @@ class StateDb:
         Consumers: ``hsync-client`` (``hsync state reset``).
         """
         with self.transaction():
+            self._conn.execute("DELETE FROM unconfirmed_edits WHERE folder_id = ?", (folder_id,))
             versions = self._conn.execute(
                 "DELETE FROM versions WHERE folder_id = ?", (folder_id,)
             ).rowcount
@@ -703,7 +734,7 @@ class StateDb:
         Chunked so a large prune cannot exceed SQLite's statement-variable cap.
         Callers hold :attr:`_lock`.
         """
-        if table not in {"versions", "tombstones"}:
+        if table not in {"versions", "unconfirmed_edits", "tombstones"}:
             raise ValueError(f"unknown table: {table}")
         deleted = 0
         key_list = list(keys)

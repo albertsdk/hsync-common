@@ -22,12 +22,20 @@ node cid → logical counter. Pure operations (`compare_vclocks`, `tick_vclock`,
 `merge_vclocks`) live in `hsync_common.models.version` and are mirrored in
 Kotlin (`util/Version.kt`).
 
+A local edit that no other replica has confirmed also carries `synced_hash`, the
+content hash both sides last agreed on.
+
 ### 2. Causal resolution matrix
 
 `resolve_three_way(local_hash, local_vclock, remote_hash, remote_vclock,
 base_hash)` decides by content identity first, then the common ancestor (the
 side still equal to `base_hash` yields), then causal dominance, then a
 deterministic tie-break — never by the raw wall clock.
+
+`base_hash` is content both sides are known to hold. An unconfirmed local edit
+qualifies only when the remote clock covers its clock; otherwise the ancestor is
+its `synced_hash`. Without this rule an edit whose upload failed would look
+unchanged since the last sync and be replaced by the version it was made from.
 
 ### 3. Tie-break on true divergence
 
@@ -64,6 +72,10 @@ version is always the store — two sequential local edits produce monotonically
 increasing clocks, preventing aliasing (two distinct versions sharing one
 clock ⇒ silent overwrite). The pure/persistent split keeps dry-run preview
 read-only.
+
+The edit is recorded as unconfirmed. It is confirmed when a transfer records it
+as synced, or when a hub refuses it but names the conflicted copy that keeps its
+bytes (`conflicted_copy` in the `409 conflict_lost` reply).
 
 The invariant is **node-scoped, not path-scoped**. Ticking the stored clock is
 monotone only while the path keeps causal state; a path whose version row *and*

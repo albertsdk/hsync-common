@@ -28,7 +28,7 @@ from hsync_common.coercion import coerce_int
 from ._store_base import CausalStoreBase
 from ._util import _parse_stored_vclock, _vclock_to_json, tombstone_key
 from .sqlstore import StateDb
-from .version import FileVersion, new_version_id, parse_vclock
+from .version import FileVersion, confirmed_hash, new_version_id, parse_vclock
 
 __all__ = ["SyncStateStore"]
 
@@ -60,7 +60,7 @@ def _parse_version_row(row: sqlite3.Row, _now: int) -> tuple[str, FileVersion] |
             return None
     origin = mapping.get("origin_cid")
     version_id = mapping.get("version_id", "")
-    return key, FileVersion(
+    version = FileVersion(
         base_hash=base_hash,
         version_id=str(version_id) if version_id is not None else "",
         origin_cid=origin if isinstance(origin, str) else None,
@@ -68,6 +68,10 @@ def _parse_version_row(row: sqlite3.Row, _now: int) -> tuple[str, FileVersion] |
         vclock=vclock,
         corrected_mtime=corrected,
     )
+    synced_hash = mapping.get("synced_hash")
+    if isinstance(synced_hash, str):
+        version["synced_hash"] = synced_hash
+    return key, version
 
 
 class SyncStateStore(CausalStoreBase[FileVersion]):
@@ -84,7 +88,7 @@ class SyncStateStore(CausalStoreBase[FileVersion]):
         vclock: dict[str, int] | None = None,
         corrected_mtime: int = 0,
     ) -> None:
-        """Record (overwrite) the agreed base version for a relative path."""
+        """Record (overwrite) the version both sides agree on for a relative path."""
         ts = int(timestamp) if timestamp is not None else int(time.time())
         key = tombstone_key(relpath)
         self._data[key] = FileVersion(
@@ -101,6 +105,44 @@ class SyncStateStore(CausalStoreBase[FileVersion]):
             # persists, so a later no-history mint cannot reuse a counter it
             # already published (ADR-0022).
             self.raise_clock_counter(max(vclock.values()))
+
+    def record_local_edit(
+        self,
+        relpath: str,
+        base_hash: str,
+        *,
+        vclock: dict[str, int],
+        origin_cid: str | None,
+        corrected_mtime: int = 0,
+    ) -> None:
+        """Record this node's own edit, which no other replica has confirmed yet.
+
+        Keeps the last confirmed content hash as the common ancestor, so an edit
+        whose upload fails is never mistaken for the version both sides hold.
+        :meth:`record` and :meth:`confirm` end that state. Consumers:
+        ``hsync-client`` (``sync_state.note_local_edit``) and
+        ``arbitration.apply_self_record``.
+        """
+        synced = confirmed_hash(self.get(relpath)) or ""
+        self.record(
+            relpath,
+            base_hash,
+            origin_cid=origin_cid,
+            vclock=vclock,
+            corrected_mtime=corrected_mtime,
+        )
+        if synced != base_hash:
+            self._data[tombstone_key(relpath)]["synced_hash"] = synced
+
+    def confirm(self, relpath: str, content_hash: str) -> bool:
+        """Mark the recorded edit as held by the other side; False when it is not *content_hash*."""
+        key = tombstone_key(relpath)
+        entry = self._data.get(key)
+        if entry is None or entry["base_hash"] != content_hash:
+            return False
+        if entry.pop("synced_hash", None) is not None:
+            self._mark_dirty(key)
+        return True
 
     def retain(self, relpaths: list[str]) -> int:
         """Drop entries for paths not in *relpaths*; return the drop count.
@@ -119,8 +161,8 @@ class SyncStateStore(CausalStoreBase[FileVersion]):
         """Carry the stored version from *src_relpath* to *dst_relpath* unchanged.
 
         A rename is not a content edit: ``base_hash``, ``version_id``,
-        ``origin_cid``, ``ts``, ``vclock`` and ``corrected_mtime`` move verbatim
-        (no clock tick). Returns True when a source entry existed.
+        ``origin_cid``, ``ts``, ``vclock``, ``corrected_mtime`` and ``synced_hash``
+        move verbatim (no clock tick). Returns True when a source entry existed.
         """
         return self.move_many(((src_relpath, dst_relpath),)) == 1
 
@@ -165,7 +207,7 @@ class SyncStateStore(CausalStoreBase[FileVersion]):
 
     # ── query ───────────────────────────────────────────────────────
     def base_hash(self, relpath: str) -> str | None:
-        """Return just the recorded base content hash for a path, if any."""
+        """Return just the recorded content hash for a path, if any."""
         entry = self.get(relpath)
         return entry["base_hash"] if entry else None
 
@@ -199,4 +241,5 @@ class SyncStateStore(CausalStoreBase[FileVersion]):
             ts=float(entry["ts"]),
             vclock=_vclock_to_json(entry["vclock"]),
             corrected_mtime=float(entry["corrected_mtime"]),
+            synced_hash=entry.get("synced_hash"),
         )

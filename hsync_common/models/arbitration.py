@@ -36,7 +36,6 @@ from .version import (
     FileVersion,
     SyncDecision,
     merge_vclocks,
-    new_version_id,
     parse_version_info,
     resolve_three_way,
     tick_vclock,
@@ -124,14 +123,13 @@ class VersionStoreLike(Protocol):
 
     def get(self, relpath: str) -> FileVersion | None: ...
 
-    def record(
+    def record_local_edit(
         self,
         relpath: str,
         base_hash: str,
-        version_id: str | None = None,
-        origin_cid: str | None = None,
-        timestamp: int | float | None = None,
-        vclock: dict[str, int] | None = None,
+        *,
+        vclock: dict[str, int],
+        origin_cid: str | None,
         corrected_mtime: int = 0,
     ) -> None: ...
 
@@ -148,10 +146,10 @@ def apply_self_record(
 ) -> FileVersion | None:
     """Advance the stored version for an out-of-band edit; return the fresh record.
 
-    Runs the :func:`plan_self_record` → ``store.record`` → re-read sequence every
-    receiver performs before arbitrating an upload, so the two hubs cannot
-    diverge on the anti-aliasing invariant (ADR-0022 §6). The caller keeps
-    what is genuinely local: which store, which cid, and the surrounding lock.
+    Runs the :func:`plan_self_record` → ``store.record_local_edit`` → re-read
+    sequence every receiver performs before arbitrating an upload, so the two
+    hubs cannot diverge on the anti-aliasing invariant (ADR-0022 §6). The caller
+    keeps what is genuinely local: which store, which cid, and the surrounding lock.
 
     Args:
         store: The receiver's version store for the path.
@@ -175,13 +173,7 @@ def apply_self_record(
     advance = plan_self_record(stored, disk_hash, cid)
     if advance is None:
         return stored
-    store.record(
-        relpath,
-        base_hash=advance.base_hash,
-        vclock=advance.vclock,
-        version_id=new_version_id(),
-        origin_cid=cid,
-    )
+    store.record_local_edit(relpath, advance.base_hash, vclock=advance.vclock, origin_cid=cid)
     if persist:
         store.save()
     return store.get(relpath)

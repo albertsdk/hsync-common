@@ -22,12 +22,14 @@ lock algorithm and one canonical path naming.
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from hsync_common.hashing import sha256_hex
 
-__all__ = ["lock_blocking", "lock_path_for", "try_lock", "unlock"]
+__all__ = ["exclusive_lock", "lock_blocking", "lock_path_for", "try_lock", "unlock"]
 
 
 def lock_path_for(locks_dir: Path, root: str) -> Path:
@@ -108,3 +110,24 @@ def unlock(fd: int) -> None:
         fcntl.flock(fd, fcntl.LOCK_UN)
     except OSError:
         pass
+
+
+@contextmanager
+def exclusive_lock(lock_path: Path) -> Iterator[None]:
+    """Hold the lock on *lock_path*, waiting for any other thread or process.
+
+    The file is created owner-only and left in place: removing it would let two
+    holders lock different files. Not reentrant.
+
+    Consumers: ``hsync_common.ssl_utils`` and ``hsync-client`` (``identity.py``),
+    so two processes on their first start agree on one identity.
+    """
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        lock_blocking(fd)
+        try:
+            yield
+        finally:
+            unlock(fd)
+    finally:
+        os.close(fd)

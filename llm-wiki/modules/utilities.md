@@ -256,7 +256,9 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
   `0o600`, dir `0o700`, each file written via `atomic_write_bytes` with its final
   mode from creation; loading validates ECDSA). `create_service_identity`
   always regenerates (rotation); `load_or_create_service_identity` loads when
-  both files exist. Consumers supply only subject/SAN/modes; an
+  both files exist and otherwise creates them under a file lock
+  (`hsync_common/filelock.py::exclusive_lock`) with a re-read, so processes that
+  start together share one pair. Consumers supply only subject/SAN/modes; an
   operator-provided server pair is used as-is (any key type). The rendezvous
   keeps its own combined-PEM load/rotate but generates via
   `generate_service_keypair`.

@@ -83,6 +83,9 @@ still call `matches`.
   `FileDict["version"]`, no `base_hash`: the content hash is the enclosing
   `sha256sum`). `parse_version_info` tolerantly drops malformed payloads; a
   missing `corrected_mtime` parses as 0 (unknown ⇒ hash fallback).
+- `SyncStateStore.record_local_edit` marks this node's own edit as unconfirmed
+  (`synced_hash`, table `unconfirmed_edits`); `record` and `confirm` end that.
+  The ancestor to compare with is `confirmed_hash(entry)`, not `base_hash`.
 - `resolve_three_way`: content identity first, then causal dominance, then the
   **corrected-mtime tie-break** (higher wins; a missing side or a tie falls back
   to highest SHA-256); **never raw wall clock**. A mtime difference within
@@ -155,7 +158,7 @@ still call `matches`.
   `SQLITE_SIDECAR_SUFFIXES`.
 - `forget_bucket` drops a server bucket's binding and `folders` row (cascade
   removes versions/tombstones, `counters` stay) so a re-created bucket gets a
-  fresh UUID; `reset_folder` clears one folder's versions+tombstones (`hsync state
+  fresh UUID; `reset_folder` clears one folder's versions+unconfirmed edits+tombstones (`hsync state
   reset`).
 - The installation-wide `counters` table backs the monotonic clock floor
   (ADR-0022 §6): writes only **raise** a value. `StateDb._counter_floors` caches

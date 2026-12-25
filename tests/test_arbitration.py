@@ -177,18 +177,17 @@ class TestApplySelfRecord:
         def get(self, relpath: str) -> FileVersion | None:
             return self.stored
 
-        def record(
+        def record_local_edit(
             self,
             relpath: str,
             base_hash: str,
-            version_id: str | None = None,
-            origin_cid: str | None = None,
-            timestamp: int | float | None = None,
-            vclock: dict[str, int] | None = None,
+            *,
+            vclock: dict[str, int],
+            origin_cid: str | None,
             corrected_mtime: int = 0,
         ) -> None:
             self.writes.append({"relpath": relpath, "base_hash": base_hash, "vclock": vclock})
-            self.stored = _stored(base_hash, dict(vclock or {}), origin_cid=origin_cid)
+            self.stored = _stored(base_hash, dict(vclock), origin_cid=origin_cid)
 
         def save(self) -> None:
             self.saves += 1

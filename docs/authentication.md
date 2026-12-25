@@ -174,6 +174,10 @@ Once a peer's CID has been validated and (where applicable) authenticated, it is
 2. **Sent with HTTP requests** (query param `?cid=`) on upload, delete, rename, and directory creation, so the receiving peer can attribute the resulting filesystem event for echo suppression
 3. **Embedded in broadcast events** (`"cid"` field) so the originator can recognize and discard its own echo
 
+In Server Mode a REST request may not name the CID of a session another account
+has open on the bucket (`409`): that device is the one the event skips, so it
+would miss the change.
+
 ### Authenticated vs unauthenticated CID
 
 | Scenario | CID validated? | CID authenticated? | Can be used for echo suppression? | Logged as |

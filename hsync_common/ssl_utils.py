@@ -33,6 +33,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
 
+from hsync_common.filelock import exclusive_lock
 from hsync_common.fs import atomic_write_bytes
 
 # Default RSA key size in bits (good security/performance balance).
@@ -579,24 +580,35 @@ def load_or_create_service_identity(
     """
     cert = Path(cert_path)
     key = Path(key_path)
+    # A stored pair is loaded without the lock, so a read-only directory works.
     if cert.exists() and key.exists():
-        cert_pem, key_pem, fingerprint = load_pem_keypair(cert, key, subject=subject)
-        certificate = x509.load_pem_x509_certificate(cert_pem)
-        return ServiceIdentity(
-            cert_pem=cert_pem,
-            key_pem=key_pem,
-            fingerprint=fingerprint,
-            cert_file=str(cert),
-            key_file=str(key),
-            created=False,
-            not_valid_after=certificate.not_valid_after_utc,
+        return _load_service_identity(cert, key, subject)
+    ensure_identity_dir(key)
+    with exclusive_lock(key.with_name(f".{key.name}.lock")):
+        # Another process may have created the pair while this one waited.
+        if cert.exists() and key.exists():
+            return _load_service_identity(cert, key, subject)
+        return create_service_identity(
+            cert,
+            key,
+            subject_attrs=subject_attrs,
+            san_list=san_list,
+            validity_days=validity_days,
+            cert_mode=cert_mode,
+            chmod_parents=chmod_parents,
         )
-    return create_service_identity(
-        cert,
-        key,
-        subject_attrs=subject_attrs,
-        san_list=san_list,
-        validity_days=validity_days,
-        cert_mode=cert_mode,
-        chmod_parents=chmod_parents,
+
+
+def _load_service_identity(cert: Path, key: Path, subject: str) -> ServiceIdentity:
+    """Load the stored pair at *cert* and *key*."""
+    cert_pem, key_pem, fingerprint = load_pem_keypair(cert, key, subject=subject)
+    certificate = x509.load_pem_x509_certificate(cert_pem)
+    return ServiceIdentity(
+        cert_pem=cert_pem,
+        key_pem=key_pem,
+        fingerprint=fingerprint,
+        cert_file=str(cert),
+        key_file=str(key),
+        created=False,
+        not_valid_after=certificate.not_valid_after_utc,
     )
