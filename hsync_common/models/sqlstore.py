@@ -575,7 +575,8 @@ class StateDb:
             return 0
         with self._lock:
             before = self.freelist_count()
-            self._conn.execute(f"PRAGMA incremental_vacuum({pages})")
+            # SQLite frees one page per step: the statement must run to its end.
+            self._conn.execute(f"PRAGMA incremental_vacuum({pages})").fetchall()
             return max(0, before - self.freelist_count())
 
     def vacuum(self) -> int:

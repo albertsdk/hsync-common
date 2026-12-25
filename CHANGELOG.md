@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `load_or_create_service_identity` creates the keypair under a lock: processes that start together share one identity instead of each creating its own.
+- `StateDb.incremental_vacuum` frees up to the requested number of pages per call instead of one.
 
 ### Security
 

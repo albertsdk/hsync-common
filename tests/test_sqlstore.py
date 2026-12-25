@@ -293,6 +293,15 @@ class TestStateDbMaintenance:
         assert db.conn.execute("PRAGMA freelist_count").fetchone()[0] == 0
         reset_state_db_cache()
 
+    def test_one_incremental_batch_frees_every_requested_page(self, state_db):
+        db = state_db
+        self._fill_and_prune(db, "11111111-1111-4111-8111-111111111111")
+        before = db.freelist_count()
+        assert before > 2
+        assert db.incremental_vacuum(2) == 2
+        assert db.incremental_vacuum(1000) == before - 2
+        assert db.freelist_count() == 0
+
     def test_incremental_vacuum_nonpositive_is_noop(self, state_db):
         db = state_db
         folder_id = "11111111-1111-4111-8111-111111111111"
