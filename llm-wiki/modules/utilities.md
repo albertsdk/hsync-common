@@ -414,7 +414,10 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
   off-path datagram cannot set a peer's public endpoint. Policy (size bound,
   rate limit, timeouts) stays in consumers; no function keeps state.
   Consumers: `hsync-rendezvous/python/src/hsync_rendezvous/transport/stun.py::StunResponder`,
-  `hsync-client/hsync_client/net/stun.py`.
+  `hsync-client/hsync_client/net/stun.py`, and the Kotlin mirror
+  `hsync-android/.../data/api/Stun.kt` (ADR-0072). Vectors: `p2p-stun-binding`
+  (`protocol/fixtures.py::_stun_binding_vectors`); a codec change regenerates
+  them and the Android copy (`scripts/sync_protocol_mirrors.py`).
 
 ### listing
 - The listing published to peers is identical on every surface: hidden/ignored

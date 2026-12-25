@@ -1,0 +1,131 @@
+{
+  "max_request_bytes": 64,
+  "parse": [
+    {
+      "mapped": {
+        "host": "203.0.113.7",
+        "port": 40000
+      },
+      "name": "ipv4",
+      "response_hex": "0101000c2112a4420102030405060708090a0b0c002000080001bd52ea12d545",
+      "transaction_id_hex": "0102030405060708090a0b0c"
+    },
+    {
+      "mapped": {
+        "host": "2001:db8::42",
+        "port": 443
+      },
+      "name": "ipv6",
+      "response_hex": "010100182112a4420102030405060708090a0b0c00200014000220a90113a9fa0102030405060708090a0b4e",
+      "transaction_id_hex": "0102030405060708090a0b0c"
+    },
+    {
+      "mapped": {
+        "host": "203.0.113.7",
+        "port": 40000
+      },
+      "name": "attribute-before-address",
+      "response_hex": "010100142112a4420102030405060708090a0b0c8022000361626300002000080001bd52ea12d545",
+      "transaction_id_hex": "0102030405060708090a0b0c"
+    },
+    {
+      "mapped": null,
+      "name": "other-transaction",
+      "response_hex": "0101000c2112a4420102030405060708090a0b0c002000080001bd52ea12d545",
+      "transaction_id_hex": "0d0e0f101112131415161718"
+    },
+    {
+      "mapped": null,
+      "name": "truncated",
+      "response_hex": "0101000c2112a4420102030405060708090a0b0c002000080001bd52ea12d5",
+      "transaction_id_hex": "0102030405060708090a0b0c"
+    },
+    {
+      "mapped": null,
+      "name": "request-not-response",
+      "response_hex": "000100002112a4420102030405060708090a0b0c",
+      "transaction_id_hex": "0102030405060708090a0b0c"
+    }
+  ],
+  "request_hex": "000100002112a4420102030405060708090a0b0c",
+  "requests": [
+    {
+      "datagram_hex": "000100002112a4420102030405060708090a0b0c",
+      "is_binding_request": true,
+      "name": "bare"
+    },
+    {
+      "datagram_hex": "000100082112a4420102030405060708090a0b0c8022000474657374",
+      "is_binding_request": true,
+      "name": "with-attribute"
+    },
+    {
+      "datagram_hex": "000100442112a4420102030405060708090a0b0c0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "is_binding_request": false,
+      "name": "over-bound"
+    },
+    {
+      "datagram_hex": "000100002112a4420102030405060708090a0b",
+      "is_binding_request": false,
+      "name": "short"
+    },
+    {
+      "datagram_hex": "000100002112a4420102030405060708090a0b0c00",
+      "is_binding_request": false,
+      "name": "trailing-byte"
+    },
+    {
+      "datagram_hex": "000100032112a4420102030405060708090a0b0c616263",
+      "is_binding_request": false,
+      "name": "misaligned-length"
+    },
+    {
+      "datagram_hex": "000100002112a4430102030405060708090a0b0c",
+      "is_binding_request": false,
+      "name": "wrong-cookie"
+    },
+    {
+      "datagram_hex": "010100002112a4420102030405060708090a0b0c",
+      "is_binding_request": false,
+      "name": "binding-success-type"
+    },
+    {
+      "datagram_hex": "0000000000000000",
+      "is_binding_request": false,
+      "name": "punch-probe"
+    }
+  ],
+  "responses": [
+    {
+      "host": "203.0.113.7",
+      "name": "ipv4",
+      "port": 40000,
+      "response_hex": "0101000c2112a4420102030405060708090a0b0c002000080001bd52ea12d545"
+    },
+    {
+      "host": "2001:db8::42",
+      "name": "ipv6",
+      "port": 443,
+      "response_hex": "010100182112a4420102030405060708090a0b0c00200014000220a90113a9fa0102030405060708090a0b4e"
+    },
+    {
+      "host": "::ffff:198.51.100.9",
+      "name": "ipv4-mapped",
+      "port": 1,
+      "response_hex": "0101000c2112a4420102030405060708090a0b0c0020000800012113e721c04b"
+    },
+    {
+      "host": "203.0.113.7",
+      "name": "zero-port",
+      "port": 0,
+      "response_hex": null
+    },
+    {
+      "host": "host.example",
+      "name": "not-an-address",
+      "port": 40000,
+      "response_hex": null
+    }
+  ],
+  "transaction_id_hex": "0102030405060708090a0b0c"
+}

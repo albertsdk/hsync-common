@@ -58,6 +58,12 @@ from hsync_common.protocol.stream_sessions import (
     StreamOpenResponse,
     StreamProgressResponse,
 )
+from hsync_common.stun import (
+    binding_response,
+    build_binding_request,
+    is_binding_request,
+    parse_binding_response,
+)
 
 from .handshake import (
     PROTOCOL_VERSION_P2P,
@@ -615,6 +621,116 @@ def _relay_substream_vectors() -> dict[str, Any]:
         "invalid_headers": [
             {"name": "oversize-length", "header_hex": oversize.hex()},
             {"name": "short-header", "header_hex": oversize[:-1].hex()},
+        ],
+    }
+
+
+# The bound both the node and a serving peer apply to a binding request
+# (``STUN_MAX_REQUEST_BYTES`` on the client, the node's own constant).
+_STUN_FIXTURE_MAX_REQUEST = 64
+_STUN_FIXTURE_TXID = bytes(range(1, 13))
+_STUN_OTHER_TXID = bytes(range(13, 25))
+
+
+def _stun_binding_vectors() -> dict[str, Any]:
+    """STUN binding codec vectors (``hsync_common.stun``), both directions.
+
+    ``requests`` say whether a datagram is answered as a binding request under
+    ``max_request_bytes``; ``responses`` are the exact success answer for a
+    request from a source endpoint (``null`` when none is sent);
+    ``parse`` is what a prober reads from an answer for its transaction id.
+    """
+    request = build_binding_request(_STUN_FIXTURE_TXID)
+    with_attribute = (
+        request[:2] + (8).to_bytes(2, "big") + request[4:] + bytes.fromhex("8022000474657374")
+    )
+    over_bound = request[:2] + (68).to_bytes(2, "big") + request[4:] + b"\x00" * 68
+    requests = (
+        ("bare", request),
+        ("with-attribute", with_attribute),
+        ("over-bound", over_bound),
+        ("short", request[:19]),
+        ("trailing-byte", request + b"\x00"),
+        ("misaligned-length", request[:2] + (3).to_bytes(2, "big") + request[4:] + b"abc"),
+        ("wrong-cookie", request[:4] + b"\x21\x12\xa4\x43" + request[8:]),
+        ("binding-success-type", b"\x01\x01" + request[2:]),
+        ("punch-probe", b"\x00" * 8),
+    )
+    sources = (
+        ("ipv4", "203.0.113.7", 40000),
+        ("ipv6", "2001:db8::42", 443),
+        ("ipv4-mapped", "::ffff:198.51.100.9", 1),
+        ("zero-port", "203.0.113.7", 0),
+        ("not-an-address", "host.example", 40000),
+    )
+    answer_v4 = binding_response(
+        request, "203.0.113.7", 40000, max_request_bytes=_STUN_FIXTURE_MAX_REQUEST
+    )
+    answer_v6 = binding_response(
+        request, "2001:db8::42", 443, max_request_bytes=_STUN_FIXTURE_MAX_REQUEST
+    )
+    assert answer_v4 is not None and answer_v6 is not None
+    # A software attribute before the mapped address: the parser skips it.
+    padded = (
+        answer_v4[:2]
+        + (len(answer_v4) - 20 + 8).to_bytes(2, "big")
+        + answer_v4[4:20]
+        + bytes.fromhex("8022000361626300")
+        + answer_v4[20:]
+    )
+    parses = (
+        ("ipv4", answer_v4, _STUN_FIXTURE_TXID),
+        ("ipv6", answer_v6, _STUN_FIXTURE_TXID),
+        ("attribute-before-address", padded, _STUN_FIXTURE_TXID),
+        ("other-transaction", answer_v4, _STUN_OTHER_TXID),
+        ("truncated", answer_v4[:-1], _STUN_FIXTURE_TXID),
+        ("request-not-response", request, _STUN_FIXTURE_TXID),
+    )
+
+    def _parsed(data: bytes, txid: bytes) -> dict[str, Any] | None:
+        mapped = parse_binding_response(data, txid)
+        return None if mapped is None else {"host": mapped.host, "port": mapped.port}
+
+    return {
+        "max_request_bytes": _STUN_FIXTURE_MAX_REQUEST,
+        "transaction_id_hex": _STUN_FIXTURE_TXID.hex(),
+        "request_hex": request.hex(),
+        "requests": [
+            {
+                "name": name,
+                "datagram_hex": data.hex(),
+                "is_binding_request": is_binding_request(
+                    data, max_request_bytes=_STUN_FIXTURE_MAX_REQUEST
+                ),
+            }
+            for name, data in requests
+        ],
+        "responses": [
+            {
+                "name": name,
+                "host": host,
+                "port": port,
+                "response_hex": (
+                    answer.hex()
+                    if (
+                        answer := binding_response(
+                            request, host, port, max_request_bytes=_STUN_FIXTURE_MAX_REQUEST
+                        )
+                    )
+                    is not None
+                    else None
+                ),
+            }
+            for name, host, port in sources
+        ],
+        "parse": [
+            {
+                "name": name,
+                "response_hex": data.hex(),
+                "transaction_id_hex": txid.hex(),
+                "mapped": _parsed(data, txid),
+            }
+            for name, data, txid in parses
         ],
     }
 
@@ -1215,6 +1331,7 @@ def build_fixtures() -> dict[str, dict[str, Any]]:
         "p2p-rendezvous-bucket-token": _rendezvous_bucket_token_vectors(),
         "p2p-peer-token": _peer_token_vectors(),
         "p2p-relay-substream": _relay_substream_vectors(),
+        "p2p-stun-binding": _stun_binding_vectors(),
         "causal-resolution-scenarios": _causal_resolution_scenarios(),
         "causal-tombstone-scenarios": _causal_tombstone_scenarios(),
         "ntp-targets-scenarios": _ntp_targets_scenarios(),

@@ -88,9 +88,10 @@ consequences accepted. Code answers "how"; these records answer "why".
 | [0066](0066-rendezvous-advertisement-mac.md) | Rendezvous election advertisements are MAC-signed with the group key | Accepted |
 | [0067](0067-server-web-admin-console.md) | Server web admin console: same-origin SPA with a cookie session | Accepted |
 | [0068](0068-server-release-check.md) | Server release check: discovery only, automatic check opt-in | Accepted |
-| [0069](0069-android-rendezvous-transport.md) | Android reaches the rendezvous over TLS/TCP and relays without QUIC | Accepted |
+| [0069](0069-android-rendezvous-transport.md) | Android reaches the rendezvous over TLS/TCP and relays without QUIC | Accepted (decision 3 superseded by ADR-0072) |
 | [0070](0070-early-transfer.md) | Early transfer: large files are sent while they are still being written | Accepted |
 | [0071](0071-early-download.md) | Early download: devices read a transfer before it is committed | Accepted |
+| [0072](0072-android-direct-quic-tier.md) | Android serves and dials the punched QUIC tier through quiche | Accepted |
 
 ## Related documents
 
