@@ -1,6 +1,6 @@
 # ADR 0069 — Android reaches the rendezvous over TLS/TCP and relays without QUIC
 
-- **Status:** Accepted
+- **Status:** Accepted; decision 3 superseded by [ADR-0072](0072-android-direct-quic-tier.md)
 - **Date:** 2026-12-24
 
 ## Context
