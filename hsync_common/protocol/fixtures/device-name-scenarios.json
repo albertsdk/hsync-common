@@ -1,0 +1,143 @@
+{
+  "max_length": 64,
+  "scenarios": [
+    {
+      "name": "plain",
+      "sanitized": "nas-studio",
+      "valid": true,
+      "value": "nas-studio"
+    },
+    {
+      "name": "spaces",
+      "sanitized": "Studio PC",
+      "valid": true,
+      "value": "Studio PC"
+    },
+    {
+      "name": "apostrophe-and-accents",
+      "sanitized": "Mario’s caffè",
+      "valid": true,
+      "value": "Mario’s caffè"
+    },
+    {
+      "name": "non-latin",
+      "sanitized": "ノートPC",
+      "valid": true,
+      "value": "ノートPC"
+    },
+    {
+      "name": "emoji",
+      "sanitized": "💻 laptop",
+      "valid": true,
+      "value": "💻 laptop"
+    },
+    {
+      "name": "markup",
+      "sanitized": "<b>&amp;{x}",
+      "valid": true,
+      "value": "<b>&amp;{x}"
+    },
+    {
+      "name": "max-length",
+      "sanitized": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+      "valid": true,
+      "value": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "name": "max-length-astral",
+      "sanitized": "💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻",
+      "valid": true,
+      "value": "💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻"
+    },
+    {
+      "name": "too-long",
+      "sanitized": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+      "valid": false,
+      "value": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    {
+      "name": "too-long-astral",
+      "sanitized": "💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻",
+      "valid": false,
+      "value": "💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻💻"
+    },
+    {
+      "name": "empty",
+      "sanitized": null,
+      "valid": false,
+      "value": ""
+    },
+    {
+      "name": "blank",
+      "sanitized": null,
+      "valid": false,
+      "value": "   "
+    },
+    {
+      "name": "surrounding-space",
+      "sanitized": "nas",
+      "valid": false,
+      "value": " nas "
+    },
+    {
+      "name": "inner-space-run",
+      "sanitized": "nas studio",
+      "valid": true,
+      "value": "nas   studio"
+    },
+    {
+      "name": "newline",
+      "sanitized": "nas forged log line",
+      "valid": false,
+      "value": "nas\nforged log line"
+    },
+    {
+      "name": "nul",
+      "sanitized": "nas",
+      "valid": false,
+      "value": "nas\u0000"
+    },
+    {
+      "name": "escape-sequence",
+      "sanitized": "nas[31m",
+      "valid": false,
+      "value": "nas\u001b[31m"
+    },
+    {
+      "name": "bidi-override",
+      "sanitized": "nasgnp",
+      "valid": false,
+      "value": "nas‮gnp"
+    },
+    {
+      "name": "zero-width",
+      "sanitized": "nas",
+      "valid": false,
+      "value": "na​s"
+    },
+    {
+      "name": "soft-hyphen",
+      "sanitized": "nas",
+      "valid": false,
+      "value": "na­s"
+    },
+    {
+      "name": "byte-order-mark",
+      "sanitized": "nas",
+      "valid": false,
+      "value": "﻿nas"
+    },
+    {
+      "name": "tag-character",
+      "sanitized": "nas",
+      "valid": false,
+      "value": "nas󠁁"
+    },
+    {
+      "name": "only-forbidden",
+      "sanitized": null,
+      "valid": false,
+      "value": "​‮"
+    }
+  ]
+}

@@ -23,6 +23,11 @@ from typing import Any
 
 from hsync_common.clock import parse_ntp_targets
 from hsync_common.delta import find_matches, signatures_for_data
+from hsync_common.device_name import (
+    DEVICE_NAME_MAX_LENGTH,
+    is_valid_device_name,
+    sanitize_device_name,
+)
 from hsync_common.models.arbitration import conflicted_copy_name
 from hsync_common.models.delta import DeltaApplyMetadata, DeltaInstructions
 from hsync_common.models.event import Event, EventName
@@ -87,6 +92,8 @@ __all__ = ["FIXTURE_APP_VERSION", "FIXTURE_TOKEN", "build_fixtures"]
 # stay stable. The token is an obvious non-secret sample, never a real value.
 FIXTURE_TOKEN = "example-api-token"
 FIXTURE_APP_VERSION = "1.0.0"
+# Non-ASCII on purpose: a device name is free text.
+_FIXTURE_LABEL = "Mario\u2019s caff\u00e8 PC"
 
 # Fixed capability advertised by the sample client/server (kept minimal so the
 # fixture exercises a non-empty list without coupling to the full registry).
@@ -962,6 +969,51 @@ def _conflict_copy_name_scenarios() -> dict[str, Any]:
     }
 
 
+# Name cases both languages must judge alike: the wire check and the reduction of
+# a system-provided name.
+_DEVICE_NAME_SCENARIOS: tuple[tuple[str, str], ...] = (
+    ("plain", "nas-studio"),
+    ("spaces", "Studio PC"),
+    ("apostrophe-and-accents", "Mario\u2019s caff\u00e8"),
+    ("non-latin", "\u30ce\u30fc\u30c8PC"),
+    ("emoji", "\U0001f4bb laptop"),
+    ("markup", "<b>&amp;{x}"),
+    ("max-length", "n" * DEVICE_NAME_MAX_LENGTH),
+    ("max-length-astral", "\U0001f4bb" * DEVICE_NAME_MAX_LENGTH),
+    ("too-long", "n" * (DEVICE_NAME_MAX_LENGTH + 1)),
+    ("too-long-astral", "\U0001f4bb" * (DEVICE_NAME_MAX_LENGTH + 1)),
+    ("empty", ""),
+    ("blank", "   "),
+    ("surrounding-space", " nas "),
+    ("inner-space-run", "nas   studio"),
+    ("newline", "nas\nforged log line"),
+    ("nul", "nas\x00"),
+    ("escape-sequence", "nas\x1b[31m"),
+    ("bidi-override", "nas\u202egnp"),
+    ("zero-width", "na\u200bs"),
+    ("soft-hyphen", "na\u00ads"),
+    ("byte-order-mark", "\ufeffnas"),
+    ("tag-character", "nas\U000e0041"),
+    ("only-forbidden", "\u200b\u202e"),
+)
+
+
+def _device_name_scenarios() -> dict[str, Any]:
+    """Device-name cases with the expected wire verdict and sanitized form."""
+    return {
+        "max_length": DEVICE_NAME_MAX_LENGTH,
+        "scenarios": [
+            {
+                "name": name,
+                "value": value,
+                "valid": is_valid_device_name(value),
+                "sanitized": sanitize_device_name(value),
+            }
+            for name, value in _DEVICE_NAME_SCENARIOS
+        ],
+    }
+
+
 def _p2p_group_presence_payload() -> dict[str, Any]:
     """A deterministic roster covering every connection/inventory/activity axis."""
     return GroupPresence(
@@ -1018,9 +1070,11 @@ def build_fixtures() -> dict[str, dict[str, Any]]:
     to the resources copied into the Android contract test.
     """
     return {
+        "device-name-scenarios": _device_name_scenarios(),
         "ws-auth-request": dict(
             build_ws_auth_request(
                 token=FIXTURE_TOKEN,
+                label=_FIXTURE_LABEL,
                 app_version=FIXTURE_APP_VERSION,
                 capabilities=_FIXTURE_CAPS,
             )
@@ -1044,6 +1098,7 @@ def build_fixtures() -> dict[str, dict[str, Any]]:
             build_p2p_auth(
                 token=derive_peer_token(FIXTURE_ADV_KEY, _TOKEN_NODE_FPS[0]),
                 cid="TestClientX1234567890",
+                label=_FIXTURE_LABEL,
                 capabilities=_FIXTURE_P2P_CAPS,
             )
         ),
@@ -1051,7 +1106,11 @@ def build_fixtures() -> dict[str, dict[str, Any]]:
         "p2p-wss-auth-failed": dict(build_p2p_auth_failed(reason="invalid_token")),
         "p2p-wss-hello-master": dict(build_p2p_hello(capabilities=_FIXTURE_P2P_CAPS)),
         "p2p-wss-hello-slave": dict(
-            build_p2p_hello(capabilities=_FIXTURE_P2P_CAPS, cid="TestClientX1234567890")
+            build_p2p_hello(
+                capabilities=_FIXTURE_P2P_CAPS,
+                cid="TestClientX1234567890",
+                label=_FIXTURE_LABEL,
+            )
         ),
         "p2p-wss-inventory-snapshot": _p2p_inventory_snapshot(),
         "p2p-wss-inventory-empty-snapshot": _p2p_inventory_empty_snapshot(),

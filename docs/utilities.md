@@ -252,10 +252,24 @@ Consumers: `hsync-server` (WebSocket message budget) and `hsync-rendezvous/pytho
 ## Identifiers (`hsync_common.ids`)
 
 Stdlib-only SSOT for the alphanumeric identifiers: `CID_ALPHABET`,
-`CID_LENGTH` (21), `CID_PATTERN`, `is_valid_cid` and `mint_cid` (unbiased
-`secrets.choice`). Deliberately separate from the model layer so the CLI startup
+`CID_LENGTH` (21), `CID_PATTERN`, `is_valid_cid`, `mint_cid` (unbiased
+`secrets.choice`) and `short_cid` (the first 8 characters, for display only). Deliberately separate from the model layer so the CLI startup
 path and the server account ids can mint/validate a CID without importing
 `cryptography`.
+
+## Device names (`hsync_common.device_name`)
+
+The human-readable name shown next to a CID, never an identity.
+
+| Function | Purpose |
+|---|---|
+| `is_valid_device_name` | Strict check for a name received from a peer |
+| `normalize_device_name` | Canonical form of a name a person typed; raises `ValueError` when it is unusable |
+| `sanitize_device_name` | Best valid name for text from the system, or `None` |
+| `default_device_name` | The host name without its domain, `hsync` when it is unusable |
+| `device_display_name` | Name for display, with the short CID when the name is ambiguous |
+
+The grammar is in [Authentication → Device name](authentication.md#device-name).
 
 ## Durable writes (`hsync_common.fs`)
 

@@ -19,7 +19,8 @@ incorrect.
 
 1. The serving master owns a `GroupPresence` snapshot
    (`hsync_common.models.presence`). Every device has independent connection,
-   activity and inventory axes, plus a bounded offline grace. Counts are derived
+   activity and inventory axes, a bounded offline grace, and the device name it
+   declared at admission (`label`, display text only). Counts are derived
    from the roster; no scalar `connected/total` is authoritative for p2p.
 2. Presence is available before the WebSocket through an authenticated HTTPS
    bootstrap (`GET /api/v1/presence`) with a short-lived, CID/address-bound session
@@ -40,7 +41,8 @@ incorrect.
    never overwrite a newer terminal transfer or an in-flight row. Aggregate speed
    is a local UI fact, not part of the roster.
 6. The central server keeps its bucket-account `presence` frame and `peers`
-   count; it does not expose device identities. P2P uses the new snapshot.
+   count; clients never receive the identities or names of other devices from it.
+   P2P uses the roster snapshot.
 
 ## Consequences
 

@@ -2,7 +2,8 @@
 
 This document specifies the canonical contracts shared by every HSYNC component
 that authenticates a remote peer. It covers the wire format of authentication
-messages, the client-ID (CID) format, and the protocol-version negotiation.
+messages, the client-ID (CID) format, the device name shown next to it, and the
+protocol-version negotiation.
 Transport-specific flows (Server Mode, p2p with/without `P2P_KEY`) are
 documented in the consuming projects:
 
@@ -11,13 +12,16 @@ documented in the consuming projects:
 
 ## What is a CID?
 
-A **CID** (Client ID) is an **ephemeral session identifier** generated locally
-by each HSYNC peer at startup. It is **never assigned by a server** — every
-peer (desktop client, Android client, server-mode peer acting as a client)
-creates its own cryptographically random CID on launch and discards it on
-shutdown.
+A **CID** (Client ID) identifies an HSYNC peer. It is **never assigned by a
+server**: every peer generates its own cryptographically random CID. Its lifetime
+depends on the mode:
 
-The CID serves three purposes across the protocol:
+- **p2p**: the CID is the **persistent device ID** of the installation, stored
+  next to its TLS keypair. Certificate pins are keyed by it.
+- **Server Mode**: the CID identifies one **session** and is generated at every
+  start. The account token identifies who is connecting.
+
+The CID serves these purposes across the protocol:
 
 1. **Echo suppression** — every filesystem event broadcast carries the
    originator's CID. A peer that receives its own CID back from the relay
@@ -37,10 +41,10 @@ Key properties:
 
 | Property | Detail |
 |---|---|
-| **Lifetime** | Ephemeral — regenerated on every restart |
+| **Lifetime** | p2p: persistent, one per installation. Server Mode: one per session |
 | **Origin** | Generated locally (Python: `mint_cid()`, Kotlin: `ClientId.newClientId()`) |
 | **Secrecy** | Not a secret — the CID is broadcast openly on mDNS and embedded in every event |
-| **Uniqueness** | Statistically unique per session (~125 bits of entropy) |
+| **Uniqueness** | Statistically unique (~125 bits of entropy) |
 | **Authenticity** | May be authenticated (bound to a shared `API_KEY` or `P2P_KEY`) or unauthenticated (hello mode) |
 
 ### Authenticated vs unauthenticated CID
@@ -50,8 +54,8 @@ transport context:
 
 - **Server Mode**: the CID arrives alongside a validated account token → **authenticated**.
   The account token (`hs_<account_id>_<secret>`) identifies a server-side account
-  with a role (`admin` or `client`) and bucket memberships. The CID remains
-  ephemeral and is not the account id.
+  with a role (`admin` or `client`) and bucket memberships. The CID names
+  the session and is not the account id.
 - **p2p with `P2P_KEY`**: the CID is bound to the shared secret → **authenticated**.
 - **p2p without `P2P_KEY` (hello mode)**: the CID is self-declared and
   unverified → **unauthenticated** — the master ignores it for echo suppression
@@ -84,6 +88,35 @@ close with `reason: "invalid_cid"`, or HTTP 4xx) — never silently replaced wit
 fallback. This prevents log injection and guarantees every CID-bearing log line is
 safe to parse.
 
+## Device name
+
+A CID is not readable, so every peer also declares a **device name**, carried on
+the wire as `label`. It is display text: no peer may use it to identify,
+authorize, trust or select a device, and two devices may declare the same one.
+
+| Property | Value |
+|---|---|
+| Length | 1–64 code points |
+| Whitespace | None at either end |
+| Refused | Control, line-separator, bidirectional-formatting and zero-width characters |
+| Python validator | `hsync_common.device_name.is_valid_device_name(value)` |
+| Kotlin validator | `DeviceName` |
+| Shared vectors | `hsync_common/protocol/fixtures/device-name-scenarios.json` |
+
+Rules for every consumer:
+
+- A handshake whose `label` is missing or invalid is refused with
+  `invalid_label`: the `reason` of the p2p reply, the `error` of the server's,
+  which then closes with `4000`. A p2p `hello` is closed without a reply and the
+  presence bootstrap answers HTTP 400. The label is checked after the token, so an unauthorized peer learns nothing from it.
+- Show the CID next to the name wherever trust is decided, and add the first 8
+  characters of the CID when two visible devices share a name
+  (`device_display_name`).
+- Treat a received name as untrusted text: escape it for the markup in use.
+- Names travel only on established sessions: the WebSocket handshakes, the
+  presence bootstrap and the roster. mDNS TXT records and `rdv/1` never carry
+  one.
+
 ## Authentication message schema
 
 All HSYNC authentication handshakes use JSON text frames over the WebSocket
@@ -95,6 +128,7 @@ connection (there is no separate auth channel). The message envelope is:
   "status": "OK_OR_FAILED",
   "token": "ACCOUNT_TOKEN",
   "cid": "CLIENT_ID",
+  "label": "DEVICE_NAME",
   "app_version": "SEMVER",
   "protocol_version": "PROTOCOL_VERSION",
   "capabilities": ["compression", "delta", ...],
@@ -106,19 +140,19 @@ connection (there is no separate auth channel). The message envelope is:
 
 | `type` | Direction | Meaning |
 |---|---|---|
-| `auth` | Client → Server / Slave → Master | Authentication request carrying the account token (Server Mode) or the p2p peer token (derived from the shared key and the receiver certificate), and CID |
+| `auth` | Client → Server / Slave → Master | Authentication request carrying the account token (Server Mode) or the p2p peer token (derived from the shared key and the receiver certificate), the CID (p2p) and the device name |
 | `auth_required` | Master → Slave | Master requires authentication (p2p with `P2P_KEY`) |
-| `hello` | Master → Slave | Lightweight handshake: master has no `P2P_KEY`, asks slave for its CID for logging |
+| `hello` | Master → Slave | Lightweight handshake: master has no `P2P_KEY`, asks slave for its CID and device name for logging |
 
 ### Response `status` values
 
 | `status` | Meaning |
 |---|---|
 | `ok` | Authentication succeeded |
-| `failed` | Authentication failed (wrong token, malformed CID, expired, etc.) |
+| `failed` | Authentication failed (wrong token, malformed CID or device name, expired, etc.) |
 
 When `status` is `"failed"`, the optional `reason` field carries a machine-readable
-error code (e.g. `"invalid_cid"`, `"protocol_mismatch"`, `"unauthorized"`).
+error code (e.g. `"invalid_cid"`, `"invalid_label"`, `"protocol_mismatch"`, `"unauthorized"`).
 
 ## Protocol version negotiation
 
@@ -145,8 +179,8 @@ Once a peer's CID has been validated and (where applicable) authenticated, it is
 | Scenario | CID validated? | CID authenticated? | Can be used for echo suppression? | Logged as |
 |---|---|---|---|---|
 | Server Mode (account token) | ✅ `is_valid_cid()` | ✅ (by account token) | ✅ | `(CID: xxx)` |
-| p2p with `P2P_KEY` | ✅ `is_valid_cid()` | ✅ (`hmac.compare_digest`) | ✅ | `(CID: xxx)` |
-| p2p without `P2P_KEY` (hello) | ✅ `is_valid_cid()` | ❌ (no shared secret) | ❌ (master's own CID used instead) | `(CID: xxx, unauthenticated)` |
+| p2p with `P2P_KEY` | ✅ `is_valid_cid()` | ✅ (`hmac.compare_digest`) | ✅ | `(CID: xxx, "name")` |
+| p2p without `P2P_KEY` (hello) | ✅ `is_valid_cid()` | ❌ (no shared secret) | ❌ (master's own CID used instead) | `(CID: xxx, "name", unauthenticated)` |
 
 ## Cross-language enforcement
 
@@ -171,12 +205,11 @@ hs_<account_id 21 alnum>_<secret 64 hex>
 
 - `hs_` prefix (opaque, not parseable by clients).
 - `account_id`: 21-char alphanumeric, server-minted, immutable. Identifies the
-  account. Not the same as the session CID (which is ephemeral and client-minted).
+  account. Not the same as the session CID, which the client generates.
 - `secret`: 64-char lowercase hex (`secrets.token_hex(32)`).
 
 The token is presented as `Authorization: Bearer <token>` (REST) and as the
-`token` field of the WS `auth` frame. The wire envelope is identical to the
-previous shared-key model — clients treat the token as an opaque string.
+`token` field of the WS `auth` frame. Clients treat it as an opaque string.
 
 ### Roles
 

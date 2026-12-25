@@ -123,7 +123,9 @@ consumers never redefine these constants.
   at the publisher. **One cause per enum member**; `message` is an English
   diagnostic, never UI text, and must not embed varying detail (the client
   dedups per `(source, message)`). Structured facts (`needed`/`limit`, `path`,
-  `count`, `port`, `fingerprint`/`peer_cid`) travel beside it, not inside.
+  `count`, `port`, `fingerprint`/`peer_cid`/`peer_name`) travel beside it, not inside.
+- `peer_name` accompanies `peer_cid` when the client knows the peer's name; it is
+  display text, consumers key on `peer_cid`.
   `transient` = self-healing → ephemeral notice. `warning_cleared` (same
   `source`) retracts it; only transitions are published.
 - `progress` carries `op` (`download`|`upload`): consumers must use it, never

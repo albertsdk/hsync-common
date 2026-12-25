@@ -170,7 +170,8 @@ still call `matches`.
   peer's clock and is **not representable on the wire**. `uncertainty_s`/`age_s`
   are present exactly for a measured anchor; `local` carries no measurement.
 - `GroupPresence` is the authoritative roster (counts derive from it); no
-  transfer paths or rates travel in it.
+  transfer paths or rates travel in it. `DevicePresence.label` is the declared
+  device name, or `hsync_common/ids.py::short_cid` when it is unknown.
 
 ## Delta wire models
 

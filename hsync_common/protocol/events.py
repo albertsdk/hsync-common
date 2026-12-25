@@ -311,6 +311,7 @@ class UiEventDict(TypedDict):
     message: NotRequired[str]
     conflict_type: NotRequired[str]
     peer_cid: NotRequired[str]
+    peer_name: NotRequired[str]  # last known name of ``peer_cid``
     peer_address: NotRequired[str]
     # file_status / dir_status verdict: synced|to_upload|to_download|to_delete.
     # ``to_delete`` is a removal on this device (this device's trash covers it);

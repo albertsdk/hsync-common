@@ -83,6 +83,7 @@ hsync-common/
     ├── rendezvous-*.json                # rdv/1 frames, invalid-frame vectors, fingerprints
     ├── delta-*.json                   # delta signatures / instructions / apply
     ├── causal-*.json                  # conflict-resolution / tombstone scenarios
+    ├── device-name-scenarios.json     # Device-name grammar and sanitizing vectors
     └── ws-*.json                      # server-mode WS auth / event / ping / presence
 
 # Python tests use: tests/test_protocol_fixtures.py

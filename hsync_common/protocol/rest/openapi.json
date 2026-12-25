@@ -815,6 +815,11 @@
           "connected_at": {
             "title": "Connected At",
             "type": "integer"
+          },
+          "device_name": {
+            "description": "Name the device declares for itself; not unique",
+            "title": "Device Name",
+            "type": "string"
           }
         },
         "required": [
@@ -822,6 +827,7 @@
           "bucket",
           "account_id",
           "account_name",
+          "device_name",
           "address",
           "connected_at"
         ],

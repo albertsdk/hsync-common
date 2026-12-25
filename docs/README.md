@@ -41,7 +41,7 @@ snippet.
 | [rdv-protocol.md](rdv-protocol.md) | The `rdv/1` rendezvous channel: frames and their typing rules, conformance vectors, `capacity`/`reachable`, bucket tokens. |
 | [utilities.md](utilities.md) | Cross-cutting utilities: compression, hashing, path validation, SSL, logging, clock, formatting, runtime detection. |
 | [protocol.md](protocol.md) | Versioned wire protocol: handshake, capabilities, p2p election, pairing, JSON-Schemas, fixtures. |
-| [authentication.md](authentication.md) | Shared authentication contracts: CID format, message schema, protocol version negotiation, cross-language enforcement. |
+| [authentication.md](authentication.md) | Shared authentication contracts: CID format, device name, message schema, protocol version negotiation, cross-language enforcement. |
 | [p2p-protocol.md](p2p-protocol.md) | The p2p rendezvous, master-election, pairing, and security specification (authoritative reference). |
 | [log-labels.md](log-labels.md) | Canonical catalog of every action label across all projects: meaning, color category, and which project emits it. |
 | [ignore-file.md](ignore-file.md) | `.hsyncignore` syntax, three-layer matching, IgnoreMatcher API reference, hot-reload, ReDoS protection. |

@@ -18,6 +18,8 @@ from enum import StrEnum
 from typing import Any
 
 from hsync_common.coercion import is_strict_int
+from hsync_common.device_name import is_valid_device_name
+from hsync_common.ids import short_cid
 
 
 class ConnectionState(StrEnum):
@@ -75,7 +77,11 @@ class Backlog:
 
 @dataclass(frozen=True)
 class DevicePresence:
-    """One device in the authoritative p2p roster."""
+    """One device in the authoritative p2p roster.
+
+    ``label`` is the device name the peer declared at admission, or its short CID
+    while no name is known. It is display text: every lookup uses ``cid``.
+    """
 
     cid: str
     label: str
@@ -107,8 +113,8 @@ class DevicePresence:
         role = value.get("role")
         if not isinstance(cid, str) or not cid:
             raise ValueError("device.cid must be a non-empty string")
-        if not isinstance(label, str) or not label:
-            raise ValueError("device.label must be a non-empty string")
+        if not isinstance(label, str) or not is_valid_device_name(label):
+            raise ValueError("device.label must be a valid device name")
         if not isinstance(role, str) or not role:
             raise ValueError("device.role must be a non-empty string")
         last_seen = value.get("last_seen")
@@ -246,10 +252,10 @@ def build_device(
     last_seen: float | None = None,
     backlog: Backlog | None = None,
 ) -> DevicePresence:
-    """Build a roster entry with a bounded label; consumers use the CID as identity."""
+    """Build a roster entry; a device without a known name is labelled by its short CID."""
     return DevicePresence(
         cid=cid,
-        label=(label or cid[:8])[:64],
+        label=label or short_cid(cid),
         role=role,
         connection=connection,
         activity=activity,

@@ -5,6 +5,7 @@
     "publishes_index"
   ],
   "cid": "TestClientX1234567890",
+  "label": "Mario’s caffè PC",
   "protocol_version": "p2p/2",
   "token": "76edd40b00e000132ce41a4c44288de862621cfe00bcc5cda81af4cf1c0cada4",
   "type": "auth"

@@ -256,7 +256,9 @@ class TestP2PWssHandshakeConformance:
         assert set(frame) == set(self._defs()["authRequired"]["required"])
 
     def test_auth_conforms(self):
-        frame = build_p2p_auth(token="t", cid="TestClientA1234567890", capabilities=set())
+        frame = build_p2p_auth(
+            token="t", cid="TestClientA1234567890", label="nas", capabilities=set()
+        )
         assert set(frame) == set(self._defs()["auth"]["required"])
 
     def test_auth_ok_conforms(self):
@@ -272,9 +274,9 @@ class TestP2PWssHandshakeConformance:
         assert set(frame) == set(self._defs()["hello"]["required"])
 
     def test_hello_slave_conforms(self):
-        frame = build_p2p_hello(capabilities=set(), cid="TestClientA1234567890")
+        frame = build_p2p_hello(capabilities=set(), cid="TestClientA1234567890", label="nas")
         assert "cid" in frame
-        assert set(frame) - {"cid"} == set(self._defs()["hello"]["required"])
+        assert set(frame) - {"cid", "label"} == set(self._defs()["hello"]["required"])
 
     def test_serve_slots_is_an_optional_declared_property(self):
         """A seeding node advertises its capacity inside the declared contract."""
@@ -294,6 +296,7 @@ class TestP2PWssHandshakeConformance:
         frame = build_p2p_auth(
             token="t",
             cid="TestClientA1234567890",
+            label="nas",
             capabilities={Capability.peer_download},
             serve_slots=P2P_SERVE_SLOTS_MAX,
         )
@@ -304,23 +307,43 @@ class TestP2PWssHandshakeConformance:
         frame = build_p2p_hello(
             capabilities={Capability.peer_download},
             cid="TestClientA1234567890",
+            label="nas",
             serve_slots=P2P_SERVE_SLOTS_MIN,
         )
         assert frame["serve_slots"] == P2P_SERVE_SLOTS_MIN
-        assert set(frame) - {"serve_slots", "cid"} == set(self._defs()["hello"]["required"])
+        assert set(frame) - {"serve_slots", "cid", "label"} == set(
+            self._defs()["hello"]["required"]
+        )
 
     def test_omitting_serve_slots_is_a_non_seeding_node(self):
         """The field is absent for a node that serves nothing: no empty sentinel."""
         assert "serve_slots" not in build_p2p_hello(capabilities=set())
         assert "serve_slots" not in build_p2p_auth(
-            token="t", cid="TestClientA1234567890", capabilities=set()
+            token="t", cid="TestClientA1234567890", label="nas", capabilities=set()
         )
+
+    def test_hello_identifies_the_slave_by_cid_and_label_together(self):
+        with pytest.raises(ValueError, match="together"):
+            build_p2p_hello(capabilities=set(), cid="TestClientA1234567890")
+        with pytest.raises(ValueError, match="together"):
+            build_p2p_hello(capabilities=set(), label="nas")
+
+    @pytest.mark.parametrize("label", ["", " nas", "nas\n", "n" * 65])
+    def test_invalid_label_fails_at_the_sender(self, label):
+        with pytest.raises(ValueError, match="label"):
+            build_p2p_auth(token="t", cid="TestClientA1234567890", label=label, capabilities=set())
+        with pytest.raises(ValueError, match="label"):
+            build_ws_auth_request(token="t", label=label, app_version="1", capabilities=set())
 
     @pytest.mark.parametrize("serve_slots", [0, -1, P2P_SERVE_SLOTS_MAX + 1, True, 2.5])
     def test_out_of_range_serve_slots_fails_at_the_sender(self, serve_slots):
         with pytest.raises(ValueError, match="serve_slots"):
             build_p2p_auth(
-                token="t", cid="TestClientA1234567890", capabilities=set(), serve_slots=serve_slots
+                token="t",
+                cid="TestClientA1234567890",
+                label="nas",
+                capabilities=set(),
+                serve_slots=serve_slots,
             )
 
 
@@ -330,7 +353,7 @@ class TestHandshakeConformance:
     def test_auth_request_conforms(self):
         defs = build_ws_schema()["$defs"]["authRequest"]
         frame = build_ws_auth_request(
-            token="t", app_version="1.0.0", capabilities={Capability.compression}
+            token="t", label="nas", app_version="1.0.0", capabilities={Capability.compression}
         )
         assert set(frame) == set(defs["required"])
         assert frame["protocol_version"] == PROTOCOL_VERSION_WS

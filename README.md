@@ -68,6 +68,7 @@ and integrators can install it from PyPI. It sends no telemetry or analytics.
 | `hsync_common.disk` | Free-space reserve guards shared by every receiver |
 | `hsync_common.endpoint` | `HOST[:PORT]` endpoint parsing shared by every `hsync*` CLI |
 | `hsync_common.ids` | Canonical alphanumeric identifiers (client CID, server account id) |
+| `hsync_common.device_name` | Device-name grammar, default and display form |
 | `hsync_common.state_paths` | Installation state-directory resolution (leaf module for the CLI startup path) |
 | `hsync_common.fs` | Durable owner-only filesystem writes (temp + `fsync` + atomic replace) |
 | `hsync_common.defaults` | User-facing defaults and accepted bounds shared by the CLI and the GUI |

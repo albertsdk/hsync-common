@@ -78,10 +78,14 @@ class TestWsAuthBuilders:
 
     def test_build_request(self):
         frame = build_ws_auth_request(
-            token="secret", app_version="1.0.0", capabilities=[Capability.compression]
+            token="secret",
+            label="Studio PC",
+            app_version="1.0.0",
+            capabilities=[Capability.compression],
         )
         assert frame["type"] == "auth"
         assert frame["token"] == "secret"
+        assert frame["label"] == "Studio PC"
         assert frame["app_version"] == "1.0.0"
         assert frame["protocol_version"] == PROTOCOL_VERSION_WS
         assert frame["capabilities"] == ["compression"]

@@ -24,6 +24,12 @@
         "cid": {
           "type": "string"
         },
+        "label": {
+          "description": "Device name: display text without control or invisible characters (hsync_common.device_name.is_valid_device_name). Never an identity.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
         "protocol_version": {
           "const": "p2p/2"
         },
@@ -46,6 +52,7 @@
         "type",
         "token",
         "cid",
+        "label",
         "protocol_version",
         "capabilities"
       ],
@@ -432,6 +439,8 @@
           ]
         },
         "label": {
+          "description": "Device name: display text without control or invisible characters (hsync_common.device_name.is_valid_device_name). Never an identity.",
+          "maxLength": 64,
           "minLength": 1,
           "type": "string"
         },
@@ -503,6 +512,14 @@
     },
     "hello": {
       "additionalProperties": false,
+      "dependentRequired": {
+        "cid": [
+          "label"
+        ],
+        "label": [
+          "cid"
+        ]
+      },
       "properties": {
         "capabilities": {
           "items": {
@@ -523,6 +540,12 @@
           "uniqueItems": true
         },
         "cid": {
+          "type": "string"
+        },
+        "label": {
+          "description": "Device name: display text without control or invisible characters (hsync_common.device_name.is_valid_device_name). Never an identity.",
+          "maxLength": 64,
+          "minLength": 1,
           "type": "string"
         },
         "protocol_version": {

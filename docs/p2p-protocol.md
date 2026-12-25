@@ -50,6 +50,10 @@ deletion gossip (ADR-0003) are hard dependencies of the sync/conflict model and
 are negotiated over the authenticated WSS handshake (ADR-0024), never the TXT
 record.
 
+A device name is never advertised, neither in the TXT record nor in `rdv/1`: it
+travels only on an established session (see
+[Device name](authentication.md#device-name)).
+
 `readonly_permissions` marks a lossy permission host (NTFS): its local files
 carry only the Read-only attribute, so permission-only comparisons are projected
 to the owner-write bit. It travels in the TXT record so a peer knows the master's
@@ -213,7 +217,8 @@ snapshot on two lifecycle stages:
 
 - **HTTPS bootstrap.** An admitted peer fetches `GET /api/v1/presence` during its
   initial sync, before the steady-state WebSocket exists. The request must name
-  `protocol_version=p2p/2`; it may declare `publishes_index` (absence means the
+  `protocol_version=p2p/2`, the `cid` and the device name as `label` (an invalid
+  one returns `400`); it may declare `publishes_index` (absence means the
   capability is unknown and the peer is not expected to block a comparison); the
   first request for a CID issues a short-lived token bound to the caller address
   and the current serving stint, and later polls present it. A rejected request
@@ -249,7 +254,9 @@ connected from its first accepted presence request and carries the declared
 `publishes_index`, so it is visible during the initial sync and a publishing one
 is `pending` (blocking a certified comparison) until it commits its inventory;
 a non-publishing peer is `not_applicable`. Arbitrary authenticated data-plane
-requests never add roster members. The `authority_cid`, opaque `authority_instance`,
+requests never add roster members. Each device carries its declared name as
+`label`; one whose name is unknown carries the first 8 characters of its CID.
+The `authority_cid`, opaque `authority_instance`,
 `generation` and `revision` identify the serving stint and invalidate stale
 snapshots. The observing device's own CID travels in the local `group_presence`
 UI event envelope (`self_cid`), never in the shared snapshot, so a front-end marks
@@ -348,12 +355,13 @@ Android):
 
 1. The master greets first:
    - **With a p2p key** — `{"type": "auth_required", "protocol_version": "p2p/2", "capabilities": [...]}`.
-   - **Without a p2p key** — `{"type": "hello", "protocol_version": "p2p/2", "capabilities": [...]}` (the slave replies with the same shape plus its `cid`).
+   - **Without a p2p key** — `{"type": "hello", "protocol_version": "p2p/2", "capabilities": [...]}` (the slave replies with the same shape plus its `cid` and `label`; a reply without a valid one is closed).
 2. On the auth path the slave replies
-   `{"type": "auth", "token", "cid", "protocol_version", "capabilities"}`; the
+   `{"type": "auth", "token", "cid", "label", "protocol_version", "capabilities"}`; the
    master validates the CID format **first**, then the `protocol_version` (hard
    fail → `{"type": "auth", "status": "failed", "reason": "protocol_incompatible"}`),
-   then the token (constant-time). The token is the **peer token** for the
+   then the token (constant-time), then the `label` (`"reason": "invalid_label"`).
+   The token is the **peer token** for the
    master's pinned certificate (see [Peer token](#peer-token)), never the group
    key itself; a slave without a pinned master fingerprint does not answer. Success is
    `{"type": "auth", "status": "ok", "protocol_version", "capabilities"}`.
@@ -373,8 +381,8 @@ Semantics:
   advertise it; an absent capability degrades the feature (delta → full
   transfer, compression → raw bytes, no `vector_clocks` → empty clock), never an
   error. Unknown tokens are silently ignored.
-- **The hello path is coherence only.** Without a `P2P_KEY` neither the CID nor
-  the capabilities are authenticated: the values are logged, never trusted for
+- **The hello path is coherence only.** Without a `P2P_KEY` neither the CID, the
+  name nor the capabilities are authenticated: the values are logged, never trusted for
   gating decisions on the master side; the slave keeps using the TXT values
   unless it later authenticates.
 - `peer_download` follows the same intersection rule. A slave serves blocks only

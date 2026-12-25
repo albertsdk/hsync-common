@@ -53,13 +53,15 @@ The first frame on a WebSocket connection must be an `auth` message:
 {
   "type": "auth",
   "token": "ACCOUNT_TOKEN",
+  "label": "DEVICE_NAME",
   "protocol_version": "ws/1",
   "app_version": "1.0.0",
   "capabilities": []
 }
 ```
 
-The server replies with `{"type": "auth", "status": "ok", ...}` on success, or
+`label` is the [device name](authentication.md#device-name). The server replies
+with `{"type": "auth", "status": "ok", ...}` on success, or
 closes the connection with a specific error code on failure.
 
 ## p2p election & Pairing

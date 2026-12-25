@@ -21,11 +21,15 @@ __all__ = [
     "CID_ALPHABET",
     "CID_LENGTH",
     "CID_PATTERN",
+    "CID_SHORT_LENGTH",
     "is_valid_cid",
     "mint_cid",
+    "short_cid",
 ]
 
 CID_LENGTH = 21
+# Leading characters shown where a full CID would only be noise.
+CID_SHORT_LENGTH = 8
 # Strictly alphanumeric (A-Z a-z 0-9), matching CID_PATTERN.
 CID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
@@ -49,3 +53,11 @@ def mint_cid(length: int = CID_LENGTH) -> str:
     divide 62).
     """
     return "".join(secrets.choice(CID_ALPHABET) for _ in range(length))
+
+
+def short_cid(cid: str) -> str:
+    """Return the display abbreviation of *cid*; never a lookup key.
+
+    Consumers: ``hsync-common`` (roster labels, ``device_name``), front-ends.
+    """
+    return cid[:CID_SHORT_LENGTH]

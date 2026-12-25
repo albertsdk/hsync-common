@@ -26,6 +26,7 @@ from collections.abc import Iterable
 from enum import StrEnum
 from typing import Any, NotRequired, TypedDict
 
+from hsync_common.device_name import is_valid_device_name
 from hsync_common.protocol.peer_download import (
     P2P_SERVE_SLOTS_MAX,
     P2P_SERVE_SLOTS_MIN,
@@ -127,10 +128,15 @@ def decode_capabilities(values: Any) -> set[Capability]:
 
 
 class WsAuthRequest(TypedDict):
-    """Client → server first WebSocket frame (authentication)."""
+    """Client → server first WebSocket frame (authentication).
+
+    ``label`` is the device name (:mod:`hsync_common.device_name`), shown to the
+    administrator next to the session.
+    """
 
     type: str  # always "auth"
     token: str
+    label: str
     app_version: str
     protocol_version: str
     capabilities: list[str]
@@ -148,13 +154,21 @@ class WsAuthResponse(TypedDict):
     client_protocol_version: NotRequired[str]
 
 
+def _checked_label(label: str) -> str:
+    """Return *label*, failing at the sender instead of in the peer's handshake."""
+    if not is_valid_device_name(label):
+        raise ValueError("label must be a valid device name")
+    return label
+
+
 def build_ws_auth_request(
-    *, token: str, app_version: str, capabilities: Iterable[Capability | str]
+    *, token: str, label: str, app_version: str, capabilities: Iterable[Capability | str]
 ) -> WsAuthRequest:
     """Build the client's WebSocket auth frame with protocol + capabilities."""
     return {
         "type": "auth",
         "token": token,
+        "label": _checked_label(label),
         "app_version": app_version,
         "protocol_version": PROTOCOL_VERSION_WS,
         "capabilities": encode_capabilities(capabilities),
@@ -266,6 +280,7 @@ class P2PAuthRequiredFrame(TypedDict):
 class P2PAuthFrame(TypedDict):
     """LAN slave → master authentication frame.
 
+    ``label`` is the slave's device name; the master publishes it in the roster.
     ``serve_slots`` is present exactly when this node serves peer downloads, and
     states its concurrent-read capacity (``P2P_SERVE_SLOTS_MIN``/``_MAX``). The
     master records it on the authenticated session and only returns CIDs with a
@@ -275,6 +290,7 @@ class P2PAuthFrame(TypedDict):
     type: str  # always "auth"
     token: str
     cid: str
+    label: str
     protocol_version: str
     capabilities: list[str]
     serve_slots: NotRequired[int]
@@ -294,8 +310,9 @@ class P2PHelloFrame(TypedDict):
     """LAN hello frame (both directions on the unauthenticated path).
 
     The master greets with ``{"type": "hello", protocol_version, capabilities}``
-    and the slave replies with the same shape plus its ``cid``. The CID is a
-    logging hint only when no ``P2P_KEY`` is configured. ``serve_slots`` follows
+    and the slave replies with the same shape plus its ``cid`` and ``label``
+    (device name). Both are self-declared hints when no ``P2P_KEY`` is configured.
+    ``serve_slots`` follows
     the same rule as :class:`P2PAuthFrame`: present exactly when the sender
     serves peer downloads.
     """
@@ -304,6 +321,7 @@ class P2PHelloFrame(TypedDict):
     protocol_version: str
     capabilities: list[str]
     cid: NotRequired[str]
+    label: NotRequired[str]
     serve_slots: NotRequired[int]
 
 
@@ -337,6 +355,7 @@ def build_p2p_auth(
     *,
     token: str,
     cid: str,
+    label: str,
     capabilities: Iterable[Capability | str],
     serve_slots: int | None = None,
 ) -> P2PAuthFrame:
@@ -345,6 +364,7 @@ def build_p2p_auth(
         "type": "auth",
         "token": token,
         "cid": cid,
+        "label": _checked_label(label),
         "protocol_version": PROTOCOL_VERSION_P2P,
         "capabilities": encode_capabilities(capabilities),
     }
@@ -376,15 +396,23 @@ def build_p2p_hello(
     *,
     capabilities: Iterable[Capability | str],
     cid: str | None = None,
+    label: str | None = None,
     serve_slots: int | None = None,
 ) -> P2PHelloFrame:
-    """Build a LAN hello frame (master greeting or slave reply with ``cid``)."""
+    """Build a LAN hello frame (master greeting, or slave reply with ``cid`` and ``label``).
+
+    Raises:
+        ValueError: when only one of ``cid`` and ``label`` is given.
+    """
+    if (cid is None) != (label is None):
+        raise ValueError("cid and label identify the slave together")
     frame: P2PHelloFrame = {
         "type": "hello",
         "protocol_version": PROTOCOL_VERSION_P2P,
         "capabilities": encode_capabilities(capabilities),
     }
-    if cid is not None:
+    if cid is not None and label is not None:
         frame["cid"] = cid
+        frame["label"] = _checked_label(label)
     frame.update(_serve_slots_field(serve_slots))  # type: ignore[typeddict-item]
     return frame

@@ -22,6 +22,7 @@ from __future__ import annotations
 from typing import Any
 
 from hsync_common.constants import CONTENT_TYPE_JSON
+from hsync_common.device_name import DEVICE_NAME_MAX_LENGTH
 from hsync_common.ids import CID_PATTERN
 from hsync_common.models.event import EventName
 from hsync_common.models.file import FileDict
@@ -400,6 +401,19 @@ def _entity_defs() -> dict[str, Any]:
     }
 
 
+def _device_label() -> dict[str, Any]:
+    """Device name attached to a CID (``hsync_common.device_name``)."""
+    return {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": DEVICE_NAME_MAX_LENGTH,
+        "description": (
+            "Device name: display text without control or invisible characters "
+            "(hsync_common.device_name.is_valid_device_name). Never an identity."
+        ),
+    }
+
+
 def _auth_request() -> dict[str, Any]:
     """Client → server authentication frame (``WsAuthRequest``)."""
     return {
@@ -408,11 +422,19 @@ def _auth_request() -> dict[str, Any]:
         "properties": {
             "type": {"const": "auth"},
             "token": {"type": "string"},
+            "label": _device_label(),
             "app_version": {"type": "string"},
             "protocol_version": {"const": PROTOCOL_VERSION_WS},
             "capabilities": _capabilities_array(),
         },
-        "required": ["type", "token", "app_version", "protocol_version", "capabilities"],
+        "required": [
+            "type",
+            "token",
+            "label",
+            "app_version",
+            "protocol_version",
+            "capabilities",
+        ],
         "additionalProperties": False,
     }
 
@@ -546,11 +568,12 @@ def _p2p_auth() -> dict[str, Any]:
                 ),
             },
             "cid": {"type": "string"},
+            "label": _device_label(),
             "protocol_version": {"const": PROTOCOL_VERSION_P2P},
             "capabilities": _capabilities_array(),
             "serve_slots": _p2p_serve_slots(),
         },
-        "required": ["type", "token", "cid", "protocol_version", "capabilities"],
+        "required": ["type", "token", "cid", "label", "protocol_version", "capabilities"],
         "additionalProperties": False,
     }
 
@@ -589,9 +612,11 @@ def _p2p_hello() -> dict[str, Any]:
             "protocol_version": {"const": PROTOCOL_VERSION_P2P},
             "capabilities": _capabilities_array(),
             "cid": {"type": "string"},
+            "label": _device_label(),
             "serve_slots": _p2p_serve_slots(),
         },
         "required": ["type", "protocol_version", "capabilities"],
+        "dependentRequired": {"cid": ["label"], "label": ["cid"]},
         "additionalProperties": False,
     }
 
@@ -761,7 +786,7 @@ def _p2p_group_device() -> dict[str, Any]:
         "title": "P2PGroupDevice",
         "properties": {
             "cid": {"type": "string", "minLength": 1},
-            "label": {"type": "string", "minLength": 1},
+            "label": _device_label(),
             "role": {"type": "string", "minLength": 1},
             "connection": {"enum": [state.value for state in ConnectionState]},
             "activity": {"enum": [state.value for state in ActivityState]},

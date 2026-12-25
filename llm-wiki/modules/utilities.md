@@ -25,6 +25,7 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 | arbitration | `hsync_common/models/arbitration.py::arbitrate_upload_for_store` | causal upload gate |
 | sentinel | `hsync_common/models/sentinel.py::ensure_sentinel` | `.hsynckeep` lifecycle |
 | defaults | `hsync_common/defaults.py::MAX_WAIT_TIMEOUT_DEFAULT` | CLI/GUI shared defaults and bounds |
+| device name | `hsync_common/device_name.py::is_valid_device_name`, `::default_device_name`, `::device_display_name` | grammar and display form of the `label` shown next to a CID |
 | runtime | `hsync_common/runtime.py::detect_container`, `::effective_cpu_count` | container/TTY/cgroup detection |
 | misc | `hsync_common/format.py::parse_size`, `hsync_common/coercion.py::coerce_int`, `hsync_common/text.py::compact_json_bytes`, `hsync_common/exit_codes.py::ExitCode` | formatting, lenient coercion, JSON, exit codes |
 | NAT | `hsync_common/upnp.py::discover_igd`, `hsync_common/stun.py::binding_response` | IGD client, RFC 5389 codec |
@@ -32,6 +33,14 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 | releases | `hsync_common/releases.py::fetch_latest_release`, `hsync_common/releases.py::is_newer` | newest GitHub release from the pinned `releases/latest` redirect, SemVer precedence; desktop and server release checks (ADR-0048, ADR-0068) |
 
 ## Invariants & gotchas
+
+### device name
+- Wire field `label`, UI term "Device name". Display text only: never an identity,
+  a trust input or a selection key; duplicates are legal. Mandatory in the WS and
+  p2p handshakes and the presence bootstrap; never in mDNS TXT or `rdv/1`.
+- `is_valid_device_name` judges received text and never repairs it;
+  `sanitize_device_name` is only for text from the system. The Kotlin mirror is
+  pinned by `device-name-scenarios`.
 
 ### constants / state dir / endpoint
 - Wire header names, content types and `HEADER_CHECKSUM_SHA256` (canonical for

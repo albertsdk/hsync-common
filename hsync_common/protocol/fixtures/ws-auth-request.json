@@ -3,6 +3,7 @@
   "capabilities": [
     "compression"
   ],
+  "label": "Mario’s caffè PC",
   "protocol_version": "ws/1",
   "token": "example-api-token",
   "type": "auth"

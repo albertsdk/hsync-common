@@ -97,6 +97,12 @@
           "type": "array",
           "uniqueItems": true
         },
+        "label": {
+          "description": "Device name: display text without control or invisible characters (hsync_common.device_name.is_valid_device_name). Never an identity.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
         "protocol_version": {
           "const": "ws/1"
         },
@@ -110,6 +116,7 @@
       "required": [
         "type",
         "token",
+        "label",
         "app_version",
         "protocol_version",
         "capabilities"

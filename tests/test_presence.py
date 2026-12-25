@@ -11,6 +11,7 @@ from hsync_common.models.presence import (
     DevicePresence,
     GroupPresence,
     InventoryState,
+    build_device,
 )
 
 
@@ -95,3 +96,15 @@ def test_authority_must_be_in_the_roster_and_cids_unique():
                 "updated_at": 1.0,
             }
         )
+
+
+@pytest.mark.parametrize("label", ["", " nas", "nas\nforged", "n" * 65, None])
+def test_roster_label_must_be_a_valid_device_name(label):
+    payload = _device("A").to_payload() | {"label": label}
+    with pytest.raises(ValueError, match="label"):
+        DevicePresence.from_payload(payload)
+
+
+def test_unnamed_device_is_labelled_by_its_short_cid():
+    assert build_device("AlphaMaster1234567890").label == "AlphaMas"
+    assert build_device("AlphaMaster1234567890", label="nas").label == "nas"

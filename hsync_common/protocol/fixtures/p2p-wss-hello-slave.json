@@ -5,6 +5,7 @@
     "publishes_index"
   ],
   "cid": "TestClientX1234567890",
+  "label": "Mario’s caffè PC",
   "protocol_version": "p2p/2",
   "type": "hello"
 }

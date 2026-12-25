@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Device names: `device_name.py` holds the grammar, the host-name default and the display form of the human-readable name shown next to a CID; the `device-name-scenarios` fixture pins it across languages.
+- The WebSocket and P2P handshakes and the presence bootstrap require the device name as `label`; an invalid one is refused with `invalid_label` (HTTP 400 on the bootstrap). The CID stays the only identity.
+- UI events about a peer carry `peer_name` next to `peer_cid` when the name is known.
 - `links_stay_confined` checks that a move keeps every symlink under it inside the bucket.
 - `DeltaTokenStore` per-account caps (`max_tokens_per_account`, `max_storage_bytes_per_account`) and the `delta_budget_exhausted` refusal reason.
 - `REST_ADMIN_CLIENT_ROLE_PATH` and the `SetRoleRequest`/`AccountRole` schemas in the OpenAPI snapshot.

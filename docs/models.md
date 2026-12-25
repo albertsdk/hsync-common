@@ -183,10 +183,11 @@ authority CID and opaque serving-stint instance, a `generation`/`revision`,
 and a list of `DevicePresence` entries with independent `connection`
 (`discovered`/`connected`/`offline`), `activity`
 (`unknown`/`idle`/`transferring`) and `inventory`
-(`unknown`/`pending`/`published`/`not_applicable`) axes, plus last-seen and an
-optional backlog. Counts and the display label derive from the roster; transfer
-paths and local rates do not travel in it. The same payload is the `group_presence`
-UI event and the P2P `presence` WebSocket frame.
+(`unknown`/`pending`/`published`/`not_applicable`) axes, plus the device name
+(`label`, the short CID when unknown), last-seen and an optional backlog. Counts
+and the display label derive from the roster; transfer paths and local rates do
+not travel in it. The same payload is the `group_presence` UI event and the P2P
+`presence` WebSocket frame.
 
 ## TimeSyncReply
 
