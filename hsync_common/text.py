@@ -45,8 +45,12 @@ def escape_loguru_markup(s: str) -> str:
 
 
 def safe_json_for_log(obj: Any) -> str:
-    """Serialize *obj* to JSON and escape loguru markup for safe logging."""
-    return escape_loguru_markup(dumps(obj))
+    """Serialize *obj* to JSON and escape loguru markup for safe logging.
+
+    A value JSON cannot represent is logged as text: a log line must never fail
+    the operation it describes.
+    """
+    return escape_loguru_markup(dumps(obj, default=str))
 
 
 # One shared encoder: ``json.dumps`` with any non-default option builds a new

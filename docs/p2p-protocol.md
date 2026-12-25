@@ -644,6 +644,19 @@ frame is informational: a sender renders the
 samples it receives and falls back to its own counter when none arrive, so a
 master that never sends it changes nothing else.
 
+### Transfer sessions
+
+The master hosts the
+[early-transfer sessions and early reads](protocol.md#early-transfer-sessions) of
+its slaves. It also opens a **local session** for a file that grows on the master
+itself: readers get blocks from that file, never the last whole one, and a rename
+announces the session again with its new path. An ordinary upload of a large new file
+is readable while the master receives it.
+
+Both need a group key: without one the handshake does not authenticate
+capabilities. A temporary share has no sessions. When the master yields, every
+session ends; a slave that connects to another master downloads normally.
+
 ## Group partitioning
 
 `group` is a strict partition key: a peer is visible only when its group is

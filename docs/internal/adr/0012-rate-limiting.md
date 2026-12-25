@@ -41,6 +41,7 @@ We will use **tiered per-IP rate limiting** (`hsync_server/rate_limiter.py`):
   - `HSYNC_RATE_LIMIT_DOWNLOAD`: 1000/minute — file downloads (most permissive,
     read-only).
   - `HSYNC_RATE_LIMIT_DELTA`: 100/minute — delta transfer endpoints.
+  - `HSYNC_RATE_LIMIT_STREAM`: 1200/minute — early-transfer session endpoints.
   - `HSYNC_RATE_LIMIT_ADMIN`: 20/minute — each admin endpoint.
 - **Token-bucket budgets** (`hsync_common.ratelimit`):
   - `HSYNC_RATE_LIMIT_WS_MESSAGES`: 10/second — per-connection WebSocket event

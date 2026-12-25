@@ -36,6 +36,10 @@ Peers advertise capabilities during the handshake:
 - `index` — supports the read-only inventory protocol (stores and compares the
   inventories peers publish)
 - `publishes_index` — publishes its own inventory right now
+- `early_transfer` — accepts sessions for files that are still being written
+  (see [Early-transfer sessions](#early-transfer-sessions))
+- `early_download` — copies those sessions before they are committed (see
+  [Early reads](#early-reads)); only then does the peer receive session frames
 - `peer_download` — serves file blocks to other peers (read-only seeder
   semantics)
 - `readonly_permissions` — the device's local filesystem can represent only the
@@ -73,6 +77,72 @@ p2p-key write policy) are documented in the authoritative
 The canonical implementations live in:
 - `hsync_common.protocol.p2p` — election algorithm
 - `hsync_common.protocol.pairing` — trust/pairing rules
+
+## Early-transfer sessions
+
+A receiver that advertises `early_transfer` accepts a large new file while it is
+still being written ([ADR-0070](internal/adr/0070-early-transfer.md)). The
+central server and the p2p master expose the same endpoints under
+`/api/v1/buckets/{bucket}`. Every request carries the sender's `cid` in the query.
+
+| Request | Body | Success |
+| --- | --- | --- |
+| `POST /files/streams` | `StreamOpenRequest` | `201` `StreamOpenResponse` |
+| `PUT /files/streams/{stream_id}/blocks?offset=&size=&compressed=` | block bytes, raw or one zstd frame | `200` `StreamProgressResponse` |
+| `GET /files/streams/{stream_id}` | — | `200` `StreamProgressResponse` |
+| `POST /files/streams/{stream_id}/commit` | `StreamCommitRequest` | `201`, as for an upload |
+| `DELETE /files/streams/{stream_id}` | — | `200` |
+
+`offset` is a multiple of `STREAM_BLOCK_SIZE` and never past the received length.
+`size` is the decoded length of the body, at most `STREAM_MAX_WRITE_BYTES`; only
+the last block of the file may be shorter than a block.
+
+| Status | Meaning for the sender |
+| --- | --- |
+| `404` | the session is unknown or expired: use the ordinary upload |
+| `409` | the destination exists or changed: the ordinary upload arbitrates. With `Retry-After`: another request is using the session, try again |
+| `429`, `503` | wait for `Retry-After` and repeat the same request |
+
+The models and limits are in `hsync_common.protocol.stream_sessions`.
+
+### Early reads
+
+The other devices can copy a session while it is open, and a large new file while
+an ordinary upload of it arrives ([ADR-0071](internal/adr/0071-early-download.md)). The master or server sends
+three frames on the WebSocket of every device that advertises `early_download`,
+except the one that sends the file:
+
+| Frame | Fields | Sent |
+| --- | --- | --- |
+| `stream_open` | `read_id`, `path`, `block_size`, `available`; for an upload also `size`, `sha256sum` | at open, after a rename, and to a device that connects later |
+| `stream_progress` | `read_id`, `available` | at most once per second, and as a keep-alive |
+| `stream_closed` | `read_id`, `outcome`; for `committed` also `path`, `size`, `sha256sum` | at commit (before the file event) or discard |
+
+`read_id` only gives access to these read endpoints, authorized like a download:
+
+| Request | Success |
+| --- | --- |
+| `GET /files/stream-reads/{read_id}/blocks?offset=` | `200` whole blocks, at most `STREAM_READ_MAX_BYTES`; `204` nothing further yet |
+| `GET /files/stream-reads/{read_id}/manifest` | `200` `StreamManifest` with the SHA-256 of every block |
+
+| Status | Meaning for the reader |
+| --- | --- |
+| `400` | `offset` is not the start of a block |
+| `404` | the session was discarded, or its manifest has expired |
+| `409` | no manifest yet: the session is still open |
+| `503` | wait for `Retry-After` |
+
+A block may change after it was read. The reader compares its own block digests
+with the manifest, fetches the missing and different ones with ordinary `Range`
+downloads, and publishes the file only when its SHA-256 is the committed one. No
+frame is needed for correctness: without them the file is downloaded as usual.
+
+An interrupted upload keeps its `read_id` for one lease. When the sender repeats or
+resumes it, `stream_open` arrives again under the same `read_id`, possibly with a
+smaller `available`; the reader keeps the blocks it holds.
+
+The models and limits are in `hsync_common.protocol.stream_reads`; the conditions
+under which an upload is announced are in `hsync_common.stream_reads`.
 
 ## JSON-Schemas
 

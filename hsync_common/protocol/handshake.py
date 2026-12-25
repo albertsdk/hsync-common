@@ -96,6 +96,8 @@ class Capability(StrEnum):
     # and compare the inventories peers publish (the serving role always can).
     index = "index"  # type: ignore[assignment]
     publishes_index = "publishes_index"  # publishes its own read-only inventory now
+    early_transfer = "early_transfer"  # hosts sessions for files still being written (ADR-0070)
+    early_download = "early_download"  # copies those sessions before the commit (ADR-0071)
     peer_download = "peer_download"  # serves file blocks to other peers (source/seeder)
     readonly_permissions = (
         "readonly_permissions"  # local modes are lossy (owner-write/read-only only)

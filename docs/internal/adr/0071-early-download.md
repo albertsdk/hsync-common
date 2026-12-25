@@ -131,33 +131,46 @@ and publishes the ordinary event.
 
 ### 6. Files that are already complete
 
-A sender also uses a session for a **new, complete** file above a minimum size,
-once the "already present" check has been ruled out. This is a planned part of the
-feature: it is the most common case, and the safest one, because the size and
-SHA-256 are known at open and no block is ever corrected. Dropbox applies the same
-idea to large new files ([streaming file synchronization][dropbox]).
+A **new, complete** file is sent with the ordinary upload, and the source lets
+the other devices read it **while it arrives**. This is the most common case, and
+the safest one: the size and SHA-256 are known at the start and no block is ever
+corrected. Dropbox applies the same idea to large new files
+([streaming file synchronization][dropbox]).
 
-It differs from a growing file as follows:
+The sender takes no part in it. It needs neither the option nor a new request, and
+[ADR-0011](0011-resumable-upload.md) keeps deciding how an upload resumes. The
+source announces an upload when all of these are true:
 
-- **Open.** The sender gives the final size and SHA-256, and `stream_open`
-  announces them. The open response reports how many other devices can read early
-  and how many bytes the receiver already holds. With no readers, the sender uses
-  the ordinary upload.
-- **Resume.** Staging is the ordinary `.part` of the destination, written strictly
-  in order and bound to the SHA-256. An interrupted transfer, by either method,
-  can continue with the other. If the session is lost, the bytes are kept and
-  resumed exactly as [ADR-0011](0011-resumable-upload.md) allows today.
-- **Reader.** After the commit it fetches only the missing tail and verifies the
-  whole file. It needs no manifest. If the digest does not match, it deletes its
-  staging and downloads normally.
+- its bytes land uncompressed and in order in a file of the source;
+- its size, at least 64 MiB, and its SHA-256 are declared;
+- nothing exists at the destination, and the sender may write there;
+- another connected device reads early. Otherwise the upload costs nothing more
+  than usual, but a device that connects later is not told about it.
+
+It then behaves like any other session:
+
+- **Announcement.** `stream_open` also carries the size and the SHA-256, so a reader
+  can show a percentage and refuse a file that is too large at once.
+- **Commit.** The source computes the block digests with the checksum it verifies
+  anyway, and serves the same manifest. The reader needs no second procedure: it
+  finds only the last blocks missing.
+- **Interruption.** The `read_id` stays valid for one lease. If the same device sends
+  the same version again, the upload continues under it, from whatever offset, and
+  the readers keep what they hold. A refused upload discards the session.
+
+On the p2p master the file is the `.part` of the destination. On the central server
+it is the staging file the request body is received into
+([ADR-0011](0011-resumable-upload.md)), announced by the code that receives it. A compressed
+upload is announced by the p2p master, which expands it as it arrives, but not by
+the server, which expands it at the end.
+
+An Android master does not announce uploads. Android
+devices read them like the others.
 
 A new version of a known file keeps using delta transfer or the ordinary upload.
-
-Until measured, this case follows the option like the rest. The benchmark sets its
-minimum size and decides whether it is **on by default, independently of the
-option**, whose purpose is to accept traffic for files that may never be
-committed. In that case a device with the option off advertises `early_download`
-but reads only sessions announced with a SHA-256.
+This case follows the option like the rest, on the reading device only. It could be
+on by default, because the option's purpose is to accept traffic for files that may
+never be committed; that is a separate decision.
 
 [dropbox]: https://dropbox.tech/infrastructure/streaming-file-synchronization
 
@@ -179,8 +192,7 @@ but reads only sessions announced with a SHA-256.
 
 1. **ADR-0070**: sessions, corrections and commit.
 2. **Early reading of growing files**, from slaves and from the master.
-3. **Complete files** (section 6). The benchmark tunes this step; it does not decide
-   whether it is built.
+3. **Complete files** (section 6).
 
 The option is offered to users only when step 2 is complete. Before that it would
 promise replication to every device and deliver it to one.
@@ -198,6 +210,11 @@ promise replication to every device and deliver it to one.
 - **Send blocks over the WebSocket.** It would delay events and contradict
   [ADR-0009](0009-rest-websocket-transport.md).
 
+- **Send complete files through a session of ADR-0070.** It would need a second way
+  to resume, a staging file shared by two protocols, and a sender that asks whether
+  anybody reads. Announcing the ordinary upload gives the readers the same bytes at
+  the same moment.
+
 ## Consequences
 
 - With both ADRs, a growing file is copied to every participating device as it is
@@ -210,9 +227,10 @@ promise replication to every device and deliver it to one.
 - A reader rereads its staging file once for the final digest. An ordinary
   download computes it while receiving.
 - Aborted or fully rewritten files waste traffic once per reader, not only once.
-- For growing files the write protocol of ADR-0070 needs no change: corrections are
-  invisible to readers until the manifest. Complete files add the size, the digest
-  and the received length to the open exchange, and use the `.part` as staging.
+- The write protocols need no change: corrections are invisible to readers until the
+  manifest, and a complete file uses the ordinary upload.
+- Checking a very large file takes longer than the lease. The source keeps announcing
+  the session until the commit.
 - A large complete file reaches the other devices while it is still being uploaded.
   The gain is bounded: at best the upload and the download overlap fully.
 
@@ -221,8 +239,9 @@ promise replication to every device and deliver it to one.
 - `hsync-common`: capability token, frames, paths, manifest model, schemas and
   fixtures, protocol documentation.
 - `hsync-client`: reader, staging lookup in the download path, source endpoints,
-  local sessions on the master, limits.
-- `hsync-server`: frames per connection, read endpoints, manifest retention.
+  local sessions on the master, uploads announced by the master, limits.
+- `hsync-server`: frames per connection, read endpoints, manifest retention, uploads
+  announced while the body is received.
 - `hsync-android`: protocol mirror, source endpoints for the master role, reader.
 - `hsync-desktop` and `hsync-wd-os5`: rows without a total on receiving devices,
   and the option of ADR-0070 with its explanatory text, released with this step.
@@ -232,15 +251,15 @@ reader, a reader that joins late or reconnects, a lost frame, an expired
 manifest, a discarded session, a master change, a file created locally at the
 same path, a full disk on one reader, a `read_id` used on a write endpoint, a
 periodic sync during a session, and a rename or delete during a local session. For
-complete files they must cover a resume after a restart of the sender and of the
-server, and a switch between session and ordinary upload. A benchmark must compare
-the time until the last device has the file with today's flow, for two devices and
-for a larger group.
+complete files they must cover blocks read before the upload ends, an interrupted and
+resumed upload, a refused one, and uploads that must not be announced. A benchmark
+must compare the time until the last device has the file with and without early
+reading, for two devices and for a larger group.
 
 ### Values to tune
 
-The benchmark sets the manifest retention, the number of concurrent early reads,
-and the minimum size and default state for complete files. Metered and mobile
+The benchmark sets the manifest retention, the number of concurrent early reads and
+the minimum size for complete files. Metered and mobile
 connections need no rule for growing files, because the option is per device and off
 by default. If complete files become on by default, that decision must cover them.
 

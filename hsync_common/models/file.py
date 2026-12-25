@@ -17,7 +17,7 @@ from hsync_common.constants import (
     PARTIAL_DOWNLOAD_SUFFIX,
 )
 from hsync_common.fs_identity import content_identity
-from hsync_common.hashing import compute_sha256_stream
+from hsync_common.hashing import compute_block_digests, compute_sha256_stream
 from hsync_common.path_validation import basename
 from hsync_common.permissions import canonical_permissions
 from hsync_common.time_utils import to_epoch
@@ -383,6 +383,28 @@ class File:
             return None
         file_stat, sha256sum = snapshot
         return cls._from_snapshot(file_path, file_stat, sha256sum)
+
+    @classmethod
+    def get_with_blocks(cls, file_path: str, block_size: int) -> "tuple[File, list[bytes]] | None":
+        """Read *file_path* once into its metadata and its block digests.
+
+        Coherent like :meth:`get`, whose digest cache it fills: a later ``get`` of
+        the unchanged file costs no second read. ``None`` when the file cannot be
+        read or changes meanwhile.
+
+        Consumer: ``hsync-client``'s early-transfer sender (ADR-0070).
+        """
+        try:
+            with open(file_path, "rb") as stream:
+                identity = content_identity(os.fstat(stream.fileno()), file_path)
+                digest, blocks = compute_block_digests(stream, block_size)
+                after = os.fstat(stream.fileno())
+        except OSError:
+            return None
+        if content_identity(after, file_path) != identity:
+            return None
+        _set_cached_sha256(file_path, digest, identity)
+        return cls._from_snapshot(file_path, after, digest), blocks
 
     @classmethod
     def get_cached(cls, file_path: str) -> "File | None":

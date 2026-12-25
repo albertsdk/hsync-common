@@ -136,9 +136,8 @@ expose the same endpoints under `/api/v1/buckets/{bucket}`:
 [ADR-0011](0011-resumable-upload.md) rejects chunked uploads with an assembly
 step because they add state for no gain. Here the state buys something the
 offset upload cannot offer: starting without a digest, and correcting a range
-already sent. This ADR defines sessions for growing files. ADR-0071
-(section 6) extends them to new, complete files, with their own staging and resume
-rules; every other complete file keeps using ADR-0011.
+already sent. Sessions are for growing files only: a complete file keeps using
+ADR-0011, and ADR-0071 (section 6) lets the other devices read it while it arrives.
 
 ### 3. Sender
 

@@ -43,6 +43,21 @@ from hsync_common.models.presence import (
 from hsync_common.models.tombstone import TombstoneEntry, tombstone_merge_decision
 from hsync_common.models.trash import build_trash_contract
 from hsync_common.models.version import VersionInfo, resolve_three_way
+from hsync_common.protocol.stream_reads import (
+    StreamClosedFrame,
+    StreamManifest,
+    StreamOpenFrame,
+    StreamProgressFrame,
+)
+from hsync_common.protocol.stream_sessions import (
+    STREAM_BLOCK_SIZE,
+    STREAM_LEASE_S,
+    STREAM_MAX_WRITE_BYTES,
+    StreamCommitRequest,
+    StreamOpenRequest,
+    StreamOpenResponse,
+    StreamProgressResponse,
+)
 
 from .handshake import (
     PROTOCOL_VERSION_P2P,
@@ -1063,6 +1078,66 @@ def _p2p_group_presence_payload() -> dict[str, Any]:
     ).to_payload()
 
 
+def _stream_session_scenarios() -> dict[str, Any]:
+    """One valid body per early-transfer message (ADR-0070)."""
+    return {
+        "open_request": StreamOpenRequest(path="videos/recording.ts").model_dump(),
+        "open_response": StreamOpenResponse(
+            stream_id="0123456789abcdef0123456789abcdef",
+            block_size=STREAM_BLOCK_SIZE,
+            lease_s=STREAM_LEASE_S,
+        ).model_dump(),
+        "progress_response": StreamProgressResponse(received=2 * STREAM_BLOCK_SIZE).model_dump(),
+        "commit_request": StreamCommitRequest(
+            path="videos/recording.ts",
+            size=2 * STREAM_BLOCK_SIZE + 1,
+            sha256sum="ab" * 32,
+            mtime=1_760_000_000,
+            permissions="644",
+            vclock='{"TestClientX1234567890":1}',
+            version_id="v1",
+            corrected_mtime=1_760_000_000,
+        ).model_dump(),
+        "max_write_bytes": STREAM_MAX_WRITE_BYTES,
+    }
+
+
+def _stream_read_scenarios() -> dict[str, Any]:
+    """One valid instance of every early-download message (ADR-0071)."""
+    read_id = "fedcba9876543210fedcba9876543210"
+    path = "videos/recording.ts"
+    size = STREAM_BLOCK_SIZE + 1
+    return {
+        "open_growing": StreamOpenFrame(
+            read_id=read_id, path=path, block_size=STREAM_BLOCK_SIZE, available=0
+        ).to_wire(),
+        "open_complete": StreamOpenFrame(
+            read_id=read_id,
+            path=path,
+            block_size=STREAM_BLOCK_SIZE,
+            available=0,
+            size=size,
+            sha256sum=_FIXTURE_SHA256,
+        ).to_wire(),
+        "progress": StreamProgressFrame(read_id=read_id, available=STREAM_BLOCK_SIZE).to_wire(),
+        "closed_committed": StreamClosedFrame(
+            read_id=read_id,
+            outcome="committed",
+            path=path,
+            size=size,
+            sha256sum=_FIXTURE_SHA256,
+        ).to_wire(),
+        "closed_discarded": StreamClosedFrame(read_id=read_id, outcome="discarded").to_wire(),
+        "manifest": StreamManifest(
+            path=path,
+            size=size,
+            sha256sum=_FIXTURE_SHA256,
+            block_size=STREAM_BLOCK_SIZE,
+            blocks=["ab" * 32, "cd" * 32],
+        ).to_wire(),
+    }
+
+
 def build_fixtures() -> dict[str, dict[str, Any]]:
     """Build every golden fixture, keyed by its snapshot file stem.
 
@@ -1071,6 +1146,8 @@ def build_fixtures() -> dict[str, dict[str, Any]]:
     """
     return {
         "device-name-scenarios": _device_name_scenarios(),
+        "stream-session-scenarios": _stream_session_scenarios(),
+        "stream-read-scenarios": _stream_read_scenarios(),
         "ws-auth-request": dict(
             build_ws_auth_request(
                 token=FIXTURE_TOKEN,

@@ -1,0 +1,24 @@
+{
+  "commit_request": {
+    "corrected_mtime": 1760000000,
+    "mtime": 1760000000,
+    "path": "videos/recording.ts",
+    "permissions": "644",
+    "sha256sum": "abababababababababababababababababababababababababababababababab",
+    "size": 8388609,
+    "vclock": "{\"TestClientX1234567890\":1}",
+    "version_id": "v1"
+  },
+  "max_write_bytes": 16777216,
+  "open_request": {
+    "path": "videos/recording.ts"
+  },
+  "open_response": {
+    "block_size": 4194304,
+    "lease_s": 120,
+    "stream_id": "0123456789abcdef0123456789abcdef"
+  },
+  "progress_response": {
+    "received": 8388608
+  }
+}

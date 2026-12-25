@@ -54,6 +54,10 @@ class TestSafeJsonForLog:
         # json.dumps("hello") yields '"hello"' which has no braces.
         assert safe_json_for_log("hello") == '"hello"'
 
+    def test_unserializable_value_is_logged_as_text(self):
+        """Pydantic's error details carry the exception a validator raised."""
+        assert safe_json_for_log({"error": ValueError("bad")}) == '{{"error": "bad"}}'
+
     def test_unescaping_yields_valid_json(self):
         payload = {"a": 1, "b": [True, None, "x"]}
         result = safe_json_for_log(payload)

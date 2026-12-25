@@ -198,6 +198,53 @@ def digest_of_descriptor(
     return digest.hexdigest()
 
 
+def compute_block_digests(stream: IO[bytes], block_size: int) -> tuple[str, list[bytes]]:
+    """Hash an open *stream* to EOF once, as a whole and block by block.
+
+    The block digests tell the early-transfer sender which blocks changed after
+    they were sent (ADR-0070); the first element is the ordinary file digest.
+
+    Consumer: ``hsync_common.models.file::File.get_with_blocks``.
+    """
+    whole = sha256()
+    blocks: list[bytes] = []
+    while chunk := stream.read(block_size):
+        whole.update(chunk)
+        blocks.append(sha256(chunk).digest())
+    return whole.hexdigest(), blocks
+
+
+class BlockDigester:
+    """The block digests of :func:`compute_block_digests` for bytes that arrive.
+
+    Consumer: the upload endpoint of ``hsync-server``, whose fused checksum never
+    reads the file again.
+    """
+
+    def __init__(self, block_size: int) -> None:
+        """Create a digester for blocks of *block_size* bytes."""
+        self._block_size = block_size
+        self._filled = 0
+        self._current = sha256()
+        self._blocks: list[bytes] = []
+
+    def update(self, data: bytes) -> None:
+        """Add the next bytes of the file."""
+        view = memoryview(data)
+        while view:
+            part = view[: self._block_size - self._filled]
+            self._current.update(part)
+            self._filled += len(part)
+            view = view[len(part) :]
+            if self._filled == self._block_size:
+                self._blocks.append(self._current.digest())
+                self._current, self._filled = sha256(), 0
+
+    def digests(self) -> list[bytes]:
+        """The digests so far, with the last block even if it is short."""
+        return self._blocks + ([self._current.digest()] if self._filled else [])
+
+
 def compute_sha256(filepath: str) -> str:
     """Compute the SHA-256 checksum of a file.
 

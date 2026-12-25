@@ -209,6 +209,7 @@ Runtime environment detection shared across HSYNC projects:
 |----------|-------------|
 | `digest_of_descriptor` | SHA-256 of an open descriptor, optionally bounded and rewound |
 | `move_with_cross_device_fallback` | Atomic move with a written-through copy fallback across filesystems |
+| `nearest_existing_dir` | Closest existing ancestor: the keep-root before parents are created |
 | `prune_empty_ancestors` | Remove the empty directory chain up to a keep-root |
 | `mbps_to_bps` / `bps_to_mbps` | Shared MB/s ↔ B/s conversion with bandwidth bounds |
 | `format_local_minutes` | Local `YYYY-MM-DD HH:MM` display format for epoch timestamps |

@@ -1,0 +1,46 @@
+{
+  "closed_committed": {
+    "outcome": "committed",
+    "path": "videos/recording.ts",
+    "read_id": "fedcba9876543210fedcba9876543210",
+    "sha256sum": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "size": 4194305,
+    "type": "stream_closed"
+  },
+  "closed_discarded": {
+    "outcome": "discarded",
+    "read_id": "fedcba9876543210fedcba9876543210",
+    "type": "stream_closed"
+  },
+  "manifest": {
+    "block_size": 4194304,
+    "blocks": [
+      "abababababababababababababababababababababababababababababababab",
+      "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+    ],
+    "path": "videos/recording.ts",
+    "sha256sum": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "size": 4194305
+  },
+  "open_complete": {
+    "available": 0,
+    "block_size": 4194304,
+    "path": "videos/recording.ts",
+    "read_id": "fedcba9876543210fedcba9876543210",
+    "sha256sum": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "size": 4194305,
+    "type": "stream_open"
+  },
+  "open_growing": {
+    "available": 0,
+    "block_size": 4194304,
+    "path": "videos/recording.ts",
+    "read_id": "fedcba9876543210fedcba9876543210",
+    "type": "stream_open"
+  },
+  "progress": {
+    "available": 4194304,
+    "read_id": "fedcba9876543210fedcba9876543210",
+    "type": "stream_progress"
+  }
+}

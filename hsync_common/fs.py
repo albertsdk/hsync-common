@@ -37,6 +37,7 @@ import tempfile
 import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import BinaryIO
 
 from .constants import PARTIAL_DOWNLOAD_SUFFIX
 from .labels import ActionLabel
@@ -50,6 +51,7 @@ __all__ = [
     "clear_read_only",
     "file_signature",
     "move_with_cross_device_fallback",
+    "open_regular",
     "read_json_record",
     "remove_with_retry",
     "replace_with_retry",
@@ -467,6 +469,32 @@ def rmtree_converging(path: str | Path, *, attempts: int = 3) -> None:
 # =============================================================================
 # Change identity for a local file
 # =============================================================================
+
+
+def open_regular(path: str | Path) -> BinaryIO:
+    """Open *path* for reading only when it is itself a regular file.
+
+    A path checked earlier may have been replaced by a link since then; following
+    it would read a file outside the synchronized folder.
+
+    Consumers: ``stream_reads`` and the early-transfer sender of ``hsync-client``.
+
+    Raises:
+        FileNotFoundError: No regular file is there.
+    """
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
+    if not stat.S_ISREG(os.lstat(path).st_mode):
+        raise FileNotFoundError(errno.ENOENT, "Not a regular file", str(path))
+    try:
+        fd = os.open(path, flags | getattr(os, "O_NOFOLLOW", 0))
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise FileNotFoundError(errno.ENOENT, "Not a regular file", str(path)) from exc
+        raise
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise FileNotFoundError(errno.ENOENT, "Not a regular file", str(path))
+    return os.fdopen(fd, "rb")
 
 
 def file_signature(path: str | Path) -> tuple[int, int] | None:

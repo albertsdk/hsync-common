@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `REST_ADMIN_CLIENT_ROLE_PATH` and the `SetRoleRequest`/`AccountRole` schemas in the OpenAPI snapshot.
 - `is_disk_full` (`disk.py`) tells a full disk, an exhausted quota (`ENOSPC`, `EDQUOT`) or a full SQLite database apart from other errors, through the exception's cause and context chain.
 - Helpers shared by the client and the server: `content_digest_matches`, `parse_delta_apply_request`, `decompress_file_to_file`, `partial_upload_body` / `resync_upload_body`, `vacuum_state_dbs` / `incremental_vacuum_state_dbs`, `describe_settings_error`, `parse_ip_literal` and `SECONDS_PER_DAY`.
+- Early transfer of large files (ADR-0070, ADR-0071): `protocol/stream_sessions.py` and `protocol/stream_reads.py` hold the wire models, `stream_store.py` and `stream_reads.py` the receiving and serving registries, with the `stream-session-scenarios` and `stream-read-scenarios` fixtures.
+- `hashing.BlockDigester` and `compute_block_digests` hash a file and its blocks in one pass.
+- `fs.open_regular` opens a file only when no link has taken its place; `nearest_existing_dir` keeps `prune_empty_ancestors` from removing directories that were there before.
 
 ### Changed
 

@@ -41,13 +41,21 @@ than *missing*. Key properties:
   with the dominant clock wins. Concurrent delete-delete merges to the
   componentwise clock maximum (`merge_vclocks`); true divergence is resolved by
   a deterministic content-based tie-break (content hash, then version id, then
-  author cid). **The deletion timestamp never decides anything.**
+  author cid). **The deletion timestamp never decides anything about a file.**
 - **Delete-vs-recreate is causal**: an edit concurrent with (not dominated by)
   a deletion resurrects the file — the re-created content's clock supersedes
   the tombstone, which is dropped. A tombstone causally **dominating** the
   local version is positive proof that the deletion descends from the common
   history: the client applies it unconditionally (the mass-deletion guard in
   [ADR-0015](0015-mass-deletion-guard.md) exempts these).
+- **Symbolic links have no version**: they carry neither content nor a clock, so
+  this is the one case decided by time. A device removes a link that its peer no
+  longer has when the marker is newer than the link and than every directory that
+  holds it below the synchronized folder; otherwise it was created again, or moved
+  back with its directory, and is replicated. When in doubt the link stays.
+- **Markers are complete when served**: a p2p master processes the deletions it is
+  still coalescing before it answers a request for its markers. Otherwise a peer
+  could see a listing without the file and no marker, and bring the file back.
 - **Privacy-preserving keys**: bucket-relative paths are SHA-256 hashed before
   storage.
 - **Bounded growth**: `prune()` GCs markers older than

@@ -56,6 +56,8 @@ the governed code here.
 | [0062 role-transition-drain](../docs/internal/adr/0062-role-transition-drain.md) | client `hsync_client/p2p/master_status.py::MasterSyncStatus.stop`; desktop fail-closed comparison |
 | [0063 coherent-file-metadata-snapshot](../docs/internal/adr/0063-coherent-file-metadata-snapshot.md) | `hsync_common/models/file.py::File.get`; `hsync_common/hashing.py::compute_sha256_stream` |
 | [0064 download-bounded-by-response-framing](../docs/internal/adr/0064-download-bounded-by-response-framing.md) | `hsync_common/constants.py::HEADER_UNCOMPRESSED_SIZE`; client `hsync_client/transfer/download.py` validation |
+| [0070 early-transfer](../docs/internal/adr/0070-early-transfer.md) | `hsync_common/protocol/stream_sessions.py`; `hsync_common/stream_store.py::StreamStore`; `Capability.early_transfer`; server `hsync-server/hsync_server/api/files/streams.py`; client `hsync-client/hsync_client/p2p/endpoints/streams.py`, `hsync-client/hsync_client/transfer/early_transfer.py` |
+| [0071 early-download](../docs/internal/adr/0071-early-download.md) | `hsync_common/protocol/stream_reads.py`; `hsync_common/stream_reads.py::StreamReads` (`open_upload` for complete files); `Capability.early_download`; server `hsync-server/hsync_server/stream_sessions.py::stream_reads`, `hsync-server/hsync_server/api/files/staged_upload.py::StagedUploadRoute`; client reader `hsync-client/hsync_client/transfer/early_download.py::EarlyDownloads`, p2p source `hsync-client/hsync_client/p2p/endpoints/streams.py::stream_reads` |
 
 p2p transport/security specifics (TOFU pinning, p2p-key policy, threat model):
 [`../docs/p2p-protocol.md`](../docs/p2p-protocol.md).

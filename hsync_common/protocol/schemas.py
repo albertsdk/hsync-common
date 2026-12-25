@@ -47,6 +47,7 @@ from .peer_download import (
     P2P_SOURCES_MAX_FILES,
     P2P_WIRE_INT_MAX,
 )
+from .stream_reads import STREAM_READ_MAX_BYTES
 
 __all__ = [
     "JSON_SCHEMA_DIALECT",
@@ -517,6 +518,7 @@ def build_ws_schema() -> dict[str, Any]:
             "ping": _heartbeat("ping"),
             "pong": _heartbeat("pong"),
             "presence": _presence(),
+            **_stream_defs(),
         },
         "clientToServer": {
             "oneOf": [
@@ -532,6 +534,9 @@ def build_ws_schema() -> dict[str, Any]:
                 {"$ref": "#/$defs/ping"},
                 {"$ref": "#/$defs/presence"},
                 {"$ref": "#/$defs/fileEvent"},
+                {"$ref": "#/$defs/streamOpen"},
+                {"$ref": "#/$defs/streamProgress"},
+                {"$ref": "#/$defs/streamClosed"},
             ]
         },
     }
@@ -737,6 +742,80 @@ def _p2p_file_progress() -> dict[str, Any]:
     }
 
 
+def _stream_read_id() -> dict[str, Any]:
+    return {"type": "string", "pattern": r"^[0-9a-f]{32}$"}
+
+
+def _stream_open() -> dict[str, Any]:
+    """Announcement of a readable transfer session (ADR-0071).
+
+    The three stream frames are the same on the server and the p2p channel; they
+    go only to connections that advertise ``early_download``. See
+    :mod:`hsync_common.protocol.stream_reads`.
+    """
+    return {
+        "type": "object",
+        "title": "StreamOpen",
+        "properties": {
+            "type": {"const": "stream_open"},
+            "read_id": _stream_read_id(),
+            "path": _p2p_relpath(),
+            "block_size": {"type": "integer", "minimum": 1, "maximum": STREAM_READ_MAX_BYTES},
+            "available": _p2p_wire_int(),
+            "size": _p2p_wire_int(),
+            "sha256sum": _p2p_sha256(),
+        },
+        "required": ["type", "read_id", "path", "block_size", "available"],
+        "additionalProperties": False,
+    }
+
+
+def _stream_progress() -> dict[str, Any]:
+    return {
+        "type": "object",
+        "title": "StreamProgress",
+        "properties": {
+            "type": {"const": "stream_progress"},
+            "read_id": _stream_read_id(),
+            "available": _p2p_wire_int(),
+        },
+        "required": ["type", "read_id", "available"],
+        "additionalProperties": False,
+    }
+
+
+def _stream_closed() -> dict[str, Any]:
+    ended = {"type": {"const": "stream_closed"}, "read_id": _stream_read_id()}
+    committed = {
+        **ended,
+        "outcome": {"const": "committed"},
+        "path": _p2p_relpath(),
+        "size": _p2p_wire_int(),
+        "sha256sum": _p2p_sha256(),
+    }
+    discarded = {**ended, "outcome": {"const": "discarded"}}
+    return {
+        "title": "StreamClosed",
+        "oneOf": [
+            {
+                "type": "object",
+                "properties": properties,
+                "required": list(properties),
+                "additionalProperties": False,
+            }
+            for properties in (committed, discarded)
+        ],
+    }
+
+
+def _stream_defs() -> dict[str, Any]:
+    return {
+        "streamOpen": _stream_open(),
+        "streamProgress": _stream_progress(),
+        "streamClosed": _stream_closed(),
+    }
+
+
 def _p2p_presence() -> dict[str, Any]:
     """Master's authoritative group roster control frame.
 
@@ -874,6 +953,7 @@ def build_p2p_wss_schema() -> dict[str, Any]:
                 ]
             },
             "fileProgress": _p2p_file_progress(),
+            **_stream_defs(),
             "groupBacklog": _p2p_group_backlog(),
             "groupDevice": _p2p_group_device(),
             "groupPresence": _p2p_group_presence(),
@@ -889,6 +969,9 @@ def build_p2p_wss_schema() -> dict[str, Any]:
                 {"$ref": "#/$defs/inventoryAck"},
                 {"$ref": "#/$defs/fileProgress"},
                 {"$ref": "#/$defs/presence"},
+                {"$ref": "#/$defs/streamOpen"},
+                {"$ref": "#/$defs/streamProgress"},
+                {"$ref": "#/$defs/streamClosed"},
             ]
         },
         "slaveToMaster": {

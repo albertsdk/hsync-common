@@ -13,6 +13,8 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 | endpoint | `hsync_common/endpoint.py::parse_host_port`, `::parse_endpoint_list` | the only `HOST[:PORT]` grammar and URL builders |
 | range / hashing | `hsync_common/http_range.py::parse_range_header`, `hsync_common/hashing.py::sha256_hex` | resume ranges; digests |
 | delta | `hsync_common/delta/plan.py::plan_delta_download`, `hsync_common/delta/reconstruct.py::reconstruct_and_verify`, `hsync_common/delta/token_store.py::DeltaTokenStore` | rsync-style matching, planning, rebuild proof, single-use tokens |
+| early transfer | `hsync_common/stream_store.py::StreamStore`, `hsync_common/models/file.py::File.get_with_blocks` | receiver sessions for files still being written: addressing, lease, staging cleanup; one-pass block digests |
+| early download | `hsync_common/stream_reads.py::StreamReads` | what other devices may read before a commit: frames, block reads, manifest retention; the host delivers frames and authorizes requests |
 | compression | `hsync_common/compression.py::should_compress`, `::decompress_data`, `::decompress_file_to_file` | Zstandard gates/streams |
 | permissions | `hsync_common/permissions.py::apply_remote_permissions` | octal SSOT + receiver-side apply |
 | net / paths | `hsync_common/net.py::normalize_peer_ip`, `hsync_common/net.py::source_budget_key`, `hsync_common/net.py::parse_ip_literal`, `hsync_common/path_validation.py::validate_remote_relpath`, `hsync_common/transfer_paths.py::transfer_sidecar` | peer identity, remote-path safety, transfer artifacts |
@@ -346,6 +348,8 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 - A marker always means "empty here": `ensure_sentinel` only when the directory
   has no syncable entry (a subdirectory counts as content), `prune_sentinel` as
   soon as it holds content. `prune_empty_ancestors` stops before the bucket root.
+  A failed commit prunes only the parents it created: `nearest_existing_dir`, taken
+  before they are, is its `keep_root`.
   Server delete and client masters/watchers both use these so both leave the same
   tree.
 

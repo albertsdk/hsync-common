@@ -1650,6 +1650,171 @@
         "title": "SetRoleRequest",
         "type": "object"
       },
+      "StreamCommitRequest": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /files/streams/{stream_id}/commit``.\n\nThe metadata and version fields have the names and formats of the ordinary\nupload form; ``path`` is the final one, which a local rename may have changed\nsince the open.",
+        "properties": {
+          "corrected_mtime": {
+            "default": 0,
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Corrected Mtime",
+            "type": "integer"
+          },
+          "mtime": {
+            "default": 0,
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Mtime",
+            "type": "integer"
+          },
+          "path": {
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "permissions": {
+            "default": "644",
+            "pattern": "^[0-7]{3,4}$",
+            "title": "Permissions",
+            "type": "string"
+          },
+          "sha256sum": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256Sum",
+            "type": "string"
+          },
+          "size": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Size",
+            "type": "integer"
+          },
+          "vclock": {
+            "default": "",
+            "title": "Vclock",
+            "type": "string"
+          },
+          "version_id": {
+            "default": "",
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "sha256sum"
+        ],
+        "title": "StreamCommitRequest",
+        "type": "object"
+      },
+      "StreamManifest": {
+        "additionalProperties": false,
+        "description": "``200`` answer to a manifest request: what was committed, block by block.",
+        "properties": {
+          "block_size": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 16777216.0,
+            "title": "Block Size",
+            "type": "integer"
+          },
+          "blocks": {
+            "items": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "path": {
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "sha256sum": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256Sum",
+            "type": "string"
+          },
+          "size": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "sha256sum",
+          "block_size",
+          "blocks"
+        ],
+        "title": "StreamManifest",
+        "type": "object"
+      },
+      "StreamOpenRequest": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /files/streams``.",
+        "properties": {
+          "path": {
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "StreamOpenRequest",
+        "type": "object"
+      },
+      "StreamOpenResponse": {
+        "additionalProperties": false,
+        "description": "``201`` answer to an accepted open.",
+        "properties": {
+          "block_size": {
+            "exclusiveMinimum": 0.0,
+            "title": "Block Size",
+            "type": "integer"
+          },
+          "lease_s": {
+            "exclusiveMinimum": 0.0,
+            "title": "Lease S",
+            "type": "integer"
+          },
+          "stream_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Stream Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stream_id",
+          "block_size",
+          "lease_s"
+        ],
+        "title": "StreamOpenResponse",
+        "type": "object"
+      },
+      "StreamProgressResponse": {
+        "additionalProperties": false,
+        "description": "``200`` answer to a block write and to a status request.\n\n``received`` counts complete blocks only, so a write that was interrupted, or\na short last block, is sent again from there.",
+        "properties": {
+          "received": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Received",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "received"
+        ],
+        "title": "StreamProgressResponse",
+        "type": "object"
+      },
       "TlsInfo": {
         "properties": {
           "enabled": {
@@ -3877,6 +4042,491 @@
           }
         ],
         "summary": "Patch File Permissions",
+        "tags": [
+          "Authenticated"
+        ]
+      }
+    },
+    "/api/v1/buckets/{bucket}/files/stream-reads/{read_id}/blocks": {
+      "get": {
+        "description": "Return the available whole blocks from *offset*, up to a bounded size.",
+        "operationId": "read_stream_blocks_api_v1_buckets__bucket__files_stream_reads__read_id__blocks_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bucket",
+            "required": true,
+            "schema": {
+              "title": "Bucket",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "read_id",
+            "required": true,
+            "schema": {
+              "title": "Read Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "204": {
+            "description": "No further whole block is available yet"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Stream Blocks",
+        "tags": [
+          "Authenticated"
+        ]
+      }
+    },
+    "/api/v1/buckets/{bucket}/files/stream-reads/{read_id}/manifest": {
+      "get": {
+        "description": "Describe the committed file block by block; 409 while the session is open.",
+        "operationId": "read_stream_manifest_api_v1_buckets__bucket__files_stream_reads__read_id__manifest_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bucket",
+            "required": true,
+            "schema": {
+              "title": "Bucket",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "read_id",
+            "required": true,
+            "schema": {
+              "title": "Read Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamManifest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Stream Manifest",
+        "tags": [
+          "Authenticated"
+        ]
+      }
+    },
+    "/api/v1/buckets/{bucket}/files/streams": {
+      "post": {
+        "description": "Open a session for a new file; 409 when the path already exists.",
+        "operationId": "open_stream_api_v1_buckets__bucket__files_streams_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bucket",
+            "required": true,
+            "schema": {
+              "title": "Bucket",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamOpenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamOpenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Open Stream",
+        "tags": [
+          "Authenticated"
+        ]
+      }
+    },
+    "/api/v1/buckets/{bucket}/files/streams/{stream_id}": {
+      "delete": {
+        "description": "Drop the session and everything it staged.",
+        "operationId": "discard_stream_api_v1_buckets__bucket__files_streams__stream_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bucket",
+            "required": true,
+            "schema": {
+              "title": "Bucket",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "stream_id",
+            "required": true,
+            "schema": {
+              "title": "Stream Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Discard Stream",
+        "tags": [
+          "Authenticated"
+        ]
+      },
+      "get": {
+        "description": "Report the received length and renew the lease.",
+        "operationId": "get_stream_api_v1_buckets__bucket__files_streams__stream_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bucket",
+            "required": true,
+            "schema": {
+              "title": "Bucket",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "stream_id",
+            "required": true,
+            "schema": {
+              "title": "Stream Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamProgressResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Stream",
+        "tags": [
+          "Authenticated"
+        ]
+      }
+    },
+    "/api/v1/buckets/{bucket}/files/streams/{stream_id}/blocks": {
+      "put": {
+        "description": "Store consecutive blocks; the body is raw or one zstd frame of *size* bytes.",
+        "operationId": "write_stream_blocks_api_v1_buckets__bucket__files_streams__stream_id__blocks_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bucket",
+            "required": true,
+            "schema": {
+              "title": "Bucket",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "stream_id",
+            "required": true,
+            "schema": {
+              "title": "Stream Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "compressed",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Compressed",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamProgressResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Write Stream Blocks",
+        "tags": [
+          "Authenticated"
+        ]
+      }
+    },
+    "/api/v1/buckets/{bucket}/files/streams/{stream_id}/commit": {
+      "post": {
+        "description": "Verify the staged file and publish it like an upload.\n\nA refused commit ends the session: the sender repeats the file as an ordinary\nupload, which is the only path that replaces a file or resolves a conflict.",
+        "operationId": "commit_stream_api_v1_buckets__bucket__files_streams__stream_id__commit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bucket",
+            "required": true,
+            "schema": {
+              "title": "Bucket",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "stream_id",
+            "required": true,
+            "schema": {
+              "title": "Stream Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamCommitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Commit Stream",
         "tags": [
           "Authenticated"
         ]

@@ -35,6 +35,7 @@ __all__ = [
     "dir_has_syncable_entry",
     "ensure_sentinel",
     "is_sentinel_file",
+    "nearest_existing_dir",
     "prune_empty_ancestors",
     "prune_sentinel",
     "remove_empty_dir",
@@ -140,6 +141,20 @@ def remove_empty_dir(
     except OSError:
         return False
     return True
+
+
+def nearest_existing_dir(dir_path: str | os.PathLike[str], *, root: str | os.PathLike[str]) -> Path:
+    """Return *dir_path* or its closest ancestor that exists, at most *root*.
+
+    Taken before a file's parents are created, it is the ``keep_root`` with which
+    :func:`prune_empty_ancestors` removes only those parents when the file fails.
+
+    Consumers: the stream commits of ``hsync-client`` and ``hsync-server``.
+    """
+    current = Path(dir_path)
+    while not _same_path(current, root) and not current.is_dir():
+        current = current.parent
+    return current
 
 
 def prune_empty_ancestors(
