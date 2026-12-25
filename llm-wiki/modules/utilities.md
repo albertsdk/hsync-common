@@ -13,11 +13,13 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 | endpoint | `hsync_common/endpoint.py::parse_host_port`, `::parse_endpoint_list` | the only `HOST[:PORT]` grammar and URL builders |
 | range / hashing | `hsync_common/http_range.py::parse_range_header`, `hsync_common/hashing.py::sha256_hex` | resume ranges; digests |
 | delta | `hsync_common/delta/plan.py::plan_delta_download`, `hsync_common/delta/reconstruct.py::reconstruct_and_verify`, `hsync_common/delta/token_store.py::DeltaTokenStore` | rsync-style matching, planning, rebuild proof, single-use tokens |
-| compression | `hsync_common/compression.py::should_compress`, `::decompress_data` | Zstandard gates/streams |
+| compression | `hsync_common/compression.py::should_compress`, `::decompress_data`, `::decompress_file_to_file` | Zstandard gates/streams |
 | permissions | `hsync_common/permissions.py::apply_remote_permissions` | octal SSOT + receiver-side apply |
-| net / paths | `hsync_common/net.py::normalize_peer_ip`, `hsync_common/net.py::source_budget_key`, `hsync_common/path_validation.py::validate_remote_relpath`, `hsync_common/transfer_paths.py::transfer_sidecar` | peer identity, remote-path safety, transfer artifacts |
+| net / paths | `hsync_common/net.py::normalize_peer_ip`, `hsync_common/net.py::source_budget_key`, `hsync_common/net.py::parse_ip_literal`, `hsync_common/path_validation.py::validate_remote_relpath`, `hsync_common/transfer_paths.py::transfer_sidecar` | peer identity, remote-path safety, transfer artifacts |
 | fs | `hsync_common/fs.py::atomic_write_bytes`, `::rmtree_converging`, `hsync_common/symlink_fs.py::materialize_symlink` | durable writes, recovery records, symlinks |
-| upload | `hsync_common/upload_status.py::probe_resumable_upload` | upload-status decision |
+| upload | `hsync_common/upload_status.py::probe_resumable_upload`, `::partial_upload_body`, `::resync_upload_body` | upload-status decision, 202 bodies |
+| file locks | `hsync_common/filelock.py::try_lock` | instance and trust-store locks; an `OSError` means the filesystem cannot lock, never that a holder exists |
+| settings errors | `hsync_common/env.py::describe_settings_error` | operator report of invalid `HSYNC_*` variables, without values |
 | ignore | `hsync_common/ignore.py::IgnoreMatcher` | `.hsyncignore` matcher |
 | TLS | `hsync_common/ssl_utils.py::load_or_create_service_identity`, `hsync_common/tls_context.py::verified_ssl_context` | service identity, client contexts |
 | logging | `hsync_common/logger.py::build_message_transform`, `hsync_common/labels.py::ActionLabel` | log grammar, action labels |

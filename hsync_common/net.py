@@ -18,14 +18,32 @@ Consumers: ``hsync-client`` (P2P master peer records), ``hsync-server``
 from __future__ import annotations
 
 import functools
-from ipaddress import IPv6Address, IPv6Network, ip_address
+from ipaddress import IPv4Address, IPv6Address, IPv6Network, ip_address
 
-__all__ = ["IPV6_BUDGET_PREFIX", "is_loopback_host", "normalize_peer_ip", "source_budget_key"]
+__all__ = [
+    "IPV6_BUDGET_PREFIX",
+    "is_loopback_host",
+    "normalize_peer_ip",
+    "parse_ip_literal",
+    "source_budget_key",
+]
 
 # An IPv6 end site is normally delegated at least a /64 and a host can pick any
 # address inside it (privacy addresses, RFC 8981), so per-address budgets would
 # never bind: the /64 is the smallest unit an attacker cannot multiply for free.
 IPV6_BUDGET_PREFIX = 64
+
+
+def parse_ip_literal(value: str) -> IPv4Address | IPv6Address | None:
+    """Parse an IP literal, ignoring a ``%scope`` suffix; ``None`` for anything else.
+
+    Consumers: this module, ``hsync_common.stun``, ``hsync-server`` (admin network
+    allowlist and console page) and ``hsync-client`` (P2P direct transport).
+    """
+    try:
+        return ip_address(value.split("%", 1)[0])
+    except ValueError:
+        return None
 
 
 def is_loopback_host(host: str) -> bool:
@@ -39,14 +57,10 @@ def is_loopback_host(host: str) -> bool:
     ``hsync-rendezvous`` (plaintext metrics bind guard).
     """
     candidate = host.strip().strip("[]").split("%", 1)[0].strip()
-    if not candidate:
-        return False
     if candidate.lower() == "localhost":
         return True
-    try:
-        return ip_address(candidate).is_loopback
-    except ValueError:
-        return False
+    address = parse_ip_literal(candidate)
+    return address is not None and address.is_loopback
 
 
 def normalize_peer_ip(value: str) -> str:
@@ -56,13 +70,7 @@ def normalize_peer_ip(value: str) -> str:
     optional ``%scope`` suffix is ignored when parsing. Empty input is returned
     as-is so callers can keep using truthiness.
     """
-    if not value:
-        return value
-    try:
-        parsed = ip_address(value.split("%", 1)[0])
-    except ValueError:
-        return value
-    mapped = getattr(parsed, "ipv4_mapped", None)
+    mapped = getattr(parse_ip_literal(value), "ipv4_mapped", None)
     return str(mapped) if mapped is not None else value
 
 
@@ -79,9 +87,8 @@ def source_budget_key(value: str) -> str:
     Consumers: ``hsync-server`` (per-client rate limits and WebSocket slots),
     ``hsync-rendezvous`` (connection, request, relay and STUN budgets).
     """
-    try:
-        address = ip_address(value.split("%", 1)[0])
-    except ValueError:
+    address = parse_ip_literal(value)
+    if address is None:
         return value
     if isinstance(address, IPv6Address):
         if address.ipv4_mapped is not None:

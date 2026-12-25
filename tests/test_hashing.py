@@ -18,6 +18,7 @@ from hsync_common.hashing import (
     compute_sha256,
     compute_sha256_async,
     compute_sha256_stream,
+    content_digest_matches,
     digest_of_descriptor,
     is_sha256_hex,
     verify_sha256_digest,
@@ -143,3 +144,19 @@ class TestDigestOfDescriptor:
             stream.seek(5)
             assert digest_of_descriptor(stream) == sha256(b"body").hexdigest()
             assert stream.tell() == 0
+
+
+class TestContentDigestMatches:
+    """The guard digest a peer declares may use either hex case."""
+
+    _ACTUAL = sha256(b"content").hexdigest()
+
+    def test_either_hex_case_matches(self):
+        assert content_digest_matches(self._ACTUAL, self._ACTUAL) is True
+        assert content_digest_matches(self._ACTUAL.upper(), self._ACTUAL) is True
+
+    def test_other_missing_or_malformed_digests_never_match(self):
+        for declared in (sha256(b"other").hexdigest(), "", None, "not-a-digest"):
+            assert content_digest_matches(declared, self._ACTUAL) is False
+        assert content_digest_matches(self._ACTUAL, None) is False
+        assert content_digest_matches("", "") is False

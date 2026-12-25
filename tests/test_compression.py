@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 import zstandard as zstd
 
+from hsync_common import compression
 from hsync_common.compression import (
     COMPRESSION_LEVEL,
     COMPRESSION_LEVEL_FAST,
@@ -21,6 +22,7 @@ from hsync_common.compression import (
     compress_to_temp_file,
     compression_level,
     decompress_data,
+    decompress_file_to_file,
     decompress_stream,
     should_compress,
 )
@@ -443,3 +445,46 @@ class TestThreadSafety:
 
         problems = self._run_concurrently(fn)
         assert not problems, f"concurrent compress+stream-decompress failed: {problems[:3]}"
+
+
+class TestDecompressFileToFile:
+    def test_round_trip_reports_the_expanded_size(self, tmp_path):
+        payload = b"payload " * 5000
+        src, dst = tmp_path / "in.zst", tmp_path / "out.bin"
+        src.write_bytes(zstd.compress(payload))
+
+        assert decompress_file_to_file(str(src), str(dst), 1_000_000) == len(payload)
+        assert dst.read_bytes() == payload
+
+    def test_the_output_cap_is_enforced(self, tmp_path):
+        src, dst = tmp_path / "in.zst", tmp_path / "out.bin"
+        src.write_bytes(zstd.compress(b"x" * 5000))
+
+        with pytest.raises(zstd.ZstdError):
+            decompress_file_to_file(str(src), str(dst), 1000)
+        assert dst.stat().st_size <= 1000
+
+    def test_the_guard_runs_per_slab_while_expanding(self, tmp_path, monkeypatch):
+        payload = b"x" * 5000
+        src, dst = tmp_path / "in.zst", tmp_path / "out.bin"
+        src.write_bytes(zstd.compress(payload))
+        monkeypatch.setattr(compression, "STAGING_SPACE_CHECK_BYTES", 1024)
+        calls: list[int] = []
+
+        written = decompress_file_to_file(str(src), str(dst), 1_000_000, calls.append)
+
+        assert written == len(payload)
+        assert dst.read_bytes() == payload
+        assert calls
+        assert all(size >= 1024 for size in calls)
+
+    def test_a_refusing_guard_propagates(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(compression, "STAGING_SPACE_CHECK_BYTES", 1024)
+        src, dst = tmp_path / "in.zst", tmp_path / "out.bin"
+        src.write_bytes(zstd.compress(b"x" * 5000))
+
+        def refuse(_size: int) -> None:
+            raise RuntimeError("no space")
+
+        with pytest.raises(RuntimeError):
+            decompress_file_to_file(str(src), str(dst), 1_000_000, refuse)

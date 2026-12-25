@@ -1,10 +1,11 @@
-"""Tests for hsync_common.env (load_env_file)."""
+"""Tests for hsync_common.env."""
 
 import os
 
 import pytest
+from pydantic import BaseModel, ValidationError, field_validator, model_validator
 
-from hsync_common.env import load_env_file
+from hsync_common.env import describe_settings_error, load_env_file
 
 
 class TestLoadEnvFileMissing:
@@ -94,3 +95,52 @@ class TestLoadEnvFileEdgeCases:
         load_env_file(env_file)
         assert os.environ.get("QUOTED_VAR") == "hello world"
         monkeypatch.delenv("QUOTED_VAR", raising=False)
+
+
+class _Settings(BaseModel):
+    port: int = 0
+    limit: int | str = 0
+    low: int = 0
+
+    @field_validator("low")
+    @classmethod
+    def _check_low(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("HSYNC_LOW must not be negative")
+        return value
+
+    @model_validator(mode="after")
+    def _check_relation(self):
+        if self.port == 1:
+            raise ValueError("HSYNC_PORT must exceed HSYNC_LOW")
+        return self
+
+
+def _settings_error(**values) -> ValidationError:
+    with pytest.raises(ValidationError) as caught:
+        _Settings(**values)
+    return caught.value
+
+
+class TestDescribeSettingsError:
+    def test_every_invalid_variable_is_named_without_its_value(self):
+        text = describe_settings_error(_settings_error(port="Zq7KEY", low="Wv8KEY"), "_Settings")
+        assert text is not None
+        reasons = text.split("; ")
+        assert [reason.split(":")[0] for reason in reasons] == ["HSYNC_PORT", "HSYNC_LOW"]
+        assert "KEY" not in text
+
+    def test_a_union_member_is_not_part_of_the_variable_name(self):
+        text = describe_settings_error(_settings_error(limit=[]), "_Settings")
+        assert text is not None
+        assert {reason.split(":")[0] for reason in text.split("; ")} == {"HSYNC_LIMIT"}
+
+    def test_a_reason_that_names_its_variable_gets_no_prefix(self):
+        error = _settings_error(low=-1)
+        assert describe_settings_error(error, "_Settings") == "HSYNC_LOW must not be negative"
+        error = _settings_error(port=1)
+        assert describe_settings_error(error, "_Settings") == "HSYNC_PORT must exceed HSYNC_LOW"
+
+    def test_other_errors_are_not_settings_errors(self):
+        assert describe_settings_error(ValueError("x"), "_Settings") is None
+        assert describe_settings_error(_settings_error(port="x"), "Settings") is None

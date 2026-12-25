@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import gc
 import io
+import json
 import os
 import random
 import tempfile
@@ -51,6 +52,7 @@ from hsync_common.models.delta import (
     delta_download_payload,
     delta_signatures_payload,
     parse_delta_apply_instructions,
+    parse_delta_apply_request,
     parse_op_payload,
     sanitize_delta_op,
     sanitize_signature_list,
@@ -579,6 +581,54 @@ class TestDeltaApplyInstructions:
         with pytest.raises(InvalidDeltaMetadata) as excinfo:
             parse_delta_apply_instructions(broken)
         assert excinfo.value.field == "new_size"
+
+
+class TestDeltaApplyRequest:
+    """The whole ``metadata`` part, decoded once for both receivers."""
+
+    def test_every_field_is_decoded(self):
+        parsed = parse_delta_apply_request(
+            json.dumps(
+                {
+                    **_APPLY_META,
+                    "cid": "c" * 21,
+                    "permissions": "644",
+                    "compressed": True,
+                    "mtime": 1_600_000_000.5,
+                    "version_id": "v1",
+                    # The clock travels as a JSON string inside the JSON part.
+                    "vclock": json.dumps({"c" * 21: 3}),
+                    "corrected_mtime": 1_600_000_000,
+                }
+            )
+        )
+        assert parsed.instructions == parse_delta_apply_instructions(_APPLY_META)
+        assert (parsed.cid, parsed.permissions, parsed.compressed) == ("c" * 21, "644", True)
+        assert (parsed.mtime, parsed.version_id) == ("1600000000.5", "v1")
+        assert parsed.vclock == {"c" * 21: 3}
+        assert parsed.corrected_mtime == 1_600_000_000
+
+    def test_absent_optional_fields_are_empty(self):
+        parsed = parse_delta_apply_request(json.dumps(_APPLY_META))
+        assert (parsed.cid, parsed.permissions, parsed.mtime, parsed.version_id) == ("",) * 4
+        assert (parsed.compressed, parsed.vclock, parsed.corrected_mtime) == (False, None, 0)
+
+    def test_only_a_json_true_marks_a_compressed_payload(self):
+        parsed = parse_delta_apply_request(json.dumps({**_APPLY_META, "compressed": "yes"}))
+        assert parsed.compressed is False
+
+    def test_a_numeric_cid_is_never_an_identity(self):
+        parsed = parse_delta_apply_request(json.dumps({**_APPLY_META, "cid": int("1" * 21)}))
+        assert parsed.cid == ""
+
+    @pytest.mark.parametrize(
+        ("raw", "field"),
+        [("", "json"), ("{", "json"), ("[]", "shape"), ("null", "shape"), ("{}", "sha256")],
+    )
+    def test_an_invalid_part_is_named(self, raw, field):
+        with pytest.raises(InvalidDeltaMetadata) as excinfo:
+            parse_delta_apply_request(raw)
+        assert excinfo.value.field == field
 
 
 # ---------------------------------------------------------------------------

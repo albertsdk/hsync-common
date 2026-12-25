@@ -11,7 +11,12 @@ import pytest
 
 from hsync_common.constants import PARTIAL_DOWNLOAD_SUFFIX
 from hsync_common.transfer_paths import transfer_sidecar
-from hsync_common.upload_status import parse_upload_byte_count, probe_resumable_upload
+from hsync_common.upload_status import (
+    parse_upload_byte_count,
+    partial_upload_body,
+    probe_resumable_upload,
+    resync_upload_body,
+)
 
 
 class TestProbeResumableUpload:
@@ -85,3 +90,22 @@ class TestParseUploadByteCount:
     def test_malformed_values_are_refused(self, raw: str) -> None:
         with pytest.raises(ValueError, match="invalid 'size' field"):
             parse_upload_byte_count(raw, "size")
+
+
+class TestUploadOffsetBodies:
+    """The 202 bodies the server and the P2P master both answer."""
+
+    def test_a_stored_chunk_reports_what_is_missing(self):
+        assert partial_upload_body(3, 10) == {
+            "info": "Partial upload received",
+            "offset": 3,
+            "remaining": 7,
+        }
+
+    @pytest.mark.parametrize(("size", "remaining"), [(10, 7), (0, 0)])
+    def test_a_resync_never_reports_a_negative_remainder(self, size, remaining):
+        assert resync_upload_body(3, size) == {
+            "info": "Partial upload offset resync",
+            "offset": 3,
+            "remaining": remaining,
+        }

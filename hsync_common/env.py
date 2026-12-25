@@ -2,11 +2,12 @@
 # Copyright (c) 2025 Alberto Basso
 
 """
-Environment file loading utilities shared across HSYNC projects.
+Environment settings utilities shared across HSYNC projects.
 
 Provides a single implementation of ``.env`` file loading on top of
 ``python-dotenv``, with optional cache-invalidation callbacks so each
-consumer can clear its own cached settings.
+consumer can clear its own cached settings, and the operator-facing report of
+invalid ``HSYNC_*`` variables.
 """
 
 from collections.abc import Callable
@@ -49,3 +50,32 @@ def load_env_file(
 
     if on_loaded is not None:
         on_loaded()
+
+
+def describe_settings_error(exc: BaseException, model_name: str) -> str | None:
+    """Describe invalid ``HSYNC_*`` variables for the operator, without their values.
+
+    Args:
+        exc: The error that ended the command.
+        model_name: Class name of the pydantic settings model of the caller.
+
+    Returns:
+        One ``;``-separated reason per invalid setting, or ``None`` when *exc* is
+        not a validation error of that model.
+
+    Consumers: ``hsync-client`` and ``hsync-server`` (their settings modules).
+    """
+    from pydantic import ValidationError
+
+    if not isinstance(exc, ValidationError) or exc.title != model_name:
+        return None
+    reasons = []
+    for error in exc.errors(include_url=False, include_context=False, include_input=False):
+        reason = error["msg"].removeprefix("Value error, ")
+        # A model-level validator has no location and names the variables itself.
+        if error["loc"]:
+            variable = f"HSYNC_{str(error['loc'][0]).upper()}"
+            if variable not in reason:
+                reason = f"{variable}: {reason}"
+        reasons.append(reason)
+    return "; ".join(reasons)

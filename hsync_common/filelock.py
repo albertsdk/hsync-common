@@ -3,9 +3,10 @@
 
 """Cross-platform advisory file locks for HSYNC's on-disk state.
 
-Two consumers need the same primitive with different waiting semantics: the
-per-directory :class:`hsync_client.runtime.identity.InstanceLock` must fail immediately
-when another process owns the directory, while the JSON trust stores
+The consumers need the same primitive with different waiting semantics: the
+per-directory :class:`hsync_client.runtime.identity.InstanceLock` and the server's
+state-directory lock must fail immediately when another process holds them, while
+the JSON trust stores
 (:class:`hsync_client.trust.store.JsonStore`) wait for the writer.
 
 POSIX uses ``flock``. Windows has no ``flock``, so both backends lock the same
@@ -14,7 +15,8 @@ same byte, which is what makes the Windows lock behave like the POSIX one. The
 module is imported (and ``fcntl``/``msvcrt`` are loaded) lazily, so importing
 ``hsync_client.runtime.identity`` works on every platform.
 
-Consumers: ``hsync-client`` (`identity.py`, `_trust_store.py`) and
+Consumers: ``hsync-client`` (`identity.py`, `_trust_store.py`), ``hsync-server``
+(`instance_lock.py`) and
 ``hsync-desktop`` (temporary-share orphan quiescence), so both sides use one
 lock algorithm and one canonical path naming.
 """
@@ -79,7 +81,12 @@ def lock_blocking(fd: int) -> None:
 
 
 def try_lock(fd: int) -> bool:
-    """Take the lock on *fd* without waiting; False when another holder has it."""
+    """Take the lock on *fd* without waiting; False when another holder has it.
+
+    Raises:
+        OSError: the filesystem cannot lock the file (POSIX), so the answer is
+            unknown; it must not be reported as a running holder.
+    """
     if _windows():  # pragma: no cover - exercised by Windows packaging
         api = _msvcrt()
         _seek_locked_byte(fd)
@@ -92,7 +99,7 @@ def try_lock(fd: int) -> bool:
 
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    except BlockingIOError:
         return False
     return True
 

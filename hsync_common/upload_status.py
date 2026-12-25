@@ -28,7 +28,14 @@ from .constants import PARTIAL_DOWNLOAD_SUFFIX
 from .hashing import compute_sha256, is_sha256_hex, verify_sha256_digest
 from .transfer_paths import transfer_sidecar
 
-__all__ = ["UploadStatus", "parse_upload_byte_count", "probe_resumable_upload"]
+__all__ = [
+    "UploadOffset",
+    "UploadStatus",
+    "parse_upload_byte_count",
+    "partial_upload_body",
+    "probe_resumable_upload",
+    "resync_upload_body",
+]
 
 
 class UploadStatus(TypedDict):
@@ -37,6 +44,37 @@ class UploadStatus(TypedDict):
     status: Literal["complete", "resumable", "new"]
     offset: int
     message: str
+
+
+class UploadOffset(TypedDict):
+    """Wire body of the 202 answer to an upload that is not complete yet."""
+
+    info: str
+    offset: int
+    remaining: int
+
+
+def partial_upload_body(received: int, size: int) -> UploadOffset:
+    """202 body of a stored chunk: the sender continues from *received*.
+
+    Consumers: ``hsync-server`` (upload endpoint) and ``hsync-client`` (P2P master).
+    """
+    return {"info": "Partial upload received", "offset": received, "remaining": size - received}
+
+
+def resync_upload_body(offset: int, size: int) -> UploadOffset:
+    """202 body when the stored ``.part`` no longer matches the probed offset.
+
+    The received body was not stored: the sender re-probes ``upload-status`` and
+    resumes from *offset*. *size* is 0 when the sender did not declare it.
+
+    Consumers: ``hsync-server`` (upload endpoint) and ``hsync-client`` (P2P master).
+    """
+    return {
+        "info": "Partial upload offset resync",
+        "offset": offset,
+        "remaining": max(0, size - offset),
+    }
 
 
 def probe_resumable_upload(

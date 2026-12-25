@@ -106,7 +106,8 @@ set before the schema is created, and the freed space is reclaimed by:
 
 - **Incremental vacuum** — ``StateDb.incremental_vacuum(pages)`` (and the
   best-effort ``incremental_vacuum_state_db`` / ``vacuum_state_db`` /
-  ``state_db_freelist_count`` module helpers in ``models/sqlstore.py``) removes
+  ``state_db_freelist_count`` module helpers in ``models/sqlstore.py``, run over
+  a set of DBs by ``models/state_maintenance.py``) removes
   up to *pages* free pages per call in place (no-op for ``pages <= 0``). The
   client invokes it throttled at the end of every sync cycle; the server runs
   it from a periodic background task

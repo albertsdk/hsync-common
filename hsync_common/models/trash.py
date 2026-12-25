@@ -48,6 +48,7 @@ from hsync_common.defaults import (
 from hsync_common.disk import share_of_volume_bytes
 from hsync_common.hashing import is_lower_sha256_hex
 from hsync_common.state_paths import state_path
+from hsync_common.time_utils import SECONDS_PER_DAY
 
 from ._util import as_int_field, as_str_field, is_safe_relpath
 from ._util import entry_payload_path as _entry_payload_path
@@ -354,9 +355,6 @@ def parse_trash_entry(payload: object) -> TrashEntry | None:
 
 # ── published contract ────────────────────────────────────────────────────────
 
-# How many seconds a day the retention window is measured in.
-_SECONDS_PER_DAY = 86_400
-
 
 @dataclass(frozen=True)
 class TrashSweepEntry:
@@ -401,7 +399,7 @@ def plan_trash_sweep(
     ``hsync-android`` (parity test), ``hsync-desktop`` / ``hsync-wd-os5`` through
     the client.
     """
-    cutoff = now - retention_days * _SECONDS_PER_DAY
+    cutoff = now - retention_days * SECONDS_PER_DAY
     expired = [
         entry.entry_id for entry in entries if retention_days > 0 and entry.deleted_at < cutoff
     ]
@@ -534,9 +532,9 @@ _BROKEN_KINDS: tuple[str, ...] = ("no-record", "payload-missing", "payload-misma
 # so a retention case only exercises the window, and vice versa.
 _SWEEP_NOW = 1_700_000_000
 _SWEEP_BUDGET = 1_000_000
-_SWEEP_OLD = _SWEEP_NOW - 40 * _SECONDS_PER_DAY  # outside a 30-day window
-_SWEEP_CUTOFF = _SWEEP_NOW - 30 * _SECONDS_PER_DAY  # exactly at it
-_SWEEP_YOUNG = _SWEEP_NOW - 10 * _SECONDS_PER_DAY  # inside it
+_SWEEP_OLD = _SWEEP_NOW - 40 * SECONDS_PER_DAY  # outside a 30-day window
+_SWEEP_CUTOFF = _SWEEP_NOW - 30 * SECONDS_PER_DAY  # exactly at it
+_SWEEP_YOUNG = _SWEEP_NOW - 10 * SECONDS_PER_DAY  # inside it
 _SWEEP_SAME_SECOND = _SWEEP_NOW - 1_000_000
 
 

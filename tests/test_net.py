@@ -2,7 +2,12 @@
 
 import pytest
 
-from hsync_common.net import is_loopback_host, normalize_peer_ip, source_budget_key
+from hsync_common.net import (
+    is_loopback_host,
+    normalize_peer_ip,
+    parse_ip_literal,
+    source_budget_key,
+)
 
 
 def test_normalize_peer_ip_maps_ipv4_mapped_and_keeps_the_rest():
@@ -59,3 +64,10 @@ def test_source_budget_key_cache_is_bounded():
     assert info.maxsize == 4096
     assert info.currsize == 4096
     assert source_budget_key("2001:db8:1:2::9") == "2001:db8:1:2::/64"
+
+
+def test_parse_ip_literal_ignores_the_scope_and_refuses_the_rest():
+    assert str(parse_ip_literal("10.0.0.7")) == "10.0.0.7"
+    assert str(parse_ip_literal("fe80::1%eth0")) == "fe80::1"
+    for value in ("", "host.example", "1.2.3.4.5", "[::1]"):
+        assert parse_ip_literal(value) is None, value

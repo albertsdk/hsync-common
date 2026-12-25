@@ -17,13 +17,16 @@ and by the final whole-file SHA-256 verification after reconstruction.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final, Literal, NotRequired, TypedDict, cast
 
+from hsync_common.clock import parse_incoming_corrected_mtime
 from hsync_common.coercion import is_strict_int
 from hsync_common.constants import DELTA_MAX_OPS, DELTA_MAX_SIGNATURES
 from hsync_common.hashing import is_sha256_hex
+from hsync_common.models.version import decode_wire_vclock
 
 __all__ = [
     "OP_TYPE_COPY",
@@ -33,6 +36,7 @@ __all__ = [
     "DeltaApplyInstructions",
     "DeltaApplyMetadata",
     "DeltaApplyMetadataDict",
+    "DeltaApplyRequest",
     "DeltaDownloadDict",
     "DeltaDownloadInstructionsDict",
     "DeltaInstructions",
@@ -45,6 +49,7 @@ __all__ = [
     "delta_download_payload",
     "delta_signatures_payload",
     "parse_delta_apply_instructions",
+    "parse_delta_apply_request",
     "parse_op_payload",
     "sanitize_block_signature",
     "sanitize_delta_op",
@@ -383,7 +388,8 @@ def parse_op_payload(value: object) -> list[DeltaOp] | None:
 
 # Delta-apply metadata field groups named by InvalidDeltaMetadata. Consumers: the
 # hsync-server and hsync-client maps from field to their 400 wording.
-DeltaMetadataField = Literal["sha256", "new_size", "payload_size", "ops"]
+# ``json``/``shape``: the part is not JSON, or not a JSON object.
+DeltaMetadataField = Literal["json", "shape", "sha256", "new_size", "payload_size", "ops"]
 
 
 class InvalidDeltaMetadata(ValueError):
@@ -416,8 +422,7 @@ def parse_delta_apply_instructions(meta: Mapping[str, object]) -> DeltaApplyInst
     ``new_size``, ``payload_size``, then ``ops``; integers reject ``bool``.
     Raises :class:`InvalidDeltaMetadata` naming the first invalid group.
 
-    Consumers: ``hsync-server`` (REST delta apply) and ``hsync-client`` (P2P
-    master delta apply).
+    Consumers: :func:`parse_delta_apply_request`.
     """
     base_sha256 = meta.get("base_sha256")
     new_sha256 = meta.get("new_sha256")
@@ -440,6 +445,58 @@ def parse_delta_apply_instructions(meta: Mapping[str, object]) -> DeltaApplyInst
         new_size=new_size,
         payload_size=payload_size,
         ops=ops,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class DeltaApplyRequest:
+    """The decoded ``metadata`` part of a delta apply.
+
+    ``cid`` and ``permissions`` are the peer's own values, empty when absent:
+    each receiver applies its policy to them (the server refuses a malformed
+    value, the P2P master ignores it).
+    """
+
+    instructions: DeltaApplyInstructions
+    cid: str
+    permissions: str
+    compressed: bool
+    mtime: str
+    version_id: str
+    # Raw parsed clock, validated by the arbitration.
+    vclock: object
+    corrected_mtime: int
+
+
+def parse_delta_apply_request(raw: str) -> DeltaApplyRequest:
+    """Decode the untrusted JSON ``metadata`` part of a delta apply.
+
+    The causal clock travels as a JSON *string*, like the full upload's form
+    field, and is decoded here: read as is, it would yield an empty clock and
+    mark every delta superseded by the stored version.
+
+    Raises:
+        InvalidDeltaMetadata: naming the first invalid field group.
+
+    Consumers: ``hsync-server`` (REST delta apply) and ``hsync-client`` (P2P
+    master delta apply).
+    """
+    try:
+        meta = json.loads(raw)
+    except ValueError as exc:
+        raise InvalidDeltaMetadata("json") from exc
+    if not isinstance(meta, dict):
+        raise InvalidDeltaMetadata("shape")
+    cid = meta.get("cid")
+    return DeltaApplyRequest(
+        instructions=parse_delta_apply_instructions(meta),
+        cid=cid if isinstance(cid, str) else "",
+        permissions=str(meta.get("permissions") or ""),
+        compressed=meta.get("compressed") is True,
+        mtime=str(meta.get("mtime") or ""),
+        version_id=str(meta.get("version_id") or ""),
+        vclock=decode_wire_vclock(meta.get("vclock")),
+        corrected_mtime=parse_incoming_corrected_mtime(meta.get("corrected_mtime")),
     )
 
 

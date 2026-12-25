@@ -25,7 +25,9 @@ from __future__ import annotations
 import os
 import struct
 from dataclasses import dataclass
-from ipaddress import IPv4Address, IPv6Address, ip_address
+from ipaddress import IPv4Address, IPv6Address
+
+from hsync_common.net import parse_ip_literal
 
 __all__ = [
     "BINDING_REQUEST",
@@ -103,9 +105,8 @@ def binding_response(data: bytes, host: str, port: int, *, max_request_bytes: in
     """
     if not is_binding_request(data, max_request_bytes=max_request_bytes):
         return None
-    try:
-        address = ip_address(host.split("%", 1)[0])
-    except ValueError:
+    address = parse_ip_literal(host)
+    if address is None:
         return None
     if isinstance(address, IPv6Address) and address.ipv4_mapped is not None:
         address = address.ipv4_mapped

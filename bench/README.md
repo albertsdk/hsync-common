@@ -89,8 +89,14 @@ effective sample count.
 `bench/common.py` is stdlib-only and **never imports `hsync_common`**: the
 harness must stay usable if the library internals are rewritten.
 
-* measurement core — `BenchResult`, `measure`, `measure_async`, `percentile`,
-  `print_table`, `add_json_out`, `maybe_write_json`;
+* measurement core (re-exported from `bench/measurement.py`) — `BenchResult`,
+  `measure`, `measure_async`, `percentile`, `print_table`, `add_json_out`,
+  `maybe_write_json`;
 * fixture builders — `make_payload` (text / semi-compressible binary /
   incompressible), `pseudorandom_bytes`, `write_bytes`, `size_label`;
 * `scaled_warmup` — the warmup policy described above.
+
+`bench/measurement.py` and `bench/compare.py` are the canonical copies of the
+tooling `hsync-client`, `hsync-server` and `hsync-rendezvous` mirror byte for
+byte. After editing one, run `.venv/bin/python scripts/sync_bench_mirrors.py`;
+`tests/test_bench_mirrors.py` fails on drift.

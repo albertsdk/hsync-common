@@ -18,7 +18,9 @@ anomaly needs a cost breakdown.
 | Path | Role |
 | --- | --- |
 | `bench/README.md` | Tier table, per-script scope, run commands, methodology |
-| `bench/common.py` | Stdlib-only measurement core + deterministic fixture builders; never imports `hsync_common` |
+| `bench/measurement.py` | Stdlib-only measurement core; canonical copy, mirrored into client, server and rendezvous by `scripts/sync_bench_mirrors.py` (`--check` verifies) |
+| `bench/compare.py` | A/B comparator over two `--json-out` runs; canonical copy, mirrored the same way |
+| `bench/common.py` | Re-exports the measurement core + deterministic fixture builders; never imports `hsync_common` |
 | `bench/run_all.py` | Runs every `bench_*.py` scenario in one pass |
 | `bench/bench_hashing.py` | `hsync_common/hashing.py` scenarios |
 | `bench/bench_compression.py` | `hsync_common/compression.py` scenarios |

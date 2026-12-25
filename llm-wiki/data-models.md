@@ -148,7 +148,8 @@ still call `matches`.
 
 - One SQLite DB per state dir, keyed by the folder UUID from `.hsyncfolder`;
   `hsync_common/models/sqlstore.py::StateDb` is the open + PRAGMA + transaction
-  recipe (WAL, `auto_vacuum=INCREMENTAL`).
+  recipe (WAL, `auto_vacuum=INCREMENTAL`); `hsync_common/models/state_maintenance.py::vacuum_state_dbs`
+  is the best-effort vacuum pass of the client and the server.
 - `transaction()` joins an open transaction, otherwise a failed `BEGIN IMMEDIATE`
   propagates and any exception rolls back. `ensure_bucket_id` re-checks inside
   `BEGIN IMMEDIATE`, so concurrent first use binds one UUID.
@@ -188,7 +189,9 @@ still call `matches`.
   validates in a fixed order (digests, `new_size`, `payload_size`, `ops`; ints
   reject `bool`) and raises `InvalidDeltaMetadata` with the first invalid `field`;
   both receivers (server REST, client master) map `field` to their own 400, and
-  the Android master mirrors the order.
+  the Android master mirrors the order. They decode the whole `metadata` part with
+  `hsync_common/models/delta.py::parse_delta_apply_request`, which leaves the `cid` and
+  `permissions` policy to each of them.
 
 ## Serialization & protocol tie-in
 

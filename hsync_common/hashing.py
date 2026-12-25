@@ -73,6 +73,20 @@ def verify_sha256_digest(expected: object, actual: object) -> bool:
     return compare_digest(expected, actual)
 
 
+def content_digest_matches(declared: object, actual: object) -> bool:
+    """Whether a peer-declared ``expected_sha256`` names the content hashed as *actual*.
+
+    The guard field accepts either hex case, so both sides are lowercased before
+    :func:`verify_sha256_digest`. A malformed or missing digest never matches.
+
+    Consumers: ``hsync-server`` (metadata and rename guards) and
+    ``hsync-client`` (the same guards of the P2P master).
+    """
+    if not isinstance(declared, str) or not isinstance(actual, str):
+        return False
+    return verify_sha256_digest(declared.lower(), actual.lower())
+
+
 def sha256_hex(text: str) -> str:
     """Return the lowercase SHA-256 hex digest of *text* (UTF-8).
 

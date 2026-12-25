@@ -19,6 +19,8 @@ import time
 from collections.abc import Iterable
 from pathlib import Path
 
+from hsync_common.time_utils import SECONDS_PER_DAY
+
 from . import tombstone
 from ._store_base import CausalStoreBase
 from ._util import _parse_stored_vclock, _vclock_to_json, tombstone_key
@@ -67,7 +69,7 @@ class TombstoneStore(CausalStoreBase[TombstoneEntry]):
         canonical_path: str = "",
     ):
         super().__init__(db_path, folder_id, canonical_path=canonical_path)
-        self.ttl_seconds = max(0, int(ttl_days)) * 86400
+        self.ttl_seconds = max(0, int(ttl_days)) * SECONDS_PER_DAY
 
     # ── mutation ────────────────────────────────────────────────────
     def record(

@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2025 Alberto Basso
+
+"""
+Mirror the shared benchmark tooling into the sibling repositories.
+
+The benchmark harness never imports an ``hsync_*`` package, so the measurement
+core and the A/B comparator cannot be shared through ``hsync_common``. Their
+canonical copies live in ``hsync-common/bench``; this script copies them
+verbatim into every sibling checkout that has benchmarks. A sibling checkout
+that is absent is skipped.
+
+With ``--check`` it writes nothing and exits non-zero on any drift.
+
+Usage:
+    .venv/bin/python scripts/sync_bench_mirrors.py            # copy
+    .venv/bin/python scripts/sync_bench_mirrors.py --check    # verify only
+"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+_SOURCE_DIR = _REPO_ROOT / "bench"
+_MIRRORED_FILES = ("compare.py", "measurement.py")
+_MIRROR_REPOS = ("hsync-client", "hsync-server", "hsync-rendezvous")
+
+
+def mirror_pairs(workspace: Path = _REPO_ROOT.parent) -> list[tuple[Path, Path]]:
+    """Return every ``(canonical, mirror)`` path of the checkouts in *workspace*."""
+    return [
+        (_SOURCE_DIR / name, workspace / repo / "bench" / name)
+        for repo in _MIRROR_REPOS
+        if (workspace / repo).is_dir()
+        for name in _MIRRORED_FILES
+    ]
+
+
+def check_drift(pairs: list[tuple[Path, Path]]) -> list[str]:
+    """Return one line per missing or diverging mirror; empty when in sync."""
+    problems: list[str] = []
+    for source, mirror in pairs:
+        if not mirror.is_file():
+            problems.append(f"missing {mirror}")
+        elif mirror.read_bytes() != source.read_bytes():
+            problems.append(f"drift   {mirror}")
+    return problems
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Copy the mirrors, or verify them with ``--check``."""
+    parser = argparse.ArgumentParser(description="Mirror the shared benchmark tooling.")
+    parser.add_argument(
+        "--check", action="store_true", help="verify the committed mirrors without writing"
+    )
+    args = parser.parse_args(argv)
+    pairs = mirror_pairs()
+    if args.check:
+        problems = check_drift(pairs)
+        for problem in problems:
+            print(problem)
+        if problems:
+            print("Regenerate with: .venv/bin/python scripts/sync_bench_mirrors.py")
+        return 1 if problems else 0
+    for source, mirror in pairs:
+        mirror.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, mirror)
+        print(f"Copied {mirror}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

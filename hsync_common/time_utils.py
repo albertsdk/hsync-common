@@ -27,6 +27,10 @@ from __future__ import annotations
 
 import time
 from datetime import UTC, datetime
+from typing import Final
+
+# Consumers: the retention and expiry rules of every Python project.
+SECONDS_PER_DAY: Final = 86_400
 
 
 def utc_now_epoch() -> int:

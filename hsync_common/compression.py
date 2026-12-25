@@ -11,7 +11,8 @@ Both hsync-client and hsync-server import from this module for the base
 compression functionality, and may extend it with project-specific logic.
 """
 
-from collections.abc import Iterator
+import os
+from collections.abc import Callable, Iterator
 from contextlib import suppress
 from io import BytesIO
 from os import close, remove
@@ -31,6 +32,11 @@ COMPRESSION_LEVEL = 3
 # input it is ~5x cheaper in CPU for ±2% output size (L1 compression benchmark,
 # `bench/bench_compression.py`). Pick it through `compression_level()`.
 COMPRESSION_LEVEL_FAST = 1
+
+# Staging written beside its destination is reserved in slabs of this size: a
+# free-space check per chunk would cost a statvfs every few KiB.
+# Consumers: `decompress_file_to_file`, hsync-server (delta literal staging).
+STAGING_SPACE_CHECK_BYTES = 8 * 1024 * 1024
 
 # Content-Encoding header value for zstd compression.
 # Consumed by hsync-server (api/files/download.py) for the HTTP Content-Encoding
@@ -356,6 +362,49 @@ def decompress_stream(
                     f"Decompressed data exceeds max_output_size ({max_output_size} bytes)"
                 )
             yield chunk
+
+
+def decompress_file_to_file(
+    src_path: str,
+    dst_path: str,
+    max_output_size: int,
+    space_guard: Callable[[int], None] | None = None,
+) -> int:
+    """Expand a zstd-compressed file into another file, streaming.
+
+    Blocking (file I/O and CPU-bound decompression): async callers run it through
+    ``asyncio.to_thread``. A failure leaves the partial output to the caller.
+
+    Args:
+        src_path: Path of the compressed input file.
+        dst_path: Path of the output file to create/overwrite.
+        max_output_size: Hard cap on the expanded bytes (anti
+            decompression-bomb); a :class:`zstandard.ZstdError` is raised
+            before the cap is exceeded.
+        space_guard: Called with the bytes written since the last check, about
+            once per ``STAGING_SPACE_CHECK_BYTES``, so the expanded copy is
+            reserved as it grows (the source is still on disk meanwhile). It
+            raises to abort the expansion.
+
+    Returns:
+        The number of decompressed bytes written (fsync'd before returning).
+
+    Consumers: ``hsync-server`` (compressed uploads and delta literals) and
+    ``hsync-client`` (delta literals of the P2P master).
+    """
+    total = 0
+    since_guard = 0
+    with open(src_path, "rb") as src, open(dst_path, "wb") as dst:
+        for chunk in decompress_stream(src, max_output_size=max_output_size):
+            dst.write(chunk)
+            total += len(chunk)
+            since_guard += len(chunk)
+            if space_guard is not None and since_guard >= STAGING_SPACE_CHECK_BYTES:
+                space_guard(since_guard)
+                since_guard = 0
+        dst.flush()
+        os.fsync(dst.fileno())
+    return total
 
 
 def compress_file_to_file(

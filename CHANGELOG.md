@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `DeltaTokenStore` per-account caps (`max_tokens_per_account`, `max_storage_bytes_per_account`) and the `delta_budget_exhausted` refusal reason.
 - `REST_ADMIN_CLIENT_ROLE_PATH` and the `SetRoleRequest`/`AccountRole` schemas in the OpenAPI snapshot.
 - `is_disk_full` (`disk.py`) tells a full disk, an exhausted quota (`ENOSPC`, `EDQUOT`) or a full SQLite database apart from other errors, through the exception's cause and context chain.
+- Helpers shared by the client and the server: `content_digest_matches`, `parse_delta_apply_request`, `decompress_file_to_file`, `partial_upload_body` / `resync_upload_body`, `vacuum_state_dbs` / `incremental_vacuum_state_dbs`, `describe_settings_error`, `parse_ip_literal` and `SECONDS_PER_DAY`.
 
 ### Changed
 
@@ -30,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `load_or_create_service_identity` creates the keypair under a lock: processes that start together share one identity instead of each creating its own.
 - `StateDb.incremental_vacuum` frees up to the requested number of pages per call instead of one.
+- `filelock.try_lock` raises when the filesystem cannot lock the file, instead of reporting another holder (POSIX).
 
 ### Security
 
