@@ -27,7 +27,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import cast
+from typing import TypeGuard, cast
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -239,6 +239,11 @@ def write_pem_keypair(
     atomic_write_bytes(cert, cert_pem, mode=cert_mode)
 
 
+def _is_p256_private_key(key: object) -> TypeGuard[ec.EllipticCurvePrivateKey]:
+    """Whether *key* is of the only type a service identity may use (ADR-0037)."""
+    return isinstance(key, ec.EllipticCurvePrivateKey) and isinstance(key.curve, ec.SECP256R1)
+
+
 def load_pem_keypair(
     cert_path: str | os.PathLike[str],
     key_path: str | os.PathLike[str],
@@ -247,7 +252,7 @@ def load_pem_keypair(
 ) -> tuple[bytes, bytes, str]:
     """Read a persisted identity pair; return cert PEM, key PEM and fingerprint.
 
-    The key must be an ECDSA private key (ADR-0037). A non-EC key is rejected
+    The key must be an ECDSA P-256 private key (ADR-0037). Any other is rejected
     rather than silently used: the identity model is pinned, so an old or
     foreign keypair must be deleted and regenerated, and a clear error is the
     only safe behaviour. ``subject`` names the identity in the error message
@@ -259,7 +264,7 @@ def load_pem_keypair(
     key_bytes = Path(key_path).read_bytes()
     cert = x509.load_pem_x509_certificate(cert_bytes)
     key = serialization.load_pem_private_key(key_bytes, password=None)
-    if not isinstance(key, ec.EllipticCurvePrivateKey):
+    if not _is_p256_private_key(key):
         raise ValueError(
             f"{subject} {Path(key_path)} must hold an ECDSA P-256 private "
             "key; delete the keypair to regenerate it under the current model."
@@ -380,7 +385,7 @@ def parse_identity_pem(data: bytes) -> tuple[x509.Certificate, PrivateKey]:
         private_key = serialization.load_pem_private_key(key_match.group(0), password=None)
     except ValueError as exc:
         raise IdentityPemInvalidError(str(exc)) from exc
-    if not isinstance(private_key, ec.EllipticCurvePrivateKey):
+    if not _is_p256_private_key(private_key):
         raise IdentityKeyTypeError("the private key must be ECDSA P-256")
     return certificate, private_key
 

@@ -17,6 +17,7 @@ from hsync_common.ssl_utils import (
     KEY_FILE_MODE,
     PUBLIC_CERT_FILE_MODE,
     SERVICE_CERT_VALIDITY_DAYS,
+    IdentityKeyTypeError,
     build_self_signed_certificate,
     compute_cert_fingerprint,
     create_service_identity,
@@ -26,8 +27,10 @@ from hsync_common.ssl_utils import (
     load_or_create_service_identity,
     load_pem_certificate_and_key,
     load_pem_keypair,
+    parse_identity_pem,
     public_keys_match,
     serialize_cert_pem,
+    serialize_identity_pem,
     serialize_private_key_unencrypted,
     verify_cert_fingerprint,
     verify_keypair_matches,
@@ -262,7 +265,7 @@ class TestEd25519:
 
 
 def _identity_material(key) -> tuple[bytes, bytes, str]:
-    """Cert PEM, key PEM and fingerprint for *key* (an ECDSA or RSA key)."""
+    """Cert PEM, key PEM and fingerprint for *key* (an ECDSA, RSA or Ed25519 key)."""
     cert = build_self_signed_certificate(
         key,
         subject_attrs=[x509.NameAttribute(x509.oid.NameOID.COMMON_NAME, "svc")],
@@ -274,6 +277,31 @@ def _identity_material(key) -> tuple[bytes, bytes, str]:
         serialize_private_key_unencrypted(key),
         compute_cert_fingerprint(cert),
     )
+
+
+_NON_P256_KEY_FACTORIES = [
+    pytest.param(generate_rsa_private_key, id="rsa"),
+    pytest.param(generate_ed25519_private_key, id="ed25519"),
+    pytest.param(lambda: ec.generate_private_key(ec.SECP384R1()), id="p384"),
+]
+
+
+class TestParseIdentityPem:
+    def test_accepts_a_p256_key(self):
+        key = generate_ecdsa_private_key()
+        cert_pem, key_pem, fingerprint = _identity_material(key)
+
+        certificate, parsed = parse_identity_pem(serialize_identity_pem(cert_pem, key_pem))
+
+        assert compute_cert_fingerprint(certificate) == fingerprint
+        assert parsed.private_numbers() == key.private_numbers()
+
+    @pytest.mark.parametrize("key_factory", _NON_P256_KEY_FACTORIES)
+    def test_rejects_a_non_p256_key(self, key_factory):
+        cert_pem, key_pem, _ = _identity_material(key_factory())
+
+        with pytest.raises(IdentityKeyTypeError, match="ECDSA P-256"):
+            parse_identity_pem(serialize_identity_pem(cert_pem, key_pem))
 
 
 class TestPersistence:
@@ -347,8 +375,9 @@ class TestPersistence:
 
         assert load_pem_keypair(cert_path, key_path) == (cert_pem, key_pem, fingerprint)
 
-    def test_load_rejects_a_non_ec_key(self, tmp_path):
-        cert_pem, key_pem, _ = _identity_material(generate_rsa_private_key())
+    @pytest.mark.parametrize("key_factory", _NON_P256_KEY_FACTORIES)
+    def test_load_rejects_a_non_p256_key(self, tmp_path, key_factory):
+        cert_pem, key_pem, _ = _identity_material(key_factory())
         cert_path = tmp_path / "svc.crt"
         key_path = tmp_path / "svc.key"
         write_pem_keypair(cert_pem, key_pem, cert_path, key_path)
