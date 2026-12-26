@@ -163,7 +163,9 @@ class UiEventName(StrEnum):
     transfer_failed = "transfer_failed"  # a file transfer gave up after retries
     # An attempt that ended because the source no longer holds the version its
     # listing described. The path is retried once the writer settles, so the
-    # row ends here without becoming a failure.
+    # row ends here without becoming a failure. A serving device reports it with
+    # op=upload when the file changed under a serve: the device being served
+    # fetches the new version by itself.
     transfer_deferred = "transfer_deferred"
     # ── Mass-deletion guard ─────────────────────────────────────────
     sync_paused = "sync_paused"  # a safety guard paused part of a sync cycle
@@ -346,6 +348,8 @@ class UiEventDict(TypedDict):
     self_cid: NotRequired[str]
     # Applied-cycle transfer queue identity; rows emitted inside the queue carry it.
     plan_id: NotRequired[str]
+    # device_status: False for a send-only device, which never fetches anything.
+    receives: NotRequired[bool]
     # device_status inventory axis.
     inventory_state: NotRequired[str]
     connection: NotRequired[str]
@@ -385,7 +389,8 @@ class UiEventDict(TypedDict):
     # Required on that event: a front-end dates the row with it, never with its
     # own clock.
     synced_at: NotRequired[int]
-    # device_status / file_status: live devices compared.
+    # file_status: live devices the file concerns, i.e. every compared device but
+    # the send-only ones that do not hold it.
     devices: NotRequired[int]
     # comparison_end (serving, awaiting_inventory): connected devices that must be
     # compared and how many had published their inventory when the pass closed.

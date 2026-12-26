@@ -34,9 +34,12 @@ every per-file row with its coverage.
   A one-way serving device reports ``0`` for the direction it does not apply
   (``pending_here`` under ``upload-only``, ``pending_there`` under
   ``download-only``) and marks those per-file rows ``to_download_blocked`` /
-  ``to_upload_blocked``.
+  ``to_upload_blocked``. A send-only device never fetches: its row says
+  ``receives=false`` and its ``pending_there`` is ``0``.
 * ``file_status`` carries ``holders`` and ``devices``: how many of the compared
-  devices hold the identity. A row is plain *in sync* only when
+  devices hold the identity. A send-only device is counted only for the files it
+  holds, or it would keep every other row short of full coverage. A row is plain
+  *in sync* only when
   ``holders == devices``. It also carries ``synced_at``: the moment this device
   last agreed on the path's shared version, read from the causal state store
   (``0`` when it holds no agreement). The engine owns that timestamp, so every

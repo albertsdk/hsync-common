@@ -91,7 +91,8 @@ consumers never redefine these constants.
   `parse_event_line` rejects others and ignores unknown event names.
 - A transfer has three terminal outcomes, one event each: `transfer`,
   `transfer_failed`, `transfer_deferred` (source no longer holds the listed
-  version; retried in a scheduled window; carries `attempts`/`retry_in`).
+  version; retried in a scheduled window; carries `attempts`/`retry_in`; with
+  `op=upload`, a served file changed and the peer refetches it by itself).
   Required payload fields live in `_REQUIRED_PAYLOAD`.
 - **One fact per event** (ADR 0050): `status` = link state only, `activity` =
   data-movement phase, each published by a single client funnel
@@ -111,7 +112,9 @@ consumers never redefine these constants.
   classify yet", never a verdict on files; a pass never classifies a partial group.
 - `file_status.synced_at` is required (epoch s, `0` = no agreement yet) so a
   front-end dates a row from the engine, not its own clock (ADR-0060);
-  `device_status` reports the worst device instead of a union (ADR 0042).
+  `device_status` reports the worst device instead of a union (ADR 0042). A
+  send-only device has `receives=false`, no `pending_there`, and is in a file's
+  `devices` only when it holds the file.
 - `dir_status`: a directory's own verdict; the `.hsynckeep` sentinel never
   reaches the stream; only reported when empty on every inspectable side and
   never for the bucket root; consumers must not count it as a file (ADR 0049).
