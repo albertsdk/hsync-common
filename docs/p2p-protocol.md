@@ -16,7 +16,7 @@ the same golden fixtures.
 | Pairing / trust policy | `hsync_common.protocol.pairing` (`evaluate_pin`, `p2p_write_requires_key`) + `hsync_common.protocol.tls_trust` (`TrustPolicy`, `evaluate_tls_trust`, `resolve_self_signed_policy`) |
 | Tunnel substream framing | `hsync_common.protocol.relay_tunnel` (`encode_substream`, `decode_substream_header`) |
 | Kotlin mirror | `com.hsync.android.p2p.Election`, `com.hsync.android.p2p.Pairing`, `com.hsync.android.data.api.Protocol` |
-| Cross-language scenarios | `protocol/fixtures/p2p-election-scenarios.json`, `protocol/fixtures/p2p-pairing-scenarios.json`, `protocol/fixtures/p2p-sources-*.json`, `protocol/fixtures/p2p-wss-*.json`, `protocol/fixtures/p2p-peer-token.json`, `protocol/fixtures/p2p-relay-substream.json` |
+| Cross-language scenarios | `protocol/fixtures/p2p-election-scenarios.json`, `protocol/fixtures/p2p-pairing-scenarios.json`, `protocol/fixtures/p2p-sources-*.json`, `protocol/fixtures/p2p-wss-*.json`, `protocol/fixtures/p2p-peer-auth.json`, `protocol/fixtures/p2p-relay-substream.json` |
 
 ## mDNS / TXT record
 
@@ -31,7 +31,7 @@ lives in `P2P_TXT_KEYS`; do not introduce keys outside it.
 | `cid` | string | Unique client id; strictly alphanumeric (`[A-Za-z0-9]{21}`), so it always starts with a letter or digit; final election tiebreaker. |
 | `bucket` | string | Bucket served/synced. |
 | `version` | string | Semantic app version (informational only). |
-| `protocol` | string | p2p protocol version (`p2p/2`); mismatched peers are ignored. |
+| `protocol` | string | p2p protocol version (`p2p/3`); mismatched peers are ignored. |
 | `sync_direction` | string | `bidirectional` (preferred), `upload-only`, `download-only`. |
 
 **Optional keys** (present only when meaningful/true): `group`, `https`,
@@ -164,11 +164,13 @@ data plane itself, pairing the elected master with the requester over the same
   ends — is never dropped by its silent reply leg. The requester also pings the
   node on a dedicated control stream so the node's idle timeout (QUIC/UDP or
   TLS/TCP) never expires the tunnel between sessions.
-- **Node shape.** Enabled by default on the rendezvous (`--no-relay` disables it;
-  `HSYNC_RENDEZVOUS_RELAY=0` is the environment form), with host-derived session
-  ceilings plus an operator-set aggregate byte rate and idle/per-session limits.
-  Without the relay every relay frame is answered `relay_unavailable` and no state
-  is created.
+- **Node shape.** The rendezvous relays token-gated buckets (every bucket of a
+  private node); `--relay-open-buckets` also relays open ones, and `--no-relay`
+  (`HSYNC_RENDEZVOUS_RELAY=0`) disables relaying. It applies host-derived session
+  ceilings, an operator-set aggregate byte rate, an idle limit and per-session
+  limits (4 GiB and 3600 s by default), after which the requester pairs a new
+  session on the same tunnel. A refused bucket, or a node without the relay,
+  answers `relay_unavailable` and creates no state.
 - **Not a peer-download path.** Peer-assisted serving
   ([ADR-0028](internal/adr/0028-p2p-peer-assisted-download.md)) keeps using direct
   seeder endpoints: a seeder that cannot be reached directly is skipped and the
@@ -217,7 +219,7 @@ snapshot on two lifecycle stages:
 
 - **HTTPS bootstrap.** An admitted peer fetches `GET /api/v1/presence` during its
   initial sync, before the steady-state WebSocket exists. The request must name
-  `protocol_version=p2p/2`, the `cid` and the device name as `label` (an invalid
+  `protocol_version=p2p/3`, the `cid` and the device name as `label` (an invalid
   one returns `400`); it may declare `publishes_index` (absence means the
   capability is unknown and the peer is not expected to block a comparison); the
   first request for a CID issues a short-lived token bound to the caller address
@@ -354,16 +356,16 @@ unauthenticated path. The frames are built by
 Android):
 
 1. The master greets first:
-   - **With a p2p key** — `{"type": "auth_required", "protocol_version": "p2p/2", "capabilities": [...]}`.
-   - **Without a p2p key** — `{"type": "hello", "protocol_version": "p2p/2", "capabilities": [...]}` (the slave replies with the same shape plus its `cid` and `label`; a reply without a valid one is closed).
+   - **With a p2p key** — `{"type": "auth_required", "protocol_version": "p2p/3", "capabilities": [...]}`.
+   - **Without a p2p key** — `{"type": "hello", "protocol_version": "p2p/3", "capabilities": [...]}` (the slave replies with the same shape plus its `cid` and `label`; a reply without a valid one is closed).
+
+   A slave holding a key refuses any greeting other than `auth_required`, under every trust policy. With a key the upgrade itself must carry a session (`Authorization: Bearer <session_token>` and `X-Client-Id`, see [Peer authentication](#peer-authentication)); without one it is answered `401`.
 2. On the auth path the slave replies
-   `{"type": "auth", "token", "cid", "label", "protocol_version", "capabilities"}`; the
+   `{"type": "auth", "cid", "label", "protocol_version", "capabilities"}`; the
    master validates the CID format **first**, then the `protocol_version` (hard
    fail → `{"type": "auth", "status": "failed", "reason": "protocol_incompatible"}`),
-   then the token (constant-time), then the `label` (`"reason": "invalid_label"`).
-   The token is the **peer token** for the
-   master's pinned certificate (see [Peer token](#peer-token)), never the group
-   key itself; a slave without a pinned master fingerprint does not answer. Success is
+   then that the `cid` is the one of the session that admitted the upgrade
+   (`"reason": "invalid_frame"`), then the `label` (`"reason": "invalid_label"`). Success is
    `{"type": "auth", "status": "ok", "protocol_version", "capabilities"}`.
    The slave's frame also carries `serve_slots` (1–32) **while it serves peer
    downloads**: the master records it with the publisher session and echoes it to
@@ -533,7 +535,7 @@ serving side holds one read chunk of memory and writes no temporary copy.
 
 ### Inventory frames
 
-Inventory extends `p2p/2`. Slave to master snapshot:
+Inventory extends `p2p/3`. Slave to master snapshot:
 
 ```json
 {
@@ -1025,12 +1027,11 @@ group reached through a `rdv/1` rendezvous — and degrades safely on an
   valid master and is refused (`[INSECURE MASTER]`).
 - `HSYNC_P2P_KEY` is a shared, full-strength group key. A user-typed
   `HSYNC_P2P_PASSPHRASE` (at least 12 characters) is expanded to that key with
-  scrypt (`n=2**16, r=8, p=2`, 64 MiB; fixed, versioned salt
-  `hsync-p2p-group-key/v1`; `hsync_common/protocol/rdv_tokens.py::derive_group_key`)
-  before use. The key itself **never travels**: a peer proves it holds the key
-  with a *peer token* bound to the certificate of the peer it talks to (see
-  [Peer token](#peer-token)). It authenticates *writes* to the master, and is
-  shared, not per-peer.
+  scrypt (`n=2**16, r=8, p=2`, 64 MiB, one of the OWASP password-storage
+  profiles; the salt names the bucket, so one passphrase gives unrelated keys in
+  different buckets; `hsync_common/protocol/rdv_tokens.py::derive_group_key`)
+  before use. The key itself **never travels**: both ends prove they hold it
+  (see [Peer authentication](#peer-authentication)). It is shared, not per-peer.
 
 Identity is therefore established by **Trust On First Use (TOFU)** pinning.
 Mutation authorization uses the shared key, or an explicit dangerous keyless
@@ -1057,27 +1058,68 @@ from creation (`hsync_common/ssl_utils.py::write_pem_keypair`), so the key is
 never readable by others, not even while it is written. There is no key
 password.
 
-### Peer token
+### Peer authentication
 
-A peer authenticates to another peer with a token derived from the group key
-and the **receiver's** certificate fingerprint
-(`hsync_common/protocol/peer_auth.py::derive_peer_token`):
+With a key, TOFU is not enough on its own: before a peer is pinned, counted as
+an election candidate or sent anything, both ends prove they hold the key
+(`hsync_common/protocol/peer_auth.py`). The requester runs two HTTPS calls on a
+connection pinned to the certificate fingerprint it was given:
+
+1. `POST /api/v1/auth/challenge` `{protocol_version, cid, client_nonce}` →
+   `{protocol_version, cid, server_nonce, state, proof}`. `state` is the serving
+   peer's election input (`server_ready`, `epoch`, `prefer_master`,
+   `never_master`, `inbound`, `sync_direction`). The requester verifies `proof`
+   over the fingerprint of that very connection.
+2. `POST /api/v1/auth/session`
+   `{protocol_version, cid, client_nonce, server_nonce, proof}` →
+   `{protocol_version, session_token}`.
 
 ```text
-peer_token = hex( HMAC-SHA256( key  = group_key (UTF-8),
-                               msg  = "p2p/2-peer-token" || SHA-256 digest of the receiver's certificate (32 bytes) ) )
+auth_key = HMAC-SHA256(group_key, "p2p/3-peer-auth")
+proof    = hex(HMAC-SHA256(auth_key, transcript))
 ```
 
-The result is 64 lowercase hex characters. It is sent as
-`Authorization: Bearer <peer_token>` on REST and as the `token` of the WSS
-`auth` frame. The receiver recomputes it for its own certificate and compares
-in constant time (`hsync_common/protocol/peer_auth.py::verify_peer_token`).
+The transcript is a sequence of fields, each prefixed by its 4-byte big-endian
+length (`ffffffff` for an absent group, distinct from an empty one): protocol
+version, role (`server` or `client`), both nonces (32 bytes), bucket, group,
+server CID, client CID and the SHA-256 digest of the serving certificate. The
+server transcript is followed by the election state: four flag bytes
+(`server_ready`, `prefer_master`, `never_master`, `inbound`), then the epoch (8
+bytes) and `sync_direction`, both length-prefixed. Vectors:
+`hsync_common/protocol/fixtures/p2p-peer-auth.json`.
 
-The fingerprint is the one the sender pinned (TOFU), so the token is useless
-anywhere else: an impostor that a peer reaches by mistake, or that captures a
-request, learns a token valid only for the impostor's own certificate, and
-never learns the group key. A peer with no pinned fingerprint for its target
-sends no token. Test vectors: `hsync_common/protocol/fixtures/p2p-peer-token.json`.
+A proof relayed from another device names that device's certificate and
+verifies nowhere else. A challenge is good once, for 30 s. The session token is
+32 random bytes bound to the requester's CID and to the listener that issued it:
+it is sent as `Authorization: Bearer <session_token>` with `X-Client-Id`, and a
+`cid` query parameter must match it. It expires after 12 h without a request or
+a WebSocket using it, and ends when the serving role is retired; the requester
+then authenticates again. Both routes answer `404` on a keyless listener, `429`
+to a caller that keeps failing and `413` to a body over 2048 bytes.
+
+**Election.** With a key, a remote peer counts in the election only once this
+node has connected to it and verified its proof, with the election state of that
+proof rather than the advertised one. A node holds back its own claim for at
+most 10 s while the first proof is sought, so an advertiser that cannot prove
+the key neither takes the role nor stalls the group. Two nodes that cannot
+connect to each other may both serve until they can. No value derived from the
+passphrase is published in discovery records other than the rendezvous
+`adv_mac`, which is keyed with the derived key.
+
+**Peer sources.** A peer-download source is authenticated the same way. Its pin
+lives in a store of its own (`<pin file stem>_sources.json`), so it never
+becomes a trusted master; a pin of the master store that does not match refuses
+it. The master names the source and supplies the hash its content is checked
+against, so a first-seen source needs no confirmation of its own; under `strict`
+only devices pinned in the master store are used.
+
+**Admission.** A serving peer bounds WebSocket sessions (128 overall, 8 per
+caller, 32 keyless) and the greeting size (4096 bytes).
+
+**Residual risk.** The serving peer proves first, so whoever can connect to a
+listener obtains material to test passphrase guesses offline. scrypt makes each
+guess cost 64 MiB and the group secret's strength bounds the rest: use a random
+64-character key, or a long passphrase of unrelated words.
 
 ### Certificate pinning (TOFU)
 
@@ -1114,8 +1156,8 @@ carries the data, with no separate probe (which would leave a TOCTOU window):
 Because a self-signed transport does not authorize mutation, p2p writes fail
 closed independently of whether the invocation is interactive:
 
-- When a p2p key is configured, every mutation requires the Bearer peer token
-  for the master's certificate (see [Peer token](#peer-token)). The keyless-write
+- When a p2p key is configured, every request requires a session
+  (see [Peer authentication](#peer-authentication)). The keyless-write
   setting is ignored and cannot bypass the key.
 - With no configured key, mutation is rejected by default. Read endpoints,
   health/time, source lookup, inventory publication, and seeder downloads remain

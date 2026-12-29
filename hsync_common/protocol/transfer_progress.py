@@ -6,7 +6,7 @@
 A transfer's progress belongs to the **receiver**: the sender hands bytes to its
 transport (the socket, TLS, a relay's buffers), which says nothing about what the
 peer holds. The ``file_progress`` frame carries the receiver's delivered bytes
-and is bidirectional on ``p2p/1``:
+and is bidirectional on ``p2p/3``:
 
 - ``masterToSlave``: the master publishes the bytes it stored for a file a peer
   is **uploading**, unicast on that peer's WebSocket session; the uploading side

@@ -158,7 +158,7 @@ It then behaves like any other session:
   the same version again, the upload continues under it, from whatever offset, and
   the readers keep what they hold. A refused upload discards the session.
 
-On the p2p master the file is the `.part` of the destination. On the central server
+On the p2p master the file is the `.hsync-part` of the destination. On the central server
 it is the staging file the request body is received into
 ([ADR-0011](0011-resumable-upload.md)), announced by the code that receives it. A compressed
 upload is announced by the p2p master, which expands it as it arrives, but not by

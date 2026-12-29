@@ -67,7 +67,7 @@ __all__ = [
 # to that channel's wire shape; the matching peer then hard-fails the handshake.
 PROTOCOL_VERSION_REST = "api/1"
 PROTOCOL_VERSION_WS = "ws/1"
-PROTOCOL_VERSION_P2P = "p2p/2"
+PROTOCOL_VERSION_P2P = "p2p/3"
 
 
 class Capability(StrEnum):
@@ -280,7 +280,10 @@ class P2PAuthRequiredFrame(TypedDict):
 
 
 class P2PAuthFrame(TypedDict):
-    """LAN slave → master authentication frame.
+    """LAN slave → master session frame, sent on an authenticated socket.
+
+    The WebSocket upgrade itself carries the session credential
+    (:mod:`hsync_common.protocol.peer_auth`), so the frame holds none.
 
     ``label`` is the slave's device name; the master publishes it in the roster.
     ``serve_slots`` is present exactly when this node serves peer downloads, and
@@ -290,7 +293,6 @@ class P2PAuthFrame(TypedDict):
     """
 
     type: str  # always "auth"
-    token: str
     cid: str
     label: str
     protocol_version: str
@@ -355,7 +357,6 @@ def _serve_slots_field(serve_slots: int | None) -> dict[str, int]:
 
 def build_p2p_auth(
     *,
-    token: str,
     cid: str,
     label: str,
     capabilities: Iterable[Capability | str],
@@ -364,7 +365,6 @@ def build_p2p_auth(
     """Build the LAN slave's authentication frame."""
     frame: P2PAuthFrame = {
         "type": "auth",
-        "token": token,
         "cid": cid,
         "label": _checked_label(label),
         "protocol_version": PROTOCOL_VERSION_P2P,

@@ -256,9 +256,7 @@ class TestP2PWssHandshakeConformance:
         assert set(frame) == set(self._defs()["authRequired"]["required"])
 
     def test_auth_conforms(self):
-        frame = build_p2p_auth(
-            token="t", cid="TestClientA1234567890", label="nas", capabilities=set()
-        )
+        frame = build_p2p_auth(cid="TestClientA1234567890", label="nas", capabilities=set())
         assert set(frame) == set(self._defs()["auth"]["required"])
 
     def test_auth_ok_conforms(self):
@@ -266,7 +264,7 @@ class TestP2PWssHandshakeConformance:
         assert set(frame) == set(self._defs()["authOk"]["required"])
 
     def test_auth_failed_conforms(self):
-        frame = build_p2p_auth_failed(reason="invalid_token")
+        frame = build_p2p_auth_failed(reason="invalid_frame")
         assert set(frame) == set(self._defs()["authFailed"]["required"])
 
     def test_hello_master_conforms(self):
@@ -294,7 +292,6 @@ class TestP2PWssHandshakeConformance:
 
     def test_auth_with_serve_slots_conforms(self):
         frame = build_p2p_auth(
-            token="t",
             cid="TestClientA1234567890",
             label="nas",
             capabilities={Capability.peer_download},
@@ -319,7 +316,7 @@ class TestP2PWssHandshakeConformance:
         """The field is absent for a node that serves nothing: no empty sentinel."""
         assert "serve_slots" not in build_p2p_hello(capabilities=set())
         assert "serve_slots" not in build_p2p_auth(
-            token="t", cid="TestClientA1234567890", label="nas", capabilities=set()
+            cid="TestClientA1234567890", label="nas", capabilities=set()
         )
 
     def test_hello_identifies_the_slave_by_cid_and_label_together(self):
@@ -331,7 +328,7 @@ class TestP2PWssHandshakeConformance:
     @pytest.mark.parametrize("label", ["", " nas", "nas\n", "n" * 65])
     def test_invalid_label_fails_at_the_sender(self, label):
         with pytest.raises(ValueError, match="label"):
-            build_p2p_auth(token="t", cid="TestClientA1234567890", label=label, capabilities=set())
+            build_p2p_auth(cid="TestClientA1234567890", label=label, capabilities=set())
         with pytest.raises(ValueError, match="label"):
             build_ws_auth_request(token="t", label=label, app_version="1", capabilities=set())
 
@@ -339,7 +336,6 @@ class TestP2PWssHandshakeConformance:
     def test_out_of_range_serve_slots_fails_at_the_sender(self, serve_slots):
         with pytest.raises(ValueError, match="serve_slots"):
             build_p2p_auth(
-                token="t",
                 cid="TestClientA1234567890",
                 label="nas",
                 capabilities=set(),

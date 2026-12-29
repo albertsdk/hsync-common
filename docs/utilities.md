@@ -38,7 +38,7 @@ Gitignore-style pattern matching for excluding files from synchronisation.
 `matches(path, is_dir)` is the hot path used by every scan. For diagnostics,
 `explain(path, is_dir)` returns an `ExclusionReason(kind, pattern, line)`
 naming the rule that decided — `"hsyncignore"` with the 1-based line, `"extra"`,
-`"default"`, or `"internal"` for an engine-owned name (`.hsyncfolder`, `*.part`)
+`"default"`, or `"internal"` for an engine-owned name (`.hsyncfolder`, `*.hsync-part`)
 — or `None` when the path is synchronised. It is the library counterpart of
 `git check-ignore -v`: a path alone does not say which of a dozen patterns
 fired.

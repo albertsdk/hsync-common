@@ -92,11 +92,11 @@ def remove_stream_staging(directory: str | Path) -> int:
     """Delete the staging files a previous process left in *directory*.
 
     Sessions do not survive a restart. Only the direct children are looked at,
-    because staging lives in the bucket root, and the resumable ``.part`` files
+    because staging lives in the bucket root, and the resumable ``.hsync-part`` files
     of ordinary uploads are left alone.
 
     Consumer: ``hsync-server`` startup (the client's leftover sweep already
-    removes every ``.part`` that is not in flight).
+    removes every ``.hsync-part`` that is not in flight).
     """
     removed = 0
     try:

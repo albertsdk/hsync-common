@@ -8,7 +8,7 @@
 The server keeps exactly **one blob per path**: publishing an overwrite
 replaces the previous content, and `hsync_server/maintenance.py::delete_path_state`
 unlinks the file after writing the causal tombstone, which keeps no bytes. The
-`.backup.part.part` snapshot `hsync_server/api/files/upload.py` takes lasts only
+`.backup.hsync-part` snapshot `hsync_server/api/files/upload.py` takes lasts only
 for the publish. Without a history the only other copy is a client's, and the
 client's trash (ADR-0056) cannot help with an **overwrite**: the peer that
 produced the new version already holds it as its own current state, so "restore"
@@ -49,9 +49,10 @@ under the installation state dir, for a retention window:
 - Storage: a replaced blob is duplicated once per overwrite inside the window, so
   a hot path (a log file rewritten every minute) costs more; the size budget, not
   the age, is what bounds that.
-- The `.backup.part.part` transient (`BACKUP_SUFFIX`) keeps readers on a
-  complete copy while the publish runs; the history entry is the durable one,
-  and the two must not be confused when the sweep reclaims an orphaned snapshot.
+- A publish also holds a transient snapshot of the file it replaces
+  (`BACKUP_SUFFIX`), only to put it back if the publish fails. Readers never see
+  it: the replace is atomic. The history entry is the durable copy, and the sweep
+  of orphaned snapshots never touches it.
 - A restore writes the bytes back into the bucket. The server is then the author
   of a new version, which must supersede the tombstone the deletion recorded
   (`hsync-server/hsync_server/maintenance.py::restore_entry`). The new version's

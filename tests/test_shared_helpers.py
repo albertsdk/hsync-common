@@ -57,7 +57,7 @@ def test_atomic_copy_publishes_and_leaves_no_partial(tmp_path: Path) -> None:
     atomic_copy(src, dst)
 
     assert dst.read_bytes() == b"payload"
-    assert not list(dst.parent.glob("*.part"))
+    assert not list(dst.parent.glob("*.hsync-part"))
 
 
 def test_atomic_copy_replaces_an_existing_destination(tmp_path: Path) -> None:
@@ -95,7 +95,7 @@ def test_atomic_copy_cleans_the_partial_on_failure(tmp_path: Path, monkeypatch) 
         atomic_copy(src, dst)
 
     assert not dst.exists()
-    assert not list(tmp_path.glob("*.part"))
+    assert not list(tmp_path.glob("*.hsync-part"))
 
 
 def test_single_token_bucket_charge_semantics() -> None:

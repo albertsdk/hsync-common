@@ -322,7 +322,7 @@ files from synchronization. It supports the full gitignore specification:
 
 The sentinel `.hsynckeep` file is always preserved regardless of any pattern.
 Engine-owned artifacts (`.hsyncignore`, `.hsyncfolder`, leftover
-`.hsyncstate` / `.hsynctombstones`, `*.part`) are always excluded.
+`.hsyncstate` / `.hsynctombstones`, `*.hsync-part`) are always excluded.
 
 ## Constants
 
@@ -342,7 +342,7 @@ Engine-owned artifacts (`.hsyncignore`, `.hsyncfolder`, leftover
 | `AUTH_DB_FILENAME`           | `"_auth.db"`         | Global server auth DB                    |
 | `HSYNCTOMBSTONES_FILENAME`   | `".hsynctombstones"` | Legacy name; rejected on the wire        |
 | `HSYNCSTATE_FILENAME`        | `".hsyncstate"`      | Legacy name; rejected on the wire        |
-| `PARTIAL_DOWNLOAD_SUFFIX`    | `".part"`            | Suffix for in-progress downloads         |
+| `PARTIAL_DOWNLOAD_SUFFIX`    | `".hsync-part"`      | Suffix for in-progress downloads         |
 | `TOMBSTONE_TTL_DAYS_DEFAULT` | `90`                 | Retention window before tombstone GC (storage bound only) |
 | `CHUNK_SIZE_SMALL`           | 256 KB               | Read/hash chunk size for files < 1 MB    |
 | `CHUNK_SIZE_MEDIUM`          | 512 KB               | Read/hash chunk size for files < 100 MB  |

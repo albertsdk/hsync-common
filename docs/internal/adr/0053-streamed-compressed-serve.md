@@ -37,7 +37,7 @@ both transports:
   compression needs no disk headroom on either side.
 - A compressed download cannot be resumed byte-wise; a resume falls back to the
   raw path for the remainder, which is exactly what an interrupted transfer does.
-  The client writes the decoded body to its `.part`, so the raw resume offset is
+  The client writes the decoded body to its `.hsync-part`, so the raw resume offset is
   the decoded prefix and stays exact.
 - `hsync-client/tests/test_p2p_server_compression.py` pins the chunked p2p shape;
   `hsync-server/tests/test_api_files_crud.py::test_download_compressed_streaming`

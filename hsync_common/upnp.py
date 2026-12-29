@@ -42,6 +42,7 @@ from urllib.parse import urlsplit, urlunsplit
 from xml.etree import ElementTree as ET
 
 __all__ = [
+    "PORT_MAPPING_LEASE_S",
     "UPNP_SSDP_ADDR",
     "IgdService",
     "UpnpError",
@@ -57,6 +58,10 @@ __all__ = [
 ]
 
 UPNP_SSDP_ADDR = ("239.255.255.250", 1900)
+# Lease requested for a port mapping. A mapping is always finite, so the router
+# drops it when its owner dies without deleting it; owners renew it by verifying
+# (re-adding) well within this period.
+PORT_MAPPING_LEASE_S = 3600
 _SSDP_SEARCH_TARGET = "urn:schemas-upnp-org:device:InternetGatewayDevice:1"
 _SERVICE_TYPES = (
     "urn:schemas-upnp-org:service:WANIPConnection:",
@@ -339,7 +344,7 @@ def build_add_mapping_soap(
     external_port: int,
     protocol: str = "UDP",
     description: str = "hsync-rendezvous",
-    lease_duration: int = 0,
+    lease_duration: int = PORT_MAPPING_LEASE_S,
 ) -> bytes:
     """Build the AddPortMapping SOAP envelope (pure builder, unit-testable)."""
     inner = (
@@ -443,7 +448,7 @@ def add_port_mapping(
     external_port: int | None = None,
     protocol: str = "UDP",
     description: str = "hsync-rendezvous",
-    lease_duration: int = 0,
+    lease_duration: int = PORT_MAPPING_LEASE_S,
     http_post: Callable[[str, str, bytes], None] | None = None,
 ) -> None:
     """Map ``external_port`` (default: same as internal) to this host."""

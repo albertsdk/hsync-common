@@ -140,7 +140,7 @@ version), delta transfer is skipped and a full transfer is performed.
 
 The server's delta apply endpoint uses a **per-file lock** to serialize
 concurrent delta applies on the same file. This prevents race conditions where
-multiple clients would write to the same `.delta.part` file simultaneously.
+multiple clients would write to the same `.delta.hsync-part` file simultaneously.
 
 ## Consequences
 

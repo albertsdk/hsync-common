@@ -13,7 +13,6 @@ from threading import Lock
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 
 from hsync_common.constants import (
-    PARTIAL_DELTA_LIT_SUFFIX,
     PARTIAL_DOWNLOAD_SUFFIX,
 )
 from hsync_common.fs_identity import content_identity
@@ -225,13 +224,9 @@ _FILE_REQUIRED_KEYS = frozenset({"filepath", "ctime", "mtime", "size", "sha256su
 def is_partial_file(file_path: str) -> bool:
     """Return True if *file_path* is an in-progress hsync transfer artifact.
 
-    Bytes are streamed to ``<final>.part`` and atomically renamed to the final
-    name only after the SHA-256 checksum is verified, so a ``.part`` file is
-    always a transient internal artifact that must be excluded from
-    synchronisation regardless of
-    ``.hsyncignore`` rules. The same applies to delta-transfer artifacts:
-    ``<final>.delta.part`` (already covered by the ``.part`` suffix) and the
-    parked literal payload ``<final>.delta.part.lit``.
+    Every such artifact (download, delta rebuild, parked delta literals) ends in
+    :data:`~hsync_common.constants.PARTIAL_DOWNLOAD_SUFFIX` and is excluded from
+    synchronisation regardless of ``.hsyncignore`` rules.
 
     Args:
         file_path: Path (or bare filename) to check.
@@ -239,8 +234,7 @@ def is_partial_file(file_path: str) -> bool:
     Returns:
         True if the basename ends with a partial-transfer suffix.
     """
-    name = basename(file_path)
-    return name.endswith((PARTIAL_DOWNLOAD_SUFFIX, PARTIAL_DELTA_LIT_SUFFIX))
+    return basename(file_path).endswith(PARTIAL_DOWNLOAD_SUFFIX)
 
 
 def is_hidden_file(file_path: str) -> bool:

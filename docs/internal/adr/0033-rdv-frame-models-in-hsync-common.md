@@ -5,7 +5,7 @@
 
 ## Context
 
-The peer data plane (`p2p/2`, ADR-0002/0020) discovers peers over mDNS, which
+The peer data plane (`p2p/3`, ADR-0002/0020) discovers peers over mDNS, which
 only works when the nodes share a local network. Reaching peers across networks
 (NAT, distinct sites) needs a rendezvous point that both nodes can reach: a
 lightweight, no-log node that relays a random sample of the peers of a bucket.

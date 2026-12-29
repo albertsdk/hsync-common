@@ -5,169 +5,112 @@
 
 ## Context
 
-In HSYNC, the server (or the elected p2p master) serves the file listing that
-every connected peer reconciles its local state against on each sync cycle.
-Files present locally but absent from the master listing are deleted to converge
-toward the shared state.
-
-This model is correct when the master listing is correct, but a transient
-failure or misconfiguration can cause the master to expose an **empty or
-nearly-empty bucket**. Examples of how this can happen:
-
-- A p2p slave is mistakenly set to `--prefer-master` while its synced directory is
-  empty (e.g. after a factory reset or a failed migration).
-- A new bucket is created but a peer connects to it before the first file is
-  uploaded — the master's empty listing would cause every local file to be
-  deleted.
-- A p2p master is elected whose network path is only partially accessible, and
-  it times out the file-list request while returning an empty cache.
-
-Without a safety mechanism, a single reconciliation cycle would **wipe every
-local file** on every connected peer — a mass data-loss event.
-
-The mirror image is just as destructive: the **share's own side** can lose its
-content while it still looks authoritative. An external drive whose mount point
-stays as an empty directory, a revoked permission or a failed network mount makes
-every tracked file read as "deleted offline". The client mints a deletion marker
-for each one, and, on a serving node, every peer applies those markers as
-tombstone-proven deletions — which bypass the peers' own guard. The deletions
-travel in the opposite direction (outbound), so a guard that inspects only the
-incoming plan does not see them.
+Devices converge on a shared state, so a deletion on one side removes the file
+on the others. The same mechanism spreads a mistake: a master or server that
+exposes an empty or partial listing (an empty directory set as preferred master,
+a bucket nobody filled yet, a half-reachable disk), or a synced folder that lost
+its content while it still looks authoritative (an unmounted drive, a revoked
+permission, a failed network mount, a wrong `rm -r`). A serving node whose
+folder is empty would mint a deletion marker for every file, and peers apply
+marker-proven deletions.
 
 ### Alternatives considered
 
 | Alternative | Rejected because |
 |-------------|-----------------|
-| **Two-phase delete confirmation** (ask user each cycle) | Interrupts non-interactive daemon runs; impossible on embedded/NAS targets (WD OS5, systemd service) |
-| **Relying on the trash** (ADR-0056) | It keeps the deleted bytes but doesn't solve the root cause (the master is wrong): a bulk wipe would still have to be restored on every device |
-| **CRDT-based conflict resolution** | The conflict model is already causal (per-file vector clocks, ADR-0022) and deletions are already causal tombstones (ADR-0003); the guard addresses a different failure mode — a master exposing a wrong listing — which no conflict model can detect |
-| **Per-file tombstone grace period** | Protects against spurious individual deletions but not a bulk wipe — 50 deleted files look the same as 1 deleted file to a tombstone check |
-| **Threshold-based guard (chosen)** | A simple, configurable, zero-maintenance safety net that catches the bulk-wipe scenario before any data is touched |
+| Ask for confirmation on every deletion | Unusable for daemons and embedded targets (WD OS5, systemd service) |
+| Rely on the trash ([ADR-0056](0056-sync-trash-causal-restore.md)) | It keeps the bytes, but the wipe still has to be restored on every device |
+| Causal conflict resolution alone | A marker proves a deletion descends from the common history, not that it was meant |
+| Guard only one direction | The loss travels both ways |
+| **Limits on every batch of deletions (chosen)** | Simple, needs no setup, stops the wipe before data moves |
 
 ## Decision
 
-We will implement a **mass-deletion safety guard** on every client that pauses
-the sync cycle when the number of files that would be deleted exceeds
-configurable thresholds. The guard has two sides.
+Every client judges **every batch of deletions**, in both directions: those it
+would apply to its own files and those it would send to the others.
 
-**Incoming side.** It evaluates three conditions before any deletion is
-executed:
+### Limits
 
-1. **Empty master** — If the master exposes 0 files while the local peer has > 0
-   files, the cycle is **always blocked**. An empty master is a suspect state,
-   never a delete command. This check cannot be disabled by threshold tuning:
-   the only way past it is to explicitly turn off the entire guard.
+A batch is over the limits when either is reached:
 
-2. **Absolute threshold** — If the delete count reaches or surpasses
-   `MASS_DELETE_THRESHOLD` (default 50), the cycle is blocked.
+- **count**: `MASS_DELETE_THRESHOLD` deletions (default 50);
+- **percentage**: `MASS_DELETE_PERCENT` percent of the files the folder holds
+  (default 50), judged from `MASS_DELETE_PERCENT_MIN_FILES` (10) deletions up,
+  so removing one of two files is not "half the folder".
 
-3. **Percentage threshold** — If the delete count reaches or surpasses
-   `MASS_DELETE_PERCENT` (default 50) percent of the local file count, the cycle
-   is blocked.
+A value of `0` disables that limit. A rename or move is not a deletion, and an
+edit is not one either.
 
-The incoming guard only blocks **deletions** — uploads and downloads in the same
-cycle proceed unaffected.
+### Batches
 
-**Outgoing side.** The offline-detected deletions (a tracked path the disk no
-longer has, before the cycle mints its marker) pass through the **emptied
-folder** rule, the counterpart of an empty master: a folder where none of the
-tracked files (the merge bases) is still on disk is **always blocked**. New
-files and the `.hsyncfolder` marker do not count: an unmounted drive leaves the
-mount point behind, possibly with other content in it. The count and percentage
-thresholds do not apply, because offline a removal cannot be told from an edit
-or a rename.
+| Batch | Judged |
+|-------|--------|
+| Deletions a cycle applies (markers and listing-based) | per cycle |
+| Deletions made while HSYNC was not running | per cycle, moved files excluded |
+| Deletions seen live by the watcher or received as events | accumulated over 10 seconds |
+| A directory deletion received as an event | counted by the files it lists |
 
-The outgoing guard cannot skip the deletions and carry on: without the markers a
-bidirectional run downloads every remote copy back into the (possibly unmounted)
-folder. A trip therefore **aborts the whole cycle before any transfer**, and the
-merge bases survive, so the next cycle re-evaluates the same condition. A
-serving node applies it in its local reconcile pass too.
+### Holding
 
-**Operator confirmation (the only way past the emptied-folder rule).** The rule
-asks a question the disk cannot answer: "did this content leave on purpose?". The
-answer comes from the human, once:
+A batch over the limits is **held**: only the deletions pause, uploads and
+downloads go on, and a `[GUARD]` log line plus a `sync_paused` event are
+emitted (`side`: `local` = deletions this device would apply, `remote` =
+deletions it would send).
 
-- the desktop asks it in the problems badge (*Delete the files on the other
-  devices…*, default and Esc keep the files) and sends the client's stdin
-  `ALLOW_EMPTY_FOLDER_DELETION`;
-- the client arms a **one-shot** override
-  (`hsync_client.sync.deletions.allow_empty_folder_deletion_once`) that the next
-  pass which would be blocked consumes — so the confirmation is spent on the incident
-  it answered, and a second wipe asks again;
-- a run without a command channel (the CLI, the NAS service) uses
-  `--no-mass-delete-guard`, which turns the whole guard off for that run.
+- Nothing held is forgotten: the merge bases and markers stay, so each cycle
+  judges the deletions again.
+- Holding is sticky: while a batch waits, a smaller remainder of it is held too.
+- A held deletion does not come back: the copies of those files that still
+  exist remotely with the same content are left out of the plan, and a P2P
+  master refuses to accept them back from a peer. A copy with new content syncs
+  as usual.
+- Restoring the files releases the hold.
 
-The confirmation exists so that a *legitimate* wipe is possible without
-disabling the protection, and it is the only override: thresholds never unlock
-this rule, because a threshold cannot tell "empty" from "unmounted".
+### Empty sides
 
-### Non-goals
+Two rules apply whatever the count and percentage limits say:
 
-- The guard does **not** validate individual delete decisions; a tombstone
-  causally **dominating** the local version is positive proof the deletion
-  descends from the common history and is applied unconditionally
-  ([ADR-0003](0003-tombstone-gossip.md)).
-- The guard does **not** recover deleted files — it prevents the deletion from
-  happening in the first place. If a user or operator misconfigures a client
-  (e.g. points it at a wrong, empty bucket and *disables* the guard), data can
-  still be lost.
-- The guard is not a substitute for backups or the `--deletion-policy keep` mode.
+- **Empty master**: a listing with no files never deletes files that no marker
+  covers.
+- **Emptied folder**: when none of the tracked files is left on disk, the whole
+  cycle stops before any transfer. Without the markers a bidirectional run would
+  download everything back into a possibly unmounted folder, so pausing only the
+  deletions is not enough. New files and the `.hsyncfolder` marker do not count:
+  an unmounted drive leaves the mount point behind.
 
-### Why block, not suspend?
+### Confirmation
 
-A blocked cycle that skips deletions but still performs uploads and downloads
-is a **safe partial sync** — changes in both directions propagate, but the
-suspicious bulk deletion waits for the next cycle. If the master's listing
-recovers in the meantime, the next cycle will see a normal (small) number of
-deletions and proceed. If the master remains empty, the guard blocks again —
-effectively an automatic circuit breaker. The outgoing side cannot use that
-shape (see above), so it aborts instead; it follows the same circuit-breaker
-behaviour over successive cycles.
+The disk cannot say whether content left on purpose; the operator does:
+
+- HSYNC Desktop asks in the problems badge and sends the client's stdin command
+  `ALLOW_EMPTY_FOLDER_DELETION`, which confirms **one** held or emptied-folder
+  batch (`hsync_client.sync.deletion_guard.allow_deletion_once`); the next one
+  asks again;
+- a run without a command channel (`--once`, cron, a service) is confirmed by
+  running it with `--no-mass-delete-guard`.
+
+A run that skipped incoming deletions, or stopped for an emptied folder, exits
+with code `3`.
 
 ## Consequences
 
-### Benefits
-
-- **Automatic protection** against the most dangerous failure mode in HSYNC —
-  a wrong master listing — no operator awareness or special configuration
-  required to benefit.
-- **Graceful degradation** — when the incoming guard trips, other sync
-  operations continue. The peer is not cut off from the master.
-- **Both directions** — a share that loses its content (an unmounted drive, a
-  revoked permission) cannot push that loss to the other devices either.
-- **Observable** — a `[GUARD]` log line and a structured `sync_paused` event
-  (`side` names the direction) are emitted each time the guard trips, making it
-  detectable by monitoring and the desktop GUI.
-- **Configurable** — thresholds can be raised, lowered, or disabled per
-  deployment profile. A backup-oriented NAS can tighten thresholds while a
-  developer's multi-machine workspace can relax them.
-
-### Costs and limits
-
-- **False positives are possible.** A legitimate bulk reorganisation (e.g.
-  moving thousands of files to a new directory structure) will trip the guard.
-  The operator raises the thresholds for that session or disables the guard with
-  `--no-mass-delete-guard`. On the outgoing side the operator confirmation above
-  is what settles an emptied folder.
-- **Does not protect against slow, incremental data loss.** If an attacker or
-  a buggy client deletes files at a rate of 10 per cycle, the guard will never
-  trip. The device-local trash ([ADR-0056](0056-sync-trash-causal-restore.md))
-  and the `--deletion-policy keep` mode are the defenses for that class of
-  problem.
-- **Adds a small constant-time overhead** per sync cycle: counting the delete
-  actions against the thresholds. This is negligible compared to the I/O cost
-  of the sync itself.
+- A wrong listing or a vanished folder cannot wipe the other devices, and needs
+  no operator setup to be caught.
+- A legitimate bulk deletion or reorganisation across many files needs one
+  confirmation.
+- Live deletions are sent as they happen, so up to the limit minus one can
+  leave before the window reaches it. The trash keeps their bytes.
+- Deletions slower than the limits are not caught; the trash and
+  `--deletion-policy keep` cover that case.
+- The hold lives in memory. After a restart it is recomputed from the merge
+  bases and markers that the held deletions left in place.
+- The guard does not judge single deletions and is not a backup.
 
 ## References
 
 - [ADR-0022](0022-causal-vector-clock-conflict-model.md) — Causal vector-clock conflict model
 - [ADR-0003](0003-tombstone-gossip.md) — Causal tombstone gossip for deletions
-- [ADR-0012](0012-rate-limiting.md) — Rate Limiting (similar threshold/bucket pattern)
-- Implementation: `hsync_client.sync.deletions._mass_deletion_blocked()` and
-  `hsync_client.sync.deletions.mint_missing_base_deletions()` in
-  `hsync-client/hsync_client/sync/`; the serving pass calls the latter from
-  `hsync_client.p2p.master_maintenance.local_reconcile()`. The operator confirmation
-  is `hsync_client.sync.deletions.allow_empty_folder_deletion_once()`, reached over the
-  client's stdin command `ALLOW_EMPTY_FOLDER_DELETION`
-  (`hsync_client/sync/preview.py::_with_stdin_commands`) from the desktop's problems
-  badge (`hsync_desktop/main_window/ui.py::UiBuildMixin._confirm_empty_folder_deletion`).
+- Implementation, `hsync-client/hsync_client/`: `sync/deletion_guard.py` (limits,
+  hold, confirmation), `sync/deletions.py` (`offline_guard_verdict`,
+  `_guard_incoming`), `sync/deletion_live.py` and `sync/event_dispatch.py`
+  (realtime), `p2p/endpoints/upload.py` (refusal of held files).

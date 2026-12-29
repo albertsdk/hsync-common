@@ -140,7 +140,7 @@ connection (there is no separate auth channel). The message envelope is:
 
 | `type` | Direction | Meaning |
 |---|---|---|
-| `auth` | Client → Server / Slave → Master | Authentication request carrying the account token (Server Mode) or the p2p peer token (derived from the shared key and the receiver certificate), the CID (p2p) and the device name |
+| `auth` | Client → Server / Slave → Master | Authentication request carrying the account token (Server Mode) or, in p2p, the CID of the session that admitted the upgrade, and the device name |
 | `auth_required` | Master → Slave | Master requires authentication (p2p with `P2P_KEY`) |
 | `hello` | Master → Slave | Lightweight handshake: master has no `P2P_KEY`, asks slave for its CID and device name for logging |
 
@@ -183,7 +183,7 @@ would miss the change.
 | Scenario | CID validated? | CID authenticated? | Can be used for echo suppression? | Logged as |
 |---|---|---|---|---|
 | Server Mode (account token) | ✅ `is_valid_cid()` | ✅ (by account token) | ✅ | `(CID: xxx)` |
-| p2p with `P2P_KEY` | ✅ `is_valid_cid()` | ✅ (`hmac.compare_digest`) | ✅ | `(CID: xxx, "name")` |
+| p2p with `P2P_KEY` | ✅ `is_valid_cid()` | ✅ (session bound to the CID, after a [mutual proof of the key](p2p-protocol.md#peer-authentication)) | ✅ | `(CID: xxx, "name")` |
 | p2p without `P2P_KEY` (hello) | ✅ `is_valid_cid()` | ❌ (no shared secret) | ❌ (master's own CID used instead) | `(CID: xxx, "name", unauthenticated)` |
 
 ## Cross-language enforcement

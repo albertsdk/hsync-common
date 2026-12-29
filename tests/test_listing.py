@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from hsync_common.ignore import IgnoreMatcher, set_active_matcher
 from hsync_common.listing import (
     file_entry,
     iter_bucket_entries,
@@ -130,7 +131,7 @@ class TestIterBucketEntries:
     def test_skips_engine_and_hidden_files(self, tmp_path):
         _write(tmp_path / ".hsyncignore", b"")
         _write(tmp_path / "keep.txt")
-        (tmp_path / "partial.part").write_bytes(b"x")
+        (tmp_path / "partial.hsync-part").write_bytes(b"x")
 
         names = {Path(path).name for path, _ in iter_bucket_entries(str(tmp_path))}
 
@@ -223,3 +224,21 @@ class TestSymlinkProbe:
         dangling.symlink_to(tmp_path / "missing")
         for path in (regular, link, dangling, tmp_path / "absent", tmp_path):
             assert _is_symlink(str(path)) is Path(path).is_symlink(), path
+
+
+@pytest.mark.parametrize("scan", ["files", "dirs"])
+def test_path_rules_apply_to_the_scan(tmp_path, scan):
+    (tmp_path / ".hsyncignore").write_text("/dist/\ndocs/*.log\n")
+    for name in ("dist/app.js", "docs/run.log", "docs/page.md", "src/dist/keep.js"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("x")
+    set_active_matcher(IgnoreMatcher(str(tmp_path)))
+    try:
+        if scan == "files":
+            found = {os.path.relpath(p, tmp_path) for p, _ in iter_bucket_entries(str(tmp_path))}
+            assert found == {"docs/page.md", "src/dist/keep.js"}
+        else:
+            found = {entry["path"] for entry in iter_dir_entries(str(tmp_path))}
+            assert found == {"docs", "src", "src/dist"}
+    finally:
+        set_active_matcher(None)

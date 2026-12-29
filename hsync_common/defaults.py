@@ -36,6 +36,7 @@ __all__ = [
     "HTTP_TIMEOUT_MIN",
     "MASS_DELETE_GUARD_DEFAULT",
     "MASS_DELETE_PERCENT_DEFAULT",
+    "MASS_DELETE_PERCENT_MIN_FILES",
     "MASS_DELETE_THRESHOLD_DEFAULT",
     "MAX_CONCURRENT_TRANSFERS_DEFAULT",
     "MAX_CONCURRENT_TRANSFERS_MAX",
@@ -160,6 +161,8 @@ MAX_CONCURRENT_TRANSFERS_MAX = 20
 MASS_DELETE_GUARD_DEFAULT = True
 MASS_DELETE_THRESHOLD_DEFAULT = 50
 MASS_DELETE_PERCENT_DEFAULT = 50
+# Smallest batch the percentage limit judges.
+MASS_DELETE_PERCENT_MIN_FILES = 10
 
 # Free-space pre-flight (bytes) and the absolute per-file inbound cap (MB).
 # The reserve is bytes because that is what ``shutil.disk_usage`` reports and

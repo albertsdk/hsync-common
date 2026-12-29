@@ -33,7 +33,8 @@ The client reaches the master through three tiers, in this order:
    master's certificate fingerprint after the handshake and before any
    application byte. It is on by default (`--no-p2p-quic` disables it).
 3. **Relay through the rendezvous**, as the last resort, with the peers' bytes
-   carried **verbatim**. A node relays by default (`--no-relay` disables it).
+   carried **verbatim**. A node relays its token-gated buckets; `--relay-open-buckets` adds open
+   ones and `--no-relay` disables relaying.
 
 Both tunnels expose a loopback endpoint on the dialer and bridge sessions to the
 master's `listen_port`, so neither the transfer core nor the UI learns that the

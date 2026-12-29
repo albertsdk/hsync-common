@@ -4,7 +4,7 @@
 """Shared resumable-upload status probe (server + P2P master).
 
 The upload-status endpoint answers one question the two transports must answer
-identically: is the complete file already on disk, is there a valid ``.part``
+identically: is the complete file already on disk, is there a valid ``.hsync-part``
 to resume, or must the sender start from zero? The decision order, the message
 strings and the invalid-partial cleanup live here so the FastAPI route and the
 stdlib LAN master cannot drift.
@@ -63,7 +63,7 @@ def partial_upload_body(received: int, size: int) -> UploadOffset:
 
 
 def resync_upload_body(offset: int, size: int) -> UploadOffset:
-    """202 body when the stored ``.part`` no longer matches the probed offset.
+    """202 body when the stored ``.hsync-part`` no longer matches the probed offset.
 
     The received body was not stored: the sender re-probes ``upload-status`` and
     resumes from *offset*. *size* is 0 when the sender did not declare it.

@@ -438,16 +438,21 @@ class TestTokens:
     def test_group_key_derivation_is_pinned(self) -> None:
         """Python and Kotlin must derive this exact key (cross-language vector)."""
         assert (
-            derive_group_key("correct horse battery")
-            == "7fad09fd87c0345123fc2cb5bfa81a2d6ee3c2ffa71cf7290cdb55cbb7442cc3"
+            derive_group_key("correct horse battery", "demo")
+            == "88fe0dbdaf6376bad4ec2f1185b4b58b69586693d63fecbce1d9ad761a32267e"
+        )
+
+    def test_group_key_is_specific_to_the_bucket(self) -> None:
+        assert derive_group_key("correct horse battery", "demo") != derive_group_key(
+            "correct horse battery", "other"
         )
 
     def test_passphrase_normalization_is_nfkc_and_trimmed(self) -> None:
-        assert derive_group_key("caf\u00e9-abcdwxyz1234") == derive_group_key(
-            "cafe\u0301-abcdwxyz1234"
+        assert derive_group_key("caf\u00e9-abcdwxyz1234", "demo") == derive_group_key(
+            "cafe\u0301-abcdwxyz1234", "demo"
         )
-        assert derive_group_key("  correct horse battery  ") == derive_group_key(
-            "correct horse battery"
+        assert derive_group_key("  correct horse battery  ", "demo") == derive_group_key(
+            "correct horse battery", "demo"
         )
 
     @pytest.mark.parametrize(

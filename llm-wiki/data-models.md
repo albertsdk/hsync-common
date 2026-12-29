@@ -50,7 +50,7 @@ tables: `../docs/models.md`.
   descriptor pins the inode).
 - `File.get` / `Dir.get` are **race-safe**: any `OSError` (file vanished
   mid-scan) degrades to `None`, never aborts the cycle.
-- `.part` files are excluded by `is_partial_file` (and the ignore matcher).
+- `.hsync-part` files are excluded by `is_partial_file` (and the ignore matcher).
 
 ## Event / SyncAction
 

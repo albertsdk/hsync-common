@@ -226,9 +226,9 @@ def _bench_micro(count: int) -> list[BenchResult]:
     cids = [_CID, _CID.lower(), "too-short", "has-hyphen-in-it-123", "z" * 21]
     cid_expected = [is_valid_cid(value) for value in cids]
     assert cid_expected == [True, True, False, False, True], cid_expected
-    names = ["photo.jpg", "archive.zip.part", "movie.mkv.delta.part.lit", "notes.txt", "x.part"]
+    names = ["photo.jpg", "a.zip.hsync-part", "m.mkv.delta.lit.hsync-part", "notes.txt", "x.part"]
     partial_expected = [is_partial_file(name) for name in names]
-    assert partial_expected == [False, True, True, False, True], partial_expected
+    assert partial_expected == [False, True, True, False, False], partial_expected
     cid_state = {"i": 0}
     name_state = {"i": 0}
 

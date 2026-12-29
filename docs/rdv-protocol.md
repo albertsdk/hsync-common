@@ -121,16 +121,19 @@ ready, the client sends a **second `register`** that publishes `endpoints[]`
 ## Data relay
 
 The relay gets two peers that no inbound NAT mapping reaches (carrier-grade NAT,
-a hotspot behind a carrier) onto the `p2p/2` data plane. The node pairs them and
+a hotspot behind a carrier) onto the `p2p/3` data plane. The node pairs them and
 forwards their bytes, which stay **opaque**: it never terminates or inspects the
 payload, so it sees no content, file name or credential, and the peers keep
 authenticating each other by certificate pinning. Inside the paired stream the
 two peers multiplex their several loopback connections (REST + WSS) over the one
 session with a private per-stream framing layer the node never parses, so a whole
 sync cycle costs one `relay_connect` rather than one per connection. The pairing
-(`cid` ↔ `cid`) and the volume are visible to the node; the feature is enabled by
-default on the node (`--no-relay` disables it) and bounded by host-derived session
-caps plus an operator-set byte rate.
+(`cid` ↔ `cid`) and the volume are visible to the node. A node relays its
+token-gated buckets (every bucket of a private node); `--relay-open-buckets` opens
+the relay to open buckets, and `--no-relay` disables it. Relaying is bounded by
+host-derived session caps, an operator-set byte rate, and per-session byte and
+duration limits (4 GiB and 3600 s by default): at a limit the node closes the
+session and the requester pairs a new one.
 
 - The serving peer (the master) holds a **control** stream: `relay_listen` →
   `relay_listening`, then one `relay_incoming` per requester and a `relay_ping`
@@ -145,8 +148,9 @@ caps plus an operator-set byte rate.
   listener of the same `(target_cid, bucket, group)`, `relay_attach` must match `relay_id` + listener `cid`/`bucket` +
   the listener's source IP, and every relay frame carries the optional
   `bucket_token` (uniform `token_required` on protected/private buckets).
-- `relay_unavailable` means "no relay here": disabled on the node, no listener for
-  that `target_cid` in that `(bucket, group)`, or the listener did not attach within `expires_in`.
+- `relay_unavailable` means "no relay here": disabled on the node, an open bucket on
+  a node without `--relay-open-buckets`, no listener for that `target_cid` in that
+  `(bucket, group)`, or the listener did not attach within `expires_in`.
 
 ## Bucket tokens
 
@@ -169,12 +173,13 @@ The group key is the token's only entropy, so the node's key source enforces
 32 characters): a shorter node key is a configuration error, never a weaker
 deployment. Clients may instead supply a user-typed `HSYNC_P2P_PASSPHRASE` (at
 least 12 characters), which the client expands with scrypt to the same 64-hex
-key; the node always consumes the derived key (use `hsync derive-group-key` to
-produce it).
+key; the node always consumes the derived key (use
+`hsync derive-group-key --bucket NAME` to produce it: the key is specific to the
+bucket).
 
 ## See also
 
-- [p2p Protocol spec](p2p-protocol.md) — the data plane (`p2p/2`).
+- [p2p Protocol spec](p2p-protocol.md) — the data plane (`p2p/3`).
 - [`hsync-client` — Sync across networks (rendezvous)](https://github.com/albertsdk/hsync-client/blob/main/docs/p2p-rendezvous.md) — the operator how-to.
 - [`hsync-rendezvous` — Usage: Group keys](https://github.com/albertsdk/hsync-rendezvous/blob/main/docs/usage.md#group-keys---keys-fd----keys-file) — the node-side keys file (one `bucket=<hex-key>` line per bucket) and the `--protected-bucket`/`--private` flags.
 - [Protocol guide](protocol.md) — the versioned channels at a glance.

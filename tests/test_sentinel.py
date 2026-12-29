@@ -23,7 +23,7 @@ class TestEnsureSentinel:
         assert ensure_sentinel(tmp_path) is False
 
     def test_partial_artifacts_do_not_block_the_marker(self, tmp_path):
-        (tmp_path / "f.part").write_text("x")
+        (tmp_path / "f.hsync-part").write_text("x")
         assert ensure_sentinel(tmp_path) is True
 
     def test_skips_a_dir_with_a_syncable_entry(self, tmp_path):
@@ -46,7 +46,7 @@ class TestPruneSentinel:
 
     def test_keeps_the_marker_of_a_dir_with_only_hidden_entries(self, tmp_path):
         (tmp_path / HSYNCKEEP_FILENAME).touch()
-        (tmp_path / "f.part").write_text("x")
+        (tmp_path / "f.hsync-part").write_text("x")
         assert prune_sentinel(tmp_path) is False
         assert (tmp_path / HSYNCKEEP_FILENAME).exists()
 

@@ -19,7 +19,7 @@ capabilities explicit, with a single source of truth in
 `hsync_common.protocol.handshake`:
 
 - Per-channel constants `PROTOCOL_VERSION_REST = "api/1"`,
-  `PROTOCOL_VERSION_WS = "ws/1"`, `PROTOCOL_VERSION_P2P = "p2p/2"`, bumped only on
+  `PROTOCOL_VERSION_WS = "ws/1"`, `PROTOCOL_VERSION_P2P = "p2p/3"`, bumped only on
   a breaking change to *that* channel's wire shape. The rendezvous channel's
   `PROTOCOL_VERSION_RDV` lives in `hsync_common.protocol.rendezvous`
   ([ADR-0033](0033-rdv-frame-models-in-hsync-common.md)).

@@ -22,10 +22,11 @@ sides deliberately enable the dangerous mode.
 
 We will use this p2p mutation policy:
 
-1. When a p2p key is configured, every mutating request requires the Bearer
-   peer token derived from it for the master's certificate; the key itself never
-   travels. The unauthenticated-write setting is ignored and cannot bypass a
-   configured key.
+1. When a p2p key is configured, every mutating request requires a session
+   opened after both ends proved the key
+   ([Peer authentication](../../p2p-protocol.md#peer-authentication)); the key
+   itself never travels. The unauthenticated-write setting is ignored and cannot
+   bypass a configured key.
 2. When no p2p key is configured and `allow unauthenticated writes` is false
    (the default), read endpoints, health/time, source lookup, and read-only
    seeder downloads remain available, but mutation returns HTTP 403.

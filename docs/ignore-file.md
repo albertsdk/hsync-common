@@ -17,13 +17,38 @@ excluded from sync.  The syntax is identical to `.gitignore`:
 `IgnoreMatcher` combines three layers:
 
 1. **Default hidden patterns** — built-in patterns for OS cache files
-   (`.DS_Store`, `Thumbs.db`, …) and editor/office temporary files. These are
-   **always active** and cannot be disabled. Dotfiles in general (`.env`,
+   (`.DS_Store`, `Thumbs.db`, …) and editor, office and browser temporary
+   files. They are active in every bucket; a `!` rule in `.hsyncignore`
+   re-includes the names it matches. Dotfiles in general (`.env`,
    `.config`, …) are **not** excluded: they are synchronised normally.
 2. **Per-bucket `.hsyncignore`** — user-defined rules in the bucket root.
 3. **Extra patterns** — programmatic patterns (e.g. from CLI `--ignore-pattern`).
 
 The sentinel `.hsynckeep` is always preserved regardless of any pattern.
+
+## Default patterns
+
+```text
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+desktop.ini
+~$*
+.*.sw?
+*~
+.~lock.*#
+.goutputstream-*
+*.crdownload
+*.tmp
+```
+
+Re-include one with a negation rule, for example `!*.tmp`. A `#` inside a
+pattern is written `\#`: `!.~lock.*\#`.
 
 ## Engine-owned artifacts
 
@@ -35,8 +60,10 @@ The following files are **never** synced, regardless of any ignore pattern:
 | `.hsyncfolder` | Folder-identity marker (UUIDv4); causal state lives outside the bucket |
 | `.hsyncstate` | Legacy name; rejected so an old peer cannot plant it |
 | `.hsynctombstones` | Legacy name; rejected so an old peer cannot plant it |
-| `*.part` | In-progress download artifacts |
-| `*.delta.part` | In-progress delta reconstruction artifacts |
+| `*.hsync-part` | Transfer artifacts: partial downloads and uploads, delta rebuilds, overwrite snapshots |
+
+The `.hsync-part` suffix is a namespace only HSYNC produces. Any other name,
+`*.part` included, is an ordinary file.
 
 ## ReDoS protection
 

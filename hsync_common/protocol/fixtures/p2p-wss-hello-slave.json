@@ -6,6 +6,6 @@
   ],
   "cid": "TestClientX1234567890",
   "label": "Mario’s caffè PC",
-  "protocol_version": "p2p/2",
+  "protocol_version": "p2p/3",
   "type": "hello"
 }

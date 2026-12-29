@@ -35,7 +35,6 @@ from .handshake import (
     Capability,
     encode_capabilities,
 )
-from .peer_auth import PEER_TOKEN_LEN
 from .peer_download import (
     P2P_INVENTORY_ACK_REASON_MAX_LENGTH,
     P2P_INVENTORY_MAX_ENTRIES,
@@ -327,6 +326,21 @@ def _file_object() -> dict[str, Any]:
     }
 
 
+def _deleted_entry_object() -> dict[str, Any]:
+    """JSON Schema for one entry of a directory deletion."""
+    return {
+        "type": "object",
+        "title": "DeletedEntry",
+        "properties": {
+            "filepath": {"type": "string", "minLength": 1},
+            "sha256sum": _NULLABLE_STR,
+            "version": _file_object()["properties"]["version"],
+        },
+        "required": ["filepath", "sha256sum"],
+        "additionalProperties": False,
+    }
+
+
 def _dir_object() -> dict[str, Any]:
     """JSON Schema for a serialized :class:`Dir`."""
     return {
@@ -339,9 +353,18 @@ def _dir_object() -> dict[str, Any]:
                 "type": "boolean",
                 "description": (
                     "On a `deleted` event the directory deletion applies "
-                    "recursively (single message replaces the per-descendant "
-                    "delete stream). Optional: absent ⇒ non-recursive."
+                    "recursively, limited to what `files` lists. Optional: "
+                    "absent ⇒ non-recursive."
                 ),
+            },
+            "files": {
+                "type": "array",
+                "description": (
+                    "Mandatory on a `deleted` event, possibly empty: the files and "
+                    "links the sender knew under the directory. The receiver keeps "
+                    "whatever is not listed, or newer than listed."
+                ),
+                "items": _deleted_entry_object(),
             },
         },
         "required": ["path", "permissions"],
@@ -382,6 +405,14 @@ def _event_message() -> dict[str, Any]:
         },
         "required": ["cid", "name", "bucket", "src"],
         "additionalProperties": False,
+        "if": {
+            "properties": {
+                "name": {"const": EventName.deleted.value},
+                "src": {"required": ["path"]},
+            },
+            "required": ["name", "src"],
+        },
+        "then": {"properties": {"src": {"required": ["files"]}}},
     }
 
 
@@ -564,21 +595,13 @@ def _p2p_auth() -> dict[str, Any]:
         "title": "P2PAuth",
         "properties": {
             "type": {"const": "auth"},
-            "token": {
-                "type": "string",
-                "pattern": f"^[0-9a-f]{{{PEER_TOKEN_LEN}}}$",
-                "description": (
-                    "Peer token: HMAC-SHA256 of the group key over the master's "
-                    "certificate fingerprint (hsync_common.protocol.peer_auth)."
-                ),
-            },
             "cid": {"type": "string"},
             "label": _device_label(),
             "protocol_version": {"const": PROTOCOL_VERSION_P2P},
             "capabilities": _capabilities_array(),
             "serve_slots": _p2p_serve_slots(),
         },
-        "required": ["type", "token", "cid", "label", "protocol_version", "capabilities"],
+        "required": ["type", "cid", "label", "protocol_version", "capabilities"],
         "additionalProperties": False,
     }
 
@@ -722,7 +745,7 @@ def _p2p_inventory_ack(status: str) -> dict[str, Any]:
 def _p2p_file_progress() -> dict[str, Any]:
     """Receiver's delivered-byte report for a file crossing the peer link.
 
-    Bidirectional on ``p2p/1``: ``masterToSlave`` carries the master's stored
+    Bidirectional on ``p2p/3``: ``masterToSlave`` carries the master's stored
     bytes for a peer's upload; ``slaveToMaster`` carries the slave's received
     bytes for a file the master is serving. See
     :mod:`hsync_common.protocol.transfer_progress`.
@@ -907,7 +930,7 @@ def build_p2p_wss_schema() -> dict[str, Any]:
     Codifies the master⇄slave handshake frames (ADR-0024): they exchange the
     capability registry over the authenticated channel, so the mDNS/TXT record
     is not the only capability source on the LAN. Inventory publication and its
-    acknowledgements extend ``p2p/1`` under ADR-0028.
+    acknowledgements extend ``p2p/3`` under ADR-0028.
     """
     return {
         "$schema": JSON_SCHEMA_DIALECT,

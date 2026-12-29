@@ -62,15 +62,14 @@ class TestIsHiddenFile:
 
         assert is_hidden_file(HSYNCKEEP_FILENAME) is False
 
-    def test_bak_is_hidden(self):
-        assert is_hidden_file("backup.bak") is True
+    def test_backup_copies_are_synced(self):
+        assert is_hidden_file("backup.bak") is False
 
     def test_tmp_is_hidden(self):
         assert is_hidden_file("temp.tmp") is True
-        assert is_hidden_file("temp.temp") is True
 
     def test_partial_download_is_hidden(self):
-        assert is_hidden_file("document.txt.part") is True
+        assert is_hidden_file("document.txt.hsync-part") is True
 
     def test_internal_files_are_hidden(self):
         assert is_hidden_file(".hsyncignore") is True
@@ -81,10 +80,10 @@ class TestIsHiddenFile:
 
 class TestIsPartialFile:
     def test_partial_suffix_detected(self):
-        assert is_partial_file("document.txt.part") is True
+        assert is_partial_file("document.txt.hsync-part") is True
 
     def test_partial_suffix_detected_with_path(self):
-        assert is_partial_file("dir/sub/document.txt.part") is True
+        assert is_partial_file("dir/sub/document.txt.hsync-part") is True
 
     def test_regular_file_not_partial(self):
         assert is_partial_file("document.txt") is False

@@ -88,7 +88,7 @@ p2p transport/security specifics (TOFU pinning, p2p-key policy, threat model):
   `hsync_common/protocol/rendezvous.py`; schema and conformance vectors are
   generated from them and mirrored into `hsync-rendezvous`
   (`protocol-spec/rdv-1.md` holds the semantics).
-- **Nomenclature**: the data plane carries the `p2p/2` suffix
+- **Nomenclature**: the data plane carries the `p2p/3` suffix
   (`PROTOCOL_VERSION_P2P`, `P2P_*`, `p2p-*` fixtures); `LAN` survives only as a
   technology name (mDNS, local network).
 - **A lossy permission host announces itself**: NTFS cannot represent

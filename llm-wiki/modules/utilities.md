@@ -111,7 +111,7 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
   and token issuance stay with the callers (server `post_delta_signatures`,
   client `hsync_client/p2p/delta.py::handle_delta_signatures_post`).
 - `reconstruct_and_verify` is the receiver-side invariant: apply ops into the
-  caller's `*.delta.part`, then **prove** the rebuild with `expected_sha256` +
+  caller's `*.delta.hsync-part`, then **prove** the rebuild with `expected_sha256` +
   `expected_size`, raising `ReconstructionMismatch`; each consumer maps the reason
   to its own error surface.
 - `DeltaTokenStore`: single-use, TTL + count/storage caps, optional per-account
@@ -165,7 +165,7 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
   (`HSYNC-1007`), the client leaves the entry out and reports it.
 - `validate_remote_relpath` is the wire-facing gate (rejects `..`, absolute,
   drive letters, `\`, forbidden/control chars, internal artifacts).
-  `INTERNAL_FILENAMES` + `is_internal_name` (also `*.part`) compare
+  `INTERNAL_FILENAMES` + `is_internal_name` (also `*.hsync-part`) compare
   **case-insensitively**, so `.HSYNCIGNORE`/`x.PART` are rejected on
   case-insensitive filesystems.
 - `resolve_within(resolve_final=False)` does not dereference the last component:
@@ -193,18 +193,18 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 
 ### transfer_paths
 - `transfer_sidecar` is the single naming rule for transfer artifacts
-  (`<final>.part`, `.delta.part`, `.lit`, the server's `.backup.part.part`): readable while it fits,
-  otherwise `.<sha256(name)><suffix>.part.part` in the same directory, so a
+  (`<final>.hsync-part`, `.delta.hsync-part`, `.delta.lit.hsync-part`, the server's `.backup.hsync-part`): readable while it fits,
+  otherwise `.<sha256(name)><suffix>.hsync-part` in the same directory, so a
   255-byte filename can still be uploaded/resumed/rebuilt/snapshotted.
   `needs_compact_name` is the UTF-8 byte test behind it.
-- The compact name always ends in `.part`, so `is_internal_name` keeps every
+- The compact name always ends in `.hsync-part`, so `is_internal_name` keeps every
   variant out of listings, scans and the wire.
 
 ### fs
 - Durable small-state recipe: `atomic_write_bytes`/`atomic_write_text` (temp +
   `fsync` + atomic replace, owner-only default). `atomic_copy` stages in a
-  `<dst>.part` sibling (never published, skipped by scan/wire), preserves
-  mode/mtime and unlinks the `.part` on any failure (server history/restore
+  `<dst>.hsync-part` sibling (never published, skipped by scan/wire), preserves
+  mode/mtime and unlinks the `.hsync-part` on any failure (server history/restore
   across volumes). `move_with_cross_device_fallback` handles `EXDEV` with a
   written-through staged copy before unlinking the source.
 - `replace_with_retry`/`remove_with_retry`/`clear_read_only`: bounded Windows
@@ -225,7 +225,7 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 
 ### upload_status
 - `probe_resumable_upload` owns the order and messages of the upload-status
-  endpoint: checksum match → `resume_disabled` (receive-only share) → `.part` at/over
+  endpoint: checksum match → `resume_disabled` (receive-only share) → `.hsync-part` at/over
   expected size (removed) → resumable offset → fresh start. Server and master
   both use it.
 - `parse_upload_byte_count`: absent/empty = `0`, ASCII digits = value, anything
@@ -234,7 +234,7 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
   uses `Form(ge=0)`.
 
 ### ignore
-- `.part` files and `INTERNAL_FILENAMES` are always excluded. `_to_relative`
+- `.hsync-part` files and `INTERNAL_FILENAMES` are always excluded. `_to_relative`
   strips the bucket root **as resolved or as given** (macOS `/var` →
   `/private/var`), normalises native separators to `/`, strips only a leading
   `./` so patterns can match dotfiles.

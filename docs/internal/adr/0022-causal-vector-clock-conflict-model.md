@@ -91,7 +91,7 @@ strictly above everything the node has ever published.
 ### 7. Capability
 
 A `Capability.vector_clocks` is advertised on the handshakes (WS auth, p2p WSS),
-within the protocol versions `api/1`, `ws/1`, `p2p/2`. Version metadata is
+within the protocol versions `api/1`, `ws/1`, `p2p/3`. Version metadata is
 attached to file payloads (`FileDict.version`) whenever a version is recorded.
 Absent metadata ⇒ empty clock, handled natively by the same matrix.
 

@@ -32,6 +32,31 @@ from __future__ import annotations
 import threading
 from time import monotonic
 
+from hsync_common.models.version import VClockOrder, compare_vclocks
+
+
+def deletion_covers(
+    entry_hash: str | None,
+    entry_vclock: dict[str, int] | None,
+    local_hash: str | None,
+    local_vclock: dict[str, int] | None,
+) -> bool:
+    """Whether a listed directory-deletion entry covers the file a receiver holds.
+
+    It does when the sender removed this very content, or when it knew a version
+    that descends from the local one. Anything else is newer than, or unrelated
+    to, what the sender saw and is kept (ADR-0003: modification beats deletion).
+
+    Consumers: ``hsync-client`` (inbound and p2p-master directory deletion),
+    ``hsync-server`` (``deleted`` event handler).
+    """
+    if entry_hash and local_hash and entry_hash.lower() == local_hash.lower():
+        return True
+    if not entry_vclock or not local_vclock:
+        return False
+    return compare_vclocks(entry_vclock, local_vclock) is VClockOrder.dominates
+
+
 # Long enough for an rmtree of a large tree, short enough that an aborted
 # request cannot close a path for the rest of the process lifetime.
 _TTL_S = 60.0

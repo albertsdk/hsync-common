@@ -1,0 +1,75 @@
+{
+  "exchanges": [
+    {
+      "bucket": "demo",
+      "challenge_request": {
+        "cid": "TestClientX1234567890",
+        "client_nonce": "1111111111111111111111111111111111111111111111111111111111111111",
+        "protocol_version": "p2p/3"
+      },
+      "challenge_response": {
+        "cid": "TestMasterX1234567890",
+        "proof": "d57bae09fd5ccc140b1ef19caa923ba7f3dd4960916b1a25bf86d90b04c2128a",
+        "protocol_version": "p2p/3",
+        "server_nonce": "2222222222222222222222222222222222222222222222222222222222222222",
+        "state": {
+          "epoch": 7,
+          "inbound": true,
+          "never_master": false,
+          "prefer_master": true,
+          "server_ready": true,
+          "sync_direction": "bidirectional"
+        }
+      },
+      "group": "home",
+      "server_fp": "sha256:abababababababababababababababababababababababababababababababab",
+      "session_request": {
+        "cid": "TestClientX1234567890",
+        "client_nonce": "1111111111111111111111111111111111111111111111111111111111111111",
+        "proof": "4e135e371078a319b82da038a531217d9e0d9016b6799e0c45a67f94a7004589",
+        "protocol_version": "p2p/3",
+        "server_nonce": "2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "session_response": {
+        "protocol_version": "p2p/3",
+        "session_token": "3333333333333333333333333333333333333333333333333333333333333333"
+      }
+    },
+    {
+      "bucket": "demo",
+      "challenge_request": {
+        "cid": "TestClientX1234567890",
+        "client_nonce": "1111111111111111111111111111111111111111111111111111111111111111",
+        "protocol_version": "p2p/3"
+      },
+      "challenge_response": {
+        "cid": "TestMasterX1234567890",
+        "proof": "2b1b5a9a909c88671dae3aa31048fba7cd50f68e93330744504af3fb8abcaa2d",
+        "protocol_version": "p2p/3",
+        "server_nonce": "2222222222222222222222222222222222222222222222222222222222222222",
+        "state": {
+          "epoch": 7,
+          "inbound": true,
+          "never_master": false,
+          "prefer_master": true,
+          "server_ready": true,
+          "sync_direction": "bidirectional"
+        }
+      },
+      "group": null,
+      "server_fp": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+      "session_request": {
+        "cid": "TestClientX1234567890",
+        "client_nonce": "1111111111111111111111111111111111111111111111111111111111111111",
+        "proof": "0a39cc58026f369d3927860c925ecec20d02d26e0c51b975ae598410b222a1b8",
+        "protocol_version": "p2p/3",
+        "server_nonce": "2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "session_response": {
+        "protocol_version": "p2p/3",
+        "session_token": "3333333333333333333333333333333333333333333333333333333333333333"
+      }
+    }
+  ],
+  "key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+}

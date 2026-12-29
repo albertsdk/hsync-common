@@ -131,6 +131,72 @@
     "dir": {
       "additionalProperties": false,
       "properties": {
+        "files": {
+          "description": "Mandatory on a `deleted` event, possibly empty: the files and links the sender knew under the directory. The receiver keeps whatever is not listed, or newer than listed.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "filepath": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "sha256sum": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "version": {
+                "additionalProperties": false,
+                "description": "Causal version metadata joined from the version store (ADR-0022). Optional: absent ⇒ empty vector clock.",
+                "properties": {
+                  "corrected_mtime": {
+                    "description": "Clock-offset-corrected modification time used as the chronological tie-break on concurrent divergence (ADR-0023). 0 or absent ⇒ unknown, hash fallback.",
+                    "type": "integer"
+                  },
+                  "origin_cid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ts": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "vclock": {
+                    "additionalProperties": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "description": "Node cid → logical counter.",
+                    "type": "object"
+                  },
+                  "version_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "vclock",
+                  "version_id",
+                  "origin_cid",
+                  "ts"
+                ],
+                "title": "VersionInfo",
+                "type": "object"
+              }
+            },
+            "required": [
+              "filepath",
+              "sha256sum"
+            ],
+            "title": "DeletedEntry",
+            "type": "object"
+          },
+          "type": "array"
+        },
         "path": {
           "type": [
             "string",
@@ -144,7 +210,7 @@
           ]
         },
         "recursive": {
-          "description": "On a `deleted` event the directory deletion applies recursively (single message replaces the per-descendant delete stream). Optional: absent ⇒ non-recursive.",
+          "description": "On a `deleted` event the directory deletion applies recursively, limited to what `files` lists. Optional: absent ⇒ non-recursive.",
           "type": "boolean"
         }
       },
@@ -267,6 +333,22 @@
     "fileEvent": {
       "additionalProperties": false,
       "description": "File-system event exchanged over the WebSocket (EventDict).",
+      "if": {
+        "properties": {
+          "name": {
+            "const": "deleted"
+          },
+          "src": {
+            "required": [
+              "path"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "src"
+        ]
+      },
       "properties": {
         "bucket": {
           "type": "string"
@@ -303,6 +385,15 @@
         "bucket",
         "src"
       ],
+      "then": {
+        "properties": {
+          "src": {
+            "required": [
+              "files"
+            ]
+          }
+        }
+      },
       "title": "FileEvent",
       "type": "object"
     },

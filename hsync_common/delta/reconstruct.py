@@ -79,7 +79,7 @@ def reconstruct_and_verify(
 ) -> str:
     """Rebuild *output_path* from *base_path* and verify content and size.
 
-    Writes the rebuild to *output_path* (a ``*.part`` sibling chosen by the
+    Writes the rebuild to *output_path* (a ``*.hsync-part`` sibling chosen by the
     caller — never the base path), then re-reads it once to compare its SHA-256
     with *expected_sha256* and its size with *expected_size*.
 

@@ -127,7 +127,7 @@ class ExclusionReason:
     """Why a path is left out of the sync, and which rule decided it.
 
     ``kind`` is ``"internal"`` for an engine-owned name (``.hsyncfolder``, a
-    ``.part`` transfer artifact, …), ``"default"`` for a built-in pattern,
+    ``.hsync-part`` transfer artifact, …), ``"default"`` for a built-in pattern,
     ``"hsyncignore"`` for a rule read from the ignore file (``line`` is its
     1-based line number) or ``"extra"`` for a programmatic pattern. ``pattern``
     is the matching rule text, empty for the name-based kind.
@@ -431,7 +431,7 @@ class IgnoreMatcher:
 
         # Engine-owned artifacts (.hsyncignore, .hsyncfolder, leftover
         # .hsyncstate / .hsynctombstones)
-        # and in-progress transfer artifacts (.part) are never synced,
+        # and in-progress transfer artifacts (.hsync-part) are never synced,
         # regardless of .hsyncignore rules.
         if is_internal_name(name):
             return True

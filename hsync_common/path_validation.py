@@ -500,7 +500,7 @@ def is_internal_name(name: str) -> bool:
     """Return True if *name* is an internal sync-engine artifact.
 
     Matches the basename against :data:`INTERNAL_FILENAMES` and the partial
-    download suffix (``.part``). The per-peer sentinel ``.hsynckeep`` is NOT
+    download suffix (``.hsync-part``). The per-peer sentinel ``.hsynckeep`` is NOT
     internal: it legitimately appears in delete events handled by clients.
 
     The comparison is case-insensitive: on case-insensitive filesystems

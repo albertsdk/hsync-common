@@ -1,6 +1,6 @@
 {
-  "protocol_version": "p2p/2",
-  "reason": "invalid_token",
+  "protocol_version": "p2p/3",
+  "reason": "invalid_frame",
   "status": "failed",
   "type": "auth"
 }

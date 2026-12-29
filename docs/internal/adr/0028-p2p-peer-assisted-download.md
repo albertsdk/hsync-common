@@ -48,7 +48,7 @@ boundaries:
    slave can serve *now* is deliberately not a discovery fact: it is decided by
    its authenticated WSS session and the `serve_slots` capacity it advertises
    there (ADR-0030), so a stale TXT record can never exclude a live seeder.
-5. The lane is part of `p2p/2`. The WSS capability is authoritative after an
+5. The lane is part of `p2p/3`. The WSS capability is authoritative after an
    authenticated handshake; TXT and no-key hello values are availability hints.
    Missing support or any peer-source failure degrades to master-only download.
 6. Requesters batch at most 500 unique normalized paths in

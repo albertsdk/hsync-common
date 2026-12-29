@@ -108,7 +108,8 @@ HSYNCIGNORE_FILENAME = ".hsyncignore"
 # user configuration.  Following industry standard (Syncthing, rsync,
 # Nextcloud, OneDrive) these cover only operating-system cache files and
 # editor/office temporary files — NOT dotfiles in general, which are
-# synchronised normally.
+# synchronised normally.  A name that can hold user data (backups, date-stamped
+# copies) is never a default.
 #
 # Users can re-include any of these via negation rules in ``.hsyncignore``
 # (e.g. ``!*.tmp``) or override them with more specific patterns.
@@ -129,7 +130,6 @@ DEFAULT_IGNORE_PATTERNS: tuple[str, ...] = (
     # --- Editor swap / backup / lock files ---
     ".*.sw?",
     "*~",
-    "4913",
     ".~lock.*#",
     # --- Editor / application safe-save temp files ---
     # GNOME GIO (gedit, nautilus, …) writes to ".goutputstream-XXXX" then
@@ -145,10 +145,6 @@ DEFAULT_IGNORE_PATTERNS: tuple[str, ...] = (
     "*.crdownload",
     # --- Generic temporary / backup files ---
     "*.tmp",
-    "*.temp",
-    "*.bak",
-    # --- Date-stamped backup files (e.g. file-2024-01-15-120000) ---
-    "*-????-??-??-??????",
 )
 
 # Folder-identity marker written at the bucket root (UUIDv4 text + newline).
@@ -246,21 +242,24 @@ FILE_SIZE_MEDIUM = 100_000_000  # 100MB
 # Partial Transfer Artifacts
 # =============================================================================
 
-# Suffix appended to in-progress transfer targets. Bytes are streamed to
-# "<final>.part" and atomically renamed to the final name only after the
-# SHA-256 checksum is verified, so a "<name>.part" file is always a transient
-# internal artifact that must never be synced, listed, or treated as user data.
-PARTIAL_DOWNLOAD_SUFFIX = ".part"
+# Every transient file a transfer creates ends in PARTIAL_DOWNLOAD_SUFFIX. The
+# suffix is in a namespace only HSYNC produces, so such a name is an engine
+# artifact (never synced, listed or treated as user data, and removable by the
+# maintenance sweeps), while any other name, ``*.part`` included, is a user file.
+#
+# Bytes are streamed to "<final>.hsync-part" and atomically renamed to the final
+# name only after the SHA-256 checksum is verified.
+PARTIAL_DOWNLOAD_SUFFIX = ".hsync-part"
 
 # Suffix appended to in-progress *delta* reconstruction targets. Distinct from
 # PARTIAL_DOWNLOAD_SUFFIX so an interrupted delta transfer is recognisable (and
 # cleaned up) separately from a plain interrupted download.
-PARTIAL_DELTA_SUFFIX = ".delta.part"
+PARTIAL_DELTA_SUFFIX = f".delta{PARTIAL_DOWNLOAD_SUFFIX}"
 
-# Parked literal payload an interrupted delta reconstruction leaves behind:
-# "<final>.delta.part.lit". This is the LONGEST transient name a transfer can
-# create for a path, so a platform path-limit guard must account for it.
-PARTIAL_DELTA_LIT_SUFFIX = f"{PARTIAL_DELTA_SUFFIX}.lit"
+# Parked literal payload of a delta reconstruction:
+# "<final>.delta.lit.hsync-part". This is the LONGEST transient name a transfer
+# can create for a path, so a platform path-limit guard must account for it.
+PARTIAL_DELTA_LIT_SUFFIX = f".delta.lit{PARTIAL_DOWNLOAD_SUFFIX}"
 
 # =============================================================================
 # Delta Transfer (rsync-style) Settings

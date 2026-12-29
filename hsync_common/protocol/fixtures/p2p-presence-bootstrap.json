@@ -52,6 +52,6 @@
     "revision": 7,
     "updated_at": 1700000000.0
   },
-  "protocol_version": "p2p/2",
+  "protocol_version": "p2p/3",
   "session_token": "example-api-token"
 }

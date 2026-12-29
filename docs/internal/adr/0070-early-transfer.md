@@ -13,7 +13,7 @@ video export, a backup archive) the total delay is the write time **plus** the
 transfer time. With an overlapping transfer it approaches the **longer** of the two.
 
 The upload contract ([ADR-0011](0011-resumable-upload.md)) cannot express this.
-It requires the final SHA-256 and size with the first byte, and ties a `.part`
+It requires the final SHA-256 and size with the first byte, and ties a `.hsync-part`
 to that digest. Neither value exists while the file is growing.
 
 Growth does not prove that the bytes already written are final, either:
@@ -178,7 +178,7 @@ not hold a slot needed by other uploads.
 
 - **Staging** is one file per session in the bucket root, with a reserved name that
   ends in `PARTIAL_DOWNLOAD_SUFFIX`, so it is excluded from sync, and that differs
-  from the `.part` of an ordinary upload. The parent directories of the final path
+  from the `.hsync-part` of an ordinary upload. The parent directories of the final path
   are created at commit: creating them earlier would propagate an empty directory
   for a file that may never exist. If the destination is on another filesystem and
   the rename fails, the ordinary upload takes over. The client's leftover sweep
@@ -186,10 +186,10 @@ not hold a slot needed by other uploads.
 - **Expiry.** A session without requests for the lease period is removed with its
   staging file. The sender renews the lease while the writer pauses, up to a
   maximum idle time. Sessions do not survive a receiver restart, which must also
-  remove their staging files, but not the resumable `.part` files of ADR-0011. A master change ends them too.
+  remove their staging files, but not the resumable `.hsync-part` files of ADR-0011. A master change ends them too.
 - **Limits.** The final size is unknown at open, so the inbound size ceiling, the
   free-space reserve and any quota are checked on every write and again at
-  commit. The server's quota measurement skips `.part` files, so the bytes staged
+  commit. The server's quota measurement skips `.hsync-part` files, so the bytes staged
   by all open sessions are added to it. Open sessions are capped per device and
   per bucket.
 - **Concurrent changes.** The destination must not exist, at open or at commit, and
@@ -218,7 +218,7 @@ early reading of growing files (ADR-0071, *Delivery order*).
 
 ### Alternatives rejected
 
-- **Extend the `.part` upload with an unknown digest.** It can only append, so one
+- **Extend the `.hsync-part` upload with an unknown digest.** It can only append, so one
   patched header would force a full resend.
 - **Upload early, then repair with delta transfer.** Delta needs a published base
   file, so peers would see an incomplete version.

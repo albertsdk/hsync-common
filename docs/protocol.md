@@ -144,6 +144,23 @@ smaller `available`; the reader keeps the blocks it holds.
 The models and limits are in `hsync_common.protocol.stream_reads`; the conditions
 under which an upload is announced are in `hsync_common.stream_reads`.
 
+## Directory deletions
+
+A `deleted` event whose `src` is a directory carries `src.files`: the files and
+links the sender knew under it, each `{filepath, sha256sum, version}` with a
+bucket-relative path (`sha256sum` is `null` for a link). The field is mandatory
+and may be empty; an event without it, or with a malformed entry, is refused.
+
+The receiver removes a local file only if the list covers it: same content, or a
+listed version clock that dominates the local one
+(`hsync_common.deletions.deletion_covers`). It keeps anything unlisted or newer,
+together with its parent directories, and announces it again. A tree whose list
+does not fit one WebSocket message is sent as file deletions first, followed by
+the directory event with the remaining entries.
+
+The P2P master's `DELETE /files` with `is_dir=true` takes the same list as a
+JSON body `{"files": [...]}`, at most 4 MiB and 50000 entries.
+
 ## JSON-Schemas
 
 Wire format contracts are generated as JSON-Schema and committed as golden

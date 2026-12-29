@@ -265,13 +265,27 @@ def create_symlink_or_skip(target: str, link_path: str) -> bool:
         return False
 
 
+def make_private_dirs(path: str | Path) -> None:
+    """Create *path*, giving every directory this call creates owner-only access.
+
+    Directories that already exist keep the permissions their owner chose.
+
+    Consumers: the state DB and the trash (``models/``, ``hsync-client``).
+    """
+    target = Path(path)
+    missing = [part for part in (target, *target.parents) if not part.exists()]
+    for part in reversed(missing):
+        part.mkdir(mode=0o700, exist_ok=True)
+    target.mkdir(exist_ok=True)
+
+
 def atomic_copy(src: str | Path, dst: str | Path, *, fsync: bool = True) -> None:
     """Copy *src* to *dst* atomically, never exposing a half-written destination.
 
-    The bytes are staged in a ``<dst>.part`` sibling the scan and the wire already
+    The bytes are staged in a ``<dst>.hsync-part`` sibling the scan and the wire already
     skip (``models.file::is_partial_file``), then renamed over *dst*, so a reader
     either sees the previous file or the complete new one. ``shutil.copy2`` keeps
-    the source's mode and timestamps. The ``.part`` is removed on any failure.
+    the source's mode and timestamps. The ``.hsync-part`` is removed on any failure.
 
     Args:
         src: Existing file to copy.
@@ -318,7 +332,7 @@ def move_with_cross_device_fallback(
         src: Existing file to move.
         dst: Destination path.
         partial_suffix: Suffix of the staged file (defaults to the shared
-            ``.part`` suffix; the client trash uses its own restore suffix).
+            ``.hsync-part`` suffix; the client trash uses its own restore suffix).
 
     Consumers: ``hsync-client`` (trash move/restore).
     """

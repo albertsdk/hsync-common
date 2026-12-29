@@ -131,7 +131,8 @@ def iter_dir_entries(bucket_root: str) -> Iterator[dict]:
         # Sorted so the stream order is deterministic (filesystem order is not)
         # without buffering the tree. ``walk`` uses followlinks=False, so a
         # symlinked directory is listed here but never descended into.
-        dirs[:] = sorted(d for d in dirs if not is_hidden_dir(f"{root}/{d}"))
+        base = _rule_base(root, bucket_root)
+        dirs[:] = sorted(d for d in dirs if not is_hidden_dir(base + d))
         for name in dirs:
             full = f"{root}/{name}"
             if os.path.islink(full):
@@ -143,6 +144,16 @@ def iter_dir_entries(bucket_root: str) -> Iterator[dict]:
             if rel == ".":
                 continue
             yield {"path": rel, "permissions": dir_obj.permissions}
+
+
+def _rule_base(root: str, bucket_root: str) -> str:
+    """Return the bucket-relative prefix the ignore rules see for entries of *root*.
+
+    Rules are matched on bucket-relative paths, so anchored and path patterns
+    apply, and directories above the bucket never influence the verdict.
+    """
+    rel = os.path.relpath(root, bucket_root)
+    return "" if rel == "." else rel.replace(os.sep, "/") + "/"
 
 
 def _is_symlink_path(path: str) -> bool:
@@ -212,13 +223,11 @@ def iter_bucket_entries(
     """
     suffixes = tuple(skip_suffixes)
     for root, dirs, files in walk(start_dir or bucket_root):
-        # Filtered by name, not by path: this is the form the client's ignore
-        # matcher has always seen, so the set of files a running sync engine
-        # picks up does not change.
-        dirs[:] = sorted(d for d in dirs if not is_hidden_dir(d))
+        base = _rule_base(root, bucket_root)
+        dirs[:] = sorted(d for d in dirs if not is_hidden_dir(base + d))
 
         for name in sorted(files):
-            if is_hidden_file(name):
+            if is_hidden_file(base + name):
                 continue
             if suffixes and name.endswith(suffixes):
                 continue

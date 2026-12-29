@@ -119,10 +119,11 @@ def validate_group_key(key: str) -> None:
 # shape to a raw HSYNC_P2P_KEY, so every downstream consumer is unchanged.
 MIN_GROUP_PASSPHRASE_CHARS = 12
 
-# Fixed, versioned salt. It is deliberately independent of the (display-only)
-# group label so renaming a group never silently re-keys it. The trade-off is
-# that the passphrase must be unique per group.
-_GROUP_KEY_SALT = b"hsync-p2p-group-key/v1"
+# The salt names the bucket, so one precomputed dictionary never serves two
+# buckets. It is not random: every device derives the key on its own from what
+# the user typed. It is independent of the (display-only) group label, so
+# renaming a group never silently re-keys it.
+_GROUP_KEY_SALT_DOMAIN = b"hsync-p2p-group-key\x00"
 # OWASP's 64 MiB scrypt profile (N=2^16, r=8, p=2): the same work as N=2^17 at
 # half the memory, which an Android heap affords. The key is derived once per
 # start, so the ~0.5 s it costs is paid by an offline guesser for every guess.
@@ -171,17 +172,17 @@ def _normalize_passphrase(passphrase: str) -> str:
     return unicodedata.normalize("NFKC", passphrase).strip()
 
 
-def derive_group_key(passphrase: str) -> str:
-    """Derive the 64-char hex group key from a user-typed passphrase.
+def derive_group_key(passphrase: str, bucket: str) -> str:
+    """Derive the 64-char hex group key of *bucket* from a user-typed passphrase.
 
-    scrypt (``n=2**16, r=8, p=2``) with the fixed versioned salt above. The
+    scrypt (``n=2**16, r=8, p=2``) salted with the bucket name. The
     result has the shape of a raw ``HSYNC_P2P_KEY`` (64 hex), so
-    ``derive_bucket_token`` and ``derive_peer_token`` treat both alike.
+    ``derive_bucket_token`` and the p2p peer proofs treat both alike.
     """
     normalized = _normalize_passphrase(passphrase)
     digest = hashlib.scrypt(
         normalized.encode("utf-8"),
-        salt=_GROUP_KEY_SALT,
+        salt=_GROUP_KEY_SALT_DOMAIN + bucket.encode("utf-8"),
         n=_GROUP_KEY_N,
         r=_GROUP_KEY_R,
         p=_GROUP_KEY_P,

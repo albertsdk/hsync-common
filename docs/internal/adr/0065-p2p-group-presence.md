@@ -52,7 +52,6 @@ incorrect.
 - An idle connected device stays counted; a socket-less peer keeps a bounded
   HTTPS lease, and a lost device is explicitly `offline` before retirement.
 - A waiting serving pass cannot masquerade as a completed verification.
-- Python and Android P2P peers share the `p2p/2` frame contract; mixed versions
-  are rejected.
+- Python and Android P2P peers share the `p2p/3` frame contract.
 - The presence payload is bounded and progress-free; per-file detail and rates
   remain local.

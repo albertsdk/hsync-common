@@ -172,4 +172,4 @@ class TestMoveWithCrossDeviceFallback:
 
         assert target.read_bytes() == b"payload"
         assert not source.exists()
-        assert not target.with_name(target.name + ".part").exists()
+        assert not target.with_name(target.name + ".hsync-part").exists()

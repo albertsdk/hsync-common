@@ -9,7 +9,7 @@
   "https": "true",
   "inbound": "true",
   "peer_download": "true",
-  "protocol": "p2p/2",
+  "protocol": "p2p/3",
   "server_ready": "true",
   "sync_direction": "bidirectional",
   "version": "1.0.0"

@@ -168,3 +168,14 @@ def test_soap_error_refuses_a_document_type_declaration() -> None:
         b"<lolz><errorCode>&lol;</errorCode></lolz>"
     )
     assert parse_soap_error(bomb) is None
+
+
+def test_port_mappings_request_a_finite_lease_by_default() -> None:
+    soap = upnp.build_add_mapping_soap(
+        service_type="urn:schemas-upnp-org:service:WANIPConnection:1",
+        internal_client="192.168.1.10",
+        internal_port=4433,
+        external_port=4433,
+    )
+    assert upnp.PORT_MAPPING_LEASE_S > 0
+    assert f"<NewLeaseDuration>{upnp.PORT_MAPPING_LEASE_S}</NewLeaseDuration>".encode() in soap

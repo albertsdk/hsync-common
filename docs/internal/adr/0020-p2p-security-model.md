@@ -20,15 +20,22 @@ boundaries; [`p2p-protocol.md`](../../p2p-protocol.md) specifies the mechanisms.
    pinned per `(cid, bucket)`, and a changed fingerprint is refused until the
    operator re-pins it. How a first sighting is accepted is the trust policy of
    [ADR-0040](0040-p2p-master-trust-policy.md).
-2. **Who may access the share** — one group key, shared by the devices. It never
-   travels: a peer proves it with a token bound to the receiver's certificate.
-   With a key configured, reads and writes require that token. Without one, the
+2. **Who holds the group secret** — one group key, shared by the devices. It
+   never travels: both ends prove it by challenge-response over the serving
+   certificate, before either is trusted or counted in the election, and a
+   keyed client refuses a peer that does not ask for it. Reads and writes then
+   require the session that proof opened
+   ([Peer authentication](../../p2p-protocol.md#peer-authentication)). A PAKE
+   would also close offline guessing by an active attacker, but no
+   well-established implementation is shared by the Python and Kotlin peers, and
+   hand-writing one is not acceptable. Without a key, the
    operator must acknowledge the keyless posture, reads are open, and writes
    need the explicit opt-in of
    [ADR-0029](0029-explicit-opt-in-unauthenticated-p2p-writes.md).
 
 The election ([ADR-0002](0002-p2p-master-election.md)) only decides who serves.
-For a client with a group key, a rendezvous election advertisement additionally
+For a client with a group key, only peers that proved it are candidates, and a
+rendezvous election advertisement additionally
 counts only when its MAC verifies
 ([ADR-0066](0066-rendezvous-advertisement-mac.md)).
 
@@ -45,7 +52,10 @@ Accepted risks:
   revocable one by one.
 - **Keyless groups.** Peers are not authenticated, reads are open to anyone who
   can reach a node, and rendezvous election advertisements are unverifiable.
-- **mDNS stays unauthenticated.** A spoofed record can disturb discovery and
-  election; it cannot pass the pin or the key.
+- **mDNS stays unauthenticated.** A spoofed record can disturb discovery; it
+  cannot take the master role, pass the pin or pass the key.
+- **Offline guessing.** The serving peer proves first, so anyone who can connect
+  to a listener can test passphrase guesses offline; scrypt and the strength of
+  the secret are the bound.
 
 No certificate authority is needed.

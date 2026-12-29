@@ -171,7 +171,7 @@ class TestLifecycle:
     def test_the_staging_name_does_not_reveal_the_id(self, store, tmp_path):
         session = _open(store, tmp_path)
         assert session.stream_id not in session.staging
-        assert session.staging.endswith(".part")
+        assert session.staging.endswith(".hsync-part")
 
     def test_caps_per_owner_and_per_bucket(self, store, tmp_path):
         _open(store, tmp_path)
@@ -241,10 +241,10 @@ class TestLifecycle:
 
     def test_startup_cleanup_keeps_resumable_parts(self, store, tmp_path):
         session = _open(store, tmp_path)
-        (tmp_path / "movie.mkv.part").write_bytes(b"resume me")
+        (tmp_path / "movie.mkv.hsync-part").write_bytes(b"resume me")
         assert remove_stream_staging(tmp_path) == 1
         assert not Path(session.staging).exists()
-        assert (tmp_path / "movie.mkv.part").exists()
+        assert (tmp_path / "movie.mkv.hsync-part").exists()
 
 
 class TestModels:

@@ -30,6 +30,7 @@ from hsync_common.device_name import (
 )
 from hsync_common.models.arbitration import conflicted_copy_name
 from hsync_common.models.delta import DeltaApplyMetadata, DeltaInstructions
+from hsync_common.models.dir import Dir
 from hsync_common.models.event import Event, EventName
 from hsync_common.models.file import File
 from hsync_common.models.presence import (
@@ -82,7 +83,16 @@ from .handshake import (
 )
 from .p2p import ElectionCandidate, elect_master
 from .pairing import evaluate_pin, p2p_write_requires_key
-from .peer_auth import derive_peer_token
+from .peer_auth import (
+    ElectionState,
+    PeerAuthTranscript,
+    build_challenge_request,
+    build_challenge_response,
+    build_session_request,
+    build_session_response,
+    client_proof,
+    server_proof,
+)
 from .peer_download import (
     P2PInventoryDeleteEntry,
     P2PInventoryUpsertEntry,
@@ -151,6 +161,36 @@ def _file_event() -> dict[str, Any]:
                 ts=_FIXTURE_MTIME,
                 corrected_mtime=_FIXTURE_MTIME,
             ),
+        ),
+    )
+    return dict(event.to_dict())
+
+
+def _dir_delete_event() -> dict[str, Any]:
+    """Serialized recursive directory ``deleted`` event with its file list."""
+    event = Event(
+        cid="TestClientX1234567890",
+        localpath="/data",
+        bucket="bucket-1",
+        name=EventName.deleted,
+        src=Dir(
+            path="/data/docs",
+            permissions=None,
+            recursive=True,
+            files=[
+                File(
+                    filepath="docs/report.txt",
+                    sha256sum=_FIXTURE_SHA256,
+                    version=VersionInfo(
+                        vclock={"TestClientX1234567890": 3},
+                        version_id="a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6",
+                        origin_cid="TestClientX1234567890",
+                        ts=_FIXTURE_MTIME,
+                        corrected_mtime=_FIXTURE_MTIME,
+                    ),
+                ),
+                File(filepath="docs/latest", sha256sum=None),
+            ],
         ),
     )
     return dict(event.to_dict())
@@ -735,19 +775,59 @@ def _stun_binding_vectors() -> dict[str, Any]:
     }
 
 
-def _peer_token_vectors() -> dict[str, Any]:
-    """``derive_peer_token`` test vectors (group key, peer fingerprint, token).
+def _peer_auth_vectors() -> dict[str, Any]:
+    """The ``p2p/3`` mutual-authentication exchange under fixed inputs.
 
-    Two spellings of two certificates pin both the fingerprint normalization and
-    the binding to the receiving peer.
+    The four HTTPS bodies of one exchange, with and without a group, plus the
+    passphrase derivation the key comes from. Two spellings of the serving
+    certificate fingerprint pin its normalization.
     """
-    return {
-        "key": FIXTURE_ADV_KEY,
-        "vectors": [
-            {"peer_fp": peer_fp, "token": derive_peer_token(FIXTURE_ADV_KEY, peer_fp)}
-            for peer_fp in (*_TOKEN_NODE_FPS, "cd" * 32)
-        ],
-    }
+    state = ElectionState(
+        server_ready=True,
+        epoch=7,
+        prefer_master=True,
+        never_master=False,
+        inbound=True,
+        sync_direction="bidirectional",
+    )
+    server_cid, client_cid = "TestMasterX1234567890", "TestClientX1234567890"
+    exchanges = []
+    for group, server_fp in (("home", _TOKEN_NODE_FPS[0]), (None, _TOKEN_NODE_FPS[1])):
+        transcript = PeerAuthTranscript(
+            client_nonce="11" * 32,
+            server_nonce="22" * 32,
+            bucket="demo",
+            group=group,
+            server_cid=server_cid,
+            client_cid=client_cid,
+            server_fp=server_fp,
+        )
+        proof_server = server_proof(FIXTURE_ADV_KEY, transcript, state)
+        proof_client = client_proof(FIXTURE_ADV_KEY, transcript)
+        exchanges.append(
+            {
+                "bucket": transcript.bucket,
+                "group": group,
+                "server_fp": server_fp,
+                "challenge_request": build_challenge_request(
+                    cid=client_cid, client_nonce=transcript.client_nonce
+                ),
+                "challenge_response": build_challenge_response(
+                    cid=server_cid,
+                    server_nonce=transcript.server_nonce,
+                    state=state,
+                    proof=proof_server,
+                ),
+                "session_request": build_session_request(
+                    cid=client_cid,
+                    client_nonce=transcript.client_nonce,
+                    server_nonce=transcript.server_nonce,
+                    proof=proof_client,
+                ),
+                "session_response": build_session_response(session_token="33" * 32),
+            }
+        )
+    return {"key": FIXTURE_ADV_KEY, "exchanges": exchanges}
 
 
 # Deterministic delta-transfer example shared by the three delta fixtures.
@@ -1289,14 +1369,13 @@ def build_fixtures() -> dict[str, dict[str, Any]]:
         "p2p-wss-auth-required": dict(build_p2p_auth_required(capabilities=_FIXTURE_P2P_CAPS)),
         "p2p-wss-auth": dict(
             build_p2p_auth(
-                token=derive_peer_token(FIXTURE_ADV_KEY, _TOKEN_NODE_FPS[0]),
                 cid="TestClientX1234567890",
                 label=_FIXTURE_LABEL,
                 capabilities=_FIXTURE_P2P_CAPS,
             )
         ),
         "p2p-wss-auth-ok": dict(build_p2p_auth_ok(capabilities=_FIXTURE_P2P_CAPS)),
-        "p2p-wss-auth-failed": dict(build_p2p_auth_failed(reason="invalid_token")),
+        "p2p-wss-auth-failed": dict(build_p2p_auth_failed(reason="invalid_frame")),
         "p2p-wss-hello-master": dict(build_p2p_hello(capabilities=_FIXTURE_P2P_CAPS)),
         "p2p-wss-hello-slave": dict(
             build_p2p_hello(
@@ -1329,13 +1408,14 @@ def build_fixtures() -> dict[str, dict[str, Any]]:
         "p2p-rendezvous-trust-scenarios": _rendezvous_trust_scenarios(),
         "p2p-rendezvous-adv-mac": _rendezvous_adv_mac_vectors(),
         "p2p-rendezvous-bucket-token": _rendezvous_bucket_token_vectors(),
-        "p2p-peer-token": _peer_token_vectors(),
+        "p2p-peer-auth": _peer_auth_vectors(),
         "p2p-relay-substream": _relay_substream_vectors(),
         "p2p-stun-binding": _stun_binding_vectors(),
         "causal-resolution-scenarios": _causal_resolution_scenarios(),
         "causal-tombstone-scenarios": _causal_tombstone_scenarios(),
         "ntp-targets-scenarios": _ntp_targets_scenarios(),
         "conflict-copy-name-scenarios": _conflict_copy_name_scenarios(),
+        "ws-dir-delete-event": _dir_delete_event(),
         "delta-signatures": _delta_signatures(),
         "delta-instructions": _delta_instructions(),
         "delta-apply-metadata": _delta_apply_metadata(),

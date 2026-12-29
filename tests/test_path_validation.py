@@ -281,8 +281,8 @@ class TestIsInternalName:
         )
 
     def test_partial_suffix_is_internal(self):
-        assert is_internal_name("file.txt.part") is True
-        assert is_internal_name("dir/.hsyncstate.part") is True
+        assert is_internal_name("file.txt.hsync-part") is True
+        assert is_internal_name("dir/.hsyncstate.hsync-part") is True
 
     def test_hsynckeep_not_internal(self):
         # .hsynckeep legitimately appears in delete events between peers.
@@ -303,12 +303,12 @@ class TestIsInternalName:
         assert is_internal_name(".HsyncState") is True
         assert is_internal_name("sub/dir/.HSYNCTOMBSTONES") is True
         assert is_internal_name(".HSYNCFOLDER") is True
-        assert is_internal_name("file.txt.PART") is True
+        assert is_internal_name("file.txt.HSYNC-PART") is True
 
     def test_validate_remote_relpath_rejects_case_variants(self):
         assert validate_remote_relpath(".HSYNCIGNORE") is None
         assert validate_remote_relpath("dir/.HsyncState") is None
-        assert validate_remote_relpath("report.pdf.PART") is None
+        assert validate_remote_relpath("report.pdf.HSYNC-PART") is None
 
 
 class TestValidateRemoteRelpath:
@@ -359,7 +359,7 @@ class TestValidateRemoteRelpath:
         assert validate_remote_relpath("sub/.hsyncstate") is None
         assert validate_remote_relpath(".hsyncfolder") is None
         assert validate_remote_relpath("sub/.hsyncfolder") is None
-        assert validate_remote_relpath("file.txt.part") is None
+        assert validate_remote_relpath("file.txt.hsync-part") is None
 
 
 class TestValidateRemoteRelpathByteLimits:

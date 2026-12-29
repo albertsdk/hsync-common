@@ -54,17 +54,18 @@ consumers never redefine these constants.
   separated, length-prefixed, `None` group ≠ `""`); the client signs and verifies,
   the daemon only shape-checks. The group key is the token's only entropy, so
   both ends enforce `MIN_GROUP_KEY_CHARS`; user passphrases go through
-  `derive_group_key` (scrypt, fixed salt) into the same 64-hex key; the Kotlin
+  `derive_group_key` (scrypt, per-bucket salt) into the same 64-hex key; the Kotlin
   mirror is `hsync-android/app/src/main/java/com/hsync/android/util/GroupKey.kt::GroupKey`.
 
-### Peer tokens (`peer_auth.py`)
-- `hsync_common/protocol/peer_auth.py::derive_peer_token` =
-  `HMAC-SHA256(group_key, "p2p/2-peer-token"||receiver cert fingerprint)`; the only
-  credential a peer presents (REST `Authorization: Bearer` via `::peer_bearer`,
-  WSS `auth` frame `token`). The receiver checks it against its own certificate
-  with `::verify_peer_token`; `::is_valid_peer_token` is the shape check and the
-  schema pattern. The group key never travels. Vectors: `p2p-peer-token` fixture;
-  Kotlin mirror `hsync-android/app/src/main/java/com/hsync/android/util/PeerToken.kt::PeerToken`.
+### Peer authentication (`peer_auth.py`)
+- `p2p/3` mutual challenge-response: `hsync_common/protocol/peer_auth.py::server_proof`
+  (covers the election state too) and `::client_proof` over a length-prefixed
+  `PeerAuthTranscript` naming bucket, group, both CIDs, both nonces and the
+  serving certificate fingerprint; then a CID-bound session token. The group key
+  never travels. Vectors: `p2p-peer-auth` fixture; Kotlin mirror
+  `hsync-android/app/src/main/java/com/hsync/android/util/PeerAuth.kt::PeerAuth`.
+- The serving peer proves first: a listener hands anyone offline-guessing
+  material, so passphrase strength is the bound.
 
 ### Tunnel framing (`relay_tunnel.py`)
 - `hsync_common/protocol/relay_tunnel.py::encode_substream` /
@@ -181,7 +182,7 @@ consumers never redefine these constants.
   shared payload/entry ceilings (constants in that module); reject duplicates and
   non-terminal empty snapshots.
 - `file_progress` carries the **receiver's** delivered bytes (a sender must never
-  show bytes handed to its transport as delivered); bidirectional on `p2p/2`;
+  show bytes handed to its transport as delivered); bidirectional on `p2p/3`;
   addressed by `P2P_TRANSFER_ID_HEADER` echo.
 - TXT: live seeder capacity is **not** a TXT fact; it travels on the
   authenticated handshake (ADR-0030).

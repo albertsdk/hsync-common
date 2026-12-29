@@ -25,6 +25,8 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
+from hsync_common.fs import make_private_dirs
+
 __all__ = [
     "INCREMENTAL_VACUUM_INTERVAL_S",
     "INCREMENTAL_VACUUM_PAGES",
@@ -177,7 +179,7 @@ def open_sqlite_connection(
         )
     else:
         path = Path(db_path)
-        path.parent.mkdir(parents=True, exist_ok=True)
+        make_private_dirs(path.parent)
         conn = sqlite3.connect(
             str(path), timeout=timeout, isolation_level=None, check_same_thread=False
         )

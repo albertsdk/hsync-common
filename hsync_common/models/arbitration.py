@@ -21,7 +21,9 @@ Consumers: ``hsync-server`` (``arbitration.py``: REST upload and delta apply),
 
 from __future__ import annotations
 
+import os
 import re
+import time
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -52,6 +54,7 @@ __all__ = [
     "decide_arbitration",
     "is_conflicted_copy",
     "plan_self_record",
+    "unused_conflicted_copy_name",
 ]
 
 
@@ -358,6 +361,24 @@ def conflicted_copy_name(file_location: str, cid: str | None, ts: str | None = N
     if needs_compact_name(Path(compact).name, path.suffix):
         return compact
     return compact + path.suffix
+
+
+def unused_conflicted_copy_name(file_location: str, cid: str | None) -> str:
+    """Return a :func:`conflicted_copy_name` that names no existing file.
+
+    The stamp has one-second resolution, so a second loser of the same peer
+    within that second takes the next free second: a conflict copy never
+    replaces another.
+
+    Consumers: ``hsync-client`` and ``hsync-server`` (every site that writes a
+    conflict copy).
+    """
+    moment = int(time.time())
+    while True:
+        candidate = conflicted_copy_name(file_location, cid, conflict_timestamp(moment))
+        if not os.path.lexists(candidate):
+            return candidate
+        moment += 1
 
 
 # The canonical marker the server emits, and the only thing a maintenance sweep

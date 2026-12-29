@@ -32,12 +32,12 @@ implemented in `api/files/upload.py` and `api/files/staged_upload.py`:
 - It then POSTs the multipart upload with the `offset` and `size` form fields,
   sending the bytes from `offset` on.
 - The received bytes are kept in a **partial file** (`PARTIAL_DOWNLOAD_SUFFIX`,
-  `.part`) beside the destination, with one writer at a time. The server answers
+  `.hsync-part`) beside the destination, with one writer at a time. The server answers
   `202` while the file is incomplete, or with the true offset when the client's one
   does not match.
 - The web framework receives a request body before it calls the endpoint and drops
   it when the connection is lost. The upload route therefore receives bodies of
-  1 MiB or more into a staging file of the bucket, which becomes the `.part` when
+  1 MiB or more into a staging file of the bucket, which becomes the `.hsync-part` when
   the connection is lost and is renamed into place when the upload is complete.
 - On the final chunk, the server verifies the SHA-256 against the
   client-provided checksum and **atomically renames** the file into place via
@@ -64,7 +64,7 @@ Alternatives rejected:
 - **Resume uses the ordinary upload endpoint** — the only addition is the
   read-only status probe.
 - **Partial files are cleanup responsibility** — interrupted uploads leave
-  orphaned `.part` files. The server does not garbage-collect them
+  orphaned `.hsync-part` files. The server does not garbage-collect them
   automatically (they serve as resume state).
 - **Atomic rename guarantees consistency** — clients never see a partially
   written file; it either appears complete or not at all.

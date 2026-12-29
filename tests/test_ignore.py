@@ -57,7 +57,7 @@ class TestDefaults:
 
     def test_partial_file_always_ignored(self, bucket):
         m = IgnoreMatcher(str(bucket))
-        assert m.matches("document.txt.part") is True
+        assert m.matches("document.txt.hsync-part") is True
 
     def test_editor_safe_save_temp_ignored(self, bucket):
         """GNOME GIO safe-save temp files (.goutputstream-*) are excluded."""
@@ -88,12 +88,11 @@ class TestDefaults:
         assert m.matches("sub/.hsyncignore") is True
         assert m.matches("sub/.hsyncfolder") is True
 
-    def test_default_patterns_cannot_be_disabled(self, bucket):
-        """Default patterns are always active — there is no way to disable them."""
+    def test_defaults_are_active_without_an_ignore_file(self, bucket):
+        """Default patterns apply to a bucket with no rules of its own."""
         m = IgnoreMatcher(str(bucket))
         assert m.matches(".DS_Store") is True
         assert m.matches("Thumbs.db") is True
-        assert m.matches("backup.bak") is True
         assert m.matches("temp.tmp") is True
 
 
@@ -295,7 +294,7 @@ class TestLiteralDefaultFastPath:
 
         assert matcher.matches(".DS_Store")
         assert matcher.matches("/bucket/deep/Thumbs.db")
-        assert matcher.matches("folder/4913")
+        assert matcher.matches("folder/._x")
         assert not matcher.matches("/bucket/deep/notes.txt")
 
     def test_glob_defaults_still_match_without_custom_patterns(self):
@@ -304,7 +303,7 @@ class TestLiteralDefaultFastPath:
         matcher = IgnoreMatcher("")
 
         assert matcher.matches("scratch.tmp")
-        assert matcher.matches("report.bak")
+        assert matcher.matches("notes.txt~")
         assert matcher.matches("download.crdownload")
 
     def test_custom_negation_can_reinclude_a_literal_default(self):
@@ -351,9 +350,9 @@ class TestExplain:
     def test_names_engine_owned_names(self, bucket):
         m = IgnoreMatcher(str(bucket))
         assert m.explain(HSYNCIGNORE_FILENAME).kind == "internal"
-        # ``is_internal_name`` owns the ``.part`` suffix, the same fold
+        # ``is_internal_name`` owns the ``.hsync-part`` suffix, the same fold
         # ``matches`` applies, so a transfer artifact explains as internal.
-        assert m.explain("download.txt.part").kind == "internal"
+        assert m.explain("download.txt.hsync-part").kind == "internal"
 
     def test_sentinel_is_never_explained(self, bucket):
         _write_ignore(bucket, "*\n")
@@ -394,7 +393,7 @@ class TestExplain:
             (".DS_Store", False),
             ("notes.private", False),
             (HSYNCIGNORE_FILENAME, False),
-            ("x.part", False),
+            ("x.hsync-part", False),
             (HSYNCKEEP_FILENAME, False),
             ("src/main.py", False),
         ]

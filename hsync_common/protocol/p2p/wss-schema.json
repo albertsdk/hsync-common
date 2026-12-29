@@ -33,7 +33,7 @@
           "type": "string"
         },
         "protocol_version": {
-          "const": "p2p/2"
+          "const": "p2p/3"
         },
         "serve_slots": {
           "description": "Concurrent peer-download response bodies this seeder accepts; the requester uses it as its per-seeder admission limit (ADR-0028).",
@@ -41,18 +41,12 @@
           "minimum": 1,
           "type": "integer"
         },
-        "token": {
-          "description": "Peer token: HMAC-SHA256 of the group key over the master's certificate fingerprint (hsync_common.protocol.peer_auth).",
-          "pattern": "^[0-9a-f]{64}$",
-          "type": "string"
-        },
         "type": {
           "const": "auth"
         }
       },
       "required": [
         "type",
-        "token",
         "cid",
         "label",
         "protocol_version",
@@ -65,7 +59,7 @@
       "additionalProperties": false,
       "properties": {
         "protocol_version": {
-          "const": "p2p/2"
+          "const": "p2p/3"
         },
         "reason": {
           "type": "string"
@@ -110,7 +104,7 @@
           "uniqueItems": true
         },
         "protocol_version": {
-          "const": "p2p/2"
+          "const": "p2p/3"
         },
         "status": {
           "const": "ok"
@@ -152,7 +146,7 @@
           "uniqueItems": true
         },
         "protocol_version": {
-          "const": "p2p/2"
+          "const": "p2p/3"
         },
         "type": {
           "const": "auth_required"
@@ -169,6 +163,72 @@
     "dir": {
       "additionalProperties": false,
       "properties": {
+        "files": {
+          "description": "Mandatory on a `deleted` event, possibly empty: the files and links the sender knew under the directory. The receiver keeps whatever is not listed, or newer than listed.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "filepath": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "sha256sum": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "version": {
+                "additionalProperties": false,
+                "description": "Causal version metadata joined from the version store (ADR-0022). Optional: absent ⇒ empty vector clock.",
+                "properties": {
+                  "corrected_mtime": {
+                    "description": "Clock-offset-corrected modification time used as the chronological tie-break on concurrent divergence (ADR-0023). 0 or absent ⇒ unknown, hash fallback.",
+                    "type": "integer"
+                  },
+                  "origin_cid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ts": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "vclock": {
+                    "additionalProperties": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "description": "Node cid → logical counter.",
+                    "type": "object"
+                  },
+                  "version_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "vclock",
+                  "version_id",
+                  "origin_cid",
+                  "ts"
+                ],
+                "title": "VersionInfo",
+                "type": "object"
+              }
+            },
+            "required": [
+              "filepath",
+              "sha256sum"
+            ],
+            "title": "DeletedEntry",
+            "type": "object"
+          },
+          "type": "array"
+        },
         "path": {
           "type": [
             "string",
@@ -182,7 +242,7 @@
           ]
         },
         "recursive": {
-          "description": "On a `deleted` event the directory deletion applies recursively (single message replaces the per-descendant delete stream). Optional: absent ⇒ non-recursive.",
+          "description": "On a `deleted` event the directory deletion applies recursively, limited to what `files` lists. Optional: absent ⇒ non-recursive.",
           "type": "boolean"
         }
       },
@@ -305,6 +365,22 @@
     "fileEvent": {
       "additionalProperties": false,
       "description": "File-system event exchanged over the WebSocket (EventDict).",
+      "if": {
+        "properties": {
+          "name": {
+            "const": "deleted"
+          },
+          "src": {
+            "required": [
+              "path"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "src"
+        ]
+      },
       "properties": {
         "bucket": {
           "type": "string"
@@ -341,6 +417,15 @@
         "bucket",
         "src"
       ],
+      "then": {
+        "properties": {
+          "src": {
+            "required": [
+              "files"
+            ]
+          }
+        }
+      },
       "title": "FileEvent",
       "type": "object"
     },
@@ -557,7 +642,7 @@
           "type": "string"
         },
         "protocol_version": {
-          "const": "p2p/2"
+          "const": "p2p/3"
         },
         "serve_slots": {
           "description": "Concurrent peer-download response bodies this seeder accepts; the requester uses it as its per-seeder admission limit (ADR-0028).",
@@ -1070,7 +1155,7 @@
       "type": "object"
     }
   },
-  "$id": "https://hsync.dev/protocol/p2p/2/wss",
+  "$id": "https://hsync.dev/protocol/p2p/3/wss",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Wire contract for the p2p master⇄slave WebSocket handshake and peer inventory channel (ADR-0024, ADR-0028). Generated from hsync_common.protocol.schemas; do not hand-edit.",
   "masterToSlave": {
@@ -1129,6 +1214,6 @@
       }
     ]
   },
-  "title": "HSYNC p2p WebSocket protocol (p2p/2)",
+  "title": "HSYNC p2p WebSocket protocol (p2p/3)",
   "x-maxMessageBytes": 2097152
 }

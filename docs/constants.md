@@ -52,8 +52,8 @@ transfer thresholds.
 
 | Constant | Value | Description |
 |----------|-------|-------------|
-| `PARTIAL_DOWNLOAD_SUFFIX` | `".part"` | Suffix for in-progress download targets. File is atomically renamed after checksum verification. |
-| `PARTIAL_DELTA_SUFFIX` | `".delta.part"` | Suffix for in-progress delta reconstruction targets. |
+| `PARTIAL_DOWNLOAD_SUFFIX` | `".hsync-part"` | Suffix for in-progress download targets. File is atomically renamed after checksum verification. |
+| `PARTIAL_DELTA_SUFFIX` | `".delta.hsync-part"` | Suffix for in-progress delta reconstruction targets. |
 
 ## Hashing — chunk sizes
 
