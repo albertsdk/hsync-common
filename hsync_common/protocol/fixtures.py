@@ -60,6 +60,7 @@ from hsync_common.protocol.stream_sessions import (
     StreamProgressResponse,
 )
 from hsync_common.stun import (
+    STUN_MAX_REQUEST_BYTES,
     binding_response,
     build_binding_request,
     is_binding_request,
@@ -665,9 +666,6 @@ def _relay_substream_vectors() -> dict[str, Any]:
     }
 
 
-# The bound both the node and a serving peer apply to a binding request
-# (``STUN_MAX_REQUEST_BYTES`` on the client, the node's own constant).
-_STUN_FIXTURE_MAX_REQUEST = 64
 _STUN_FIXTURE_TXID = bytes(range(1, 13))
 _STUN_OTHER_TXID = bytes(range(13, 25))
 
@@ -704,10 +702,10 @@ def _stun_binding_vectors() -> dict[str, Any]:
         ("not-an-address", "host.example", 40000),
     )
     answer_v4 = binding_response(
-        request, "203.0.113.7", 40000, max_request_bytes=_STUN_FIXTURE_MAX_REQUEST
+        request, "203.0.113.7", 40000, max_request_bytes=STUN_MAX_REQUEST_BYTES
     )
     answer_v6 = binding_response(
-        request, "2001:db8::42", 443, max_request_bytes=_STUN_FIXTURE_MAX_REQUEST
+        request, "2001:db8::42", 443, max_request_bytes=STUN_MAX_REQUEST_BYTES
     )
     assert answer_v4 is not None and answer_v6 is not None
     # A software attribute before the mapped address: the parser skips it.
@@ -732,7 +730,7 @@ def _stun_binding_vectors() -> dict[str, Any]:
         return None if mapped is None else {"host": mapped.host, "port": mapped.port}
 
     return {
-        "max_request_bytes": _STUN_FIXTURE_MAX_REQUEST,
+        "max_request_bytes": STUN_MAX_REQUEST_BYTES,
         "transaction_id_hex": _STUN_FIXTURE_TXID.hex(),
         "request_hex": request.hex(),
         "requests": [
@@ -740,7 +738,7 @@ def _stun_binding_vectors() -> dict[str, Any]:
                 "name": name,
                 "datagram_hex": data.hex(),
                 "is_binding_request": is_binding_request(
-                    data, max_request_bytes=_STUN_FIXTURE_MAX_REQUEST
+                    data, max_request_bytes=STUN_MAX_REQUEST_BYTES
                 ),
             }
             for name, data in requests
@@ -754,7 +752,7 @@ def _stun_binding_vectors() -> dict[str, Any]:
                     answer.hex()
                     if (
                         answer := binding_response(
-                            request, host, port, max_request_bytes=_STUN_FIXTURE_MAX_REQUEST
+                            request, host, port, max_request_bytes=STUN_MAX_REQUEST_BYTES
                         )
                     )
                     is not None

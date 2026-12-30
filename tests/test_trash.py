@@ -35,8 +35,10 @@ from hsync_common.models.trash import (
     build_trash_contract,
     entry_dir,
     entry_payload_path,
+    is_safe_entry_id,
     is_safe_folder_id,
     is_safe_relpath,
+    mint_entry_id,
     parse_trash_entry,
     plan_trash_sweep,
     resolve_trash_settings,
@@ -64,6 +66,20 @@ def _entry(**overrides):
     }
     payload.update(overrides)
     return payload
+
+
+class TestMintEntryId:
+    def test_the_id_is_accepted_and_starts_with_the_second(self):
+        entry_id = mint_entry_id(1_700_000_000_123_456_789)
+        assert is_safe_entry_id(entry_id)
+        assert entry_id.startswith("1700000000-")
+
+    def test_ids_of_the_same_second_sort_by_creation(self):
+        ids = [mint_entry_id(1_700_000_000_000_000_000 + n) for n in range(50)]
+        assert ids == sorted(ids)
+
+    def test_ids_of_the_same_nanosecond_differ(self):
+        assert mint_entry_id(1_700_000_000_000_000_000) != mint_entry_id(1_700_000_000_000_000_000)
 
 
 class TestSafeRelpath:

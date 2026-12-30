@@ -19,18 +19,19 @@ import json
 import os
 import unicodedata
 from pathlib import Path
+from typing import TypedDict, cast
 
 from hsync_common.coercion import is_strict_int
-from hsync_common.hashing import sha256_hex
+from hsync_common.hashing import is_lower_sha256_hex, sha256_hex
 
 __all__ = [
+    "BlobRecord",
     "_parse_stored_vclock",
     "_resolve_prefixed_path",
     "_vclock_to_json",
-    "as_int_field",
-    "as_str_field",
     "entry_payload_path",
     "is_safe_relpath",
+    "parse_blob_record",
     "relpath_in_bucket",
     "tombstone_key",
 ]
@@ -274,24 +275,58 @@ def entry_payload_path(
     return candidate
 
 
-def as_str_field(payload: dict[str, object], key: str) -> str:
-    """Return ``payload[key]`` when it is a string, else ``""``.
+class BlobRecord(TypedDict):
+    """Fields every recovery record holds about the bytes it preserves.
 
-    Consumers: ``models/trash.py::parse_trash_entry`` and
-    ``models/history.py::parse_history_entry``.
+    ``TrashEntry`` and ``HistoryEntry`` extend it with when and why.
     """
-    value = payload.get(key)
-    return value if isinstance(value, str) else ""
+
+    relpath: str  # bucket-relative path, POSIX separators
+    sha256: str  # content hash of the preserved bytes
+    size: int  # bytes
+    mtime_ns: int  # mtime the file had when it was preserved
+    mode: int  # permission bits; 0 where the platform does not represent them
+    cid: str | None  # client whose operation caused the entry
+    bucket: str  # bucket the file belonged to
 
 
-def as_int_field(payload: dict[str, object], key: str, *, minimum: int = 0) -> int | None:
-    """Return ``payload[key]`` as an int ``>= minimum``, else ``None``.
-
-    ``bool`` is rejected explicitly: ``True`` is an ``int`` in Python, but a
-    record carrying ``true`` where a byte count belongs is damaged, not a ``1``.
-
-    Consumers: ``models/trash.py::parse_trash_entry`` and
-    ``models/history.py::parse_history_entry``.
-    """
-    value = payload.get(key)
+def _as_int(value: object, *, minimum: int = 0) -> int | None:
+    # ``bool`` is an ``int`` in Python, but ``true`` as a byte count is damage.
     return value if is_strict_int(value, minimum=minimum) else None
+
+
+def parse_blob_record(payload: object, timestamp_key: str) -> tuple[BlobRecord, int] | None:
+    """Validate the common fields of an ``entry.json`` payload and its timestamp.
+
+    A damaged or hand-edited record is skipped rather than trusted: every field a
+    restore needs (path, hash, size) must be structurally valid, the relpath must
+    be safe and the time under *timestamp_key* positive. ``mtime_ns`` and ``mode``
+    degrade to 0. Returns ``None`` when the payload is unusable.
+
+    Consumers: ``models/trash.py::parse_trash_entry`` and
+    ``models/history.py::parse_history_entry``.
+    """
+    if not isinstance(payload, dict):
+        return None
+    data = cast(dict[str, object], payload)
+    relpath, sha256, cid, bucket = (data.get(k) for k in ("relpath", "sha256", "cid", "bucket"))
+    size = _as_int(data.get("size"))
+    timestamp = _as_int(data.get(timestamp_key), minimum=1)
+    if (
+        not isinstance(relpath, str)
+        or not is_safe_relpath(relpath)
+        or not isinstance(sha256, str)
+        or not is_lower_sha256_hex(sha256)
+        or size is None
+        or timestamp is None
+    ):
+        return None
+    return BlobRecord(
+        relpath=relpath,
+        sha256=sha256,
+        size=size,
+        mtime_ns=_as_int(data.get("mtime_ns")) or 0,
+        mode=_as_int(data.get("mode")) or 0,
+        cid=cid if isinstance(cid, str) and cid else None,
+        bucket=bucket if isinstance(bucket, str) else "",
+    ), timestamp

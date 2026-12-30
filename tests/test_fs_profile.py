@@ -10,7 +10,7 @@ from hsync_common import fs_profile
 from hsync_common.fs_profile import (
     FsKind,
     classify_fstype,
-    mountinfo_source_from_text,
+    mount_source,
     parse_mountinfo,
     profile_for,
     profile_from_fstype,
@@ -143,13 +143,24 @@ class TestMountinfoParsing:
         entries = {e.mount_point for e in parse_mountinfo(_MOUNTINFO_FIXTURE)}
         assert "/mnt/my disk" in entries
 
-    def test_source_longest_mount_point_match(self):
-        text = _MOUNTINFO_FIXTURE
-        assert mountinfo_source_from_text(text, "/mnt/usb/x") == "/dev/sdc1"
-        assert mountinfo_source_from_text(text, "/mnt/my disk/f") == "/dev/sdd1"
+    def test_source_longest_mount_point_match(self, mountinfo_file):
+        assert mount_source("/mnt/usb/x") == "/dev/sdc1"
+        assert mount_source("/mnt/my disk/f") == "/dev/sdd1"
         # Any path is at least under the root mount.
-        assert mountinfo_source_from_text(text, "/nowhere") == "/dev/sda1"
-        assert mountinfo_source_from_text("", "/nowhere") is None
+        assert mount_source("/nowhere") == "/dev/sda1"
+
+    def test_source_is_the_device_not_the_mount_point(self, mountinfo_file, monkeypatch):
+        """Regression: the mount point turned ``/home/<user>`` into a device name."""
+        # macOS realpath follows the system firmlinks under /home.
+        monkeypatch.setattr(fs_profile.os.path, "realpath", lambda p: p)
+        mountinfo_file.write_text(
+            "486 42 0:63 / /home/alice rw,nosuid - ecryptfs /home/alice/.Private rw"
+        )
+        assert mount_source("/home/alice/projects") == "/home/alice/.Private"
+
+    def test_source_without_a_mount_table_is_none(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(fs_profile, "_MOUNTINFO", tmp_path / "missing")
+        assert mount_source("/nowhere") is None
 
     @pytest.mark.parametrize(
         "line",

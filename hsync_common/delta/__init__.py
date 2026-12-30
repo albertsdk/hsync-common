@@ -16,6 +16,7 @@ from hsync_common.delta.decision import (
 )
 from hsync_common.delta.literals import (
     BoundedLiteralSink,
+    compress_literal_payload,
     match_file_to_bounded_literal,
 )
 from hsync_common.delta.plan import (
@@ -72,6 +73,7 @@ __all__ = [
     "apply_delta",
     "build_signature_index",
     "changed_block_ratio",
+    "compress_literal_payload",
     "compute_signatures",
     "find_matches",
     "find_matches_file",

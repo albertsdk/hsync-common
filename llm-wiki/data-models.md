@@ -128,10 +128,11 @@ still call `matches`.
   **not a wire model** (the deletion still travels as a tombstone). Entry ids
   order by creation. History is the server counterpart with a distinct identity
   (`reason` = `overwrite`/`delete`, under `<state dir>/history/<bucket>/`).
-- One shared vocabulary for relpath safety, payload containment and field
-  coercion lives in `hsync_common/models/_util.py` (`is_safe_relpath`,
-  `entry_payload_path`, `as_str_field`, `as_int_field`) so the two parsers
-  cannot accept different shapes. A damaged/hand-edited entry parses as absent.
+- One shared vocabulary for relpath safety, payload containment and the common
+  fields lives in `hsync_common/models/_util.py` (`is_safe_relpath`,
+  `entry_payload_path`, `BlobRecord`, `parse_blob_record`) so the two parsers
+  cannot accept different shapes; both stores mint ids with
+  `hsync_common/models/trash.py::mint_entry_id`. A damaged/hand-edited entry parses as absent.
 - `hsync_common/models/trash.py::trash_root_inside_folder`: a trash root inside
   the synced folder would be uploaded to every peer, so the client refuses it at
   startup and when building a cycle's store.

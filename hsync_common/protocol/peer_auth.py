@@ -35,11 +35,11 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import re
 import secrets
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from hsync_common.hashing import is_lower_hex
 from hsync_common.ids import is_valid_cid
 from hsync_common.protocol.handshake import PROTOCOL_VERSION_P2P
 from hsync_common.protocol.p2p import EPOCH_MAX
@@ -82,7 +82,7 @@ P2P_SESSION_IDLE_TTL_S = 12 * 3600.0
 
 _AUTH_KEY_DOMAIN = b"p2p/3-peer-auth"
 # Nonces, proofs and session credentials are all 32 bytes, lowercase hex.
-_HEX32_RE = re.compile(r"^[0-9a-f]{64}$")
+_HEX32_LEN = 64
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,7 +121,7 @@ def new_session_token() -> str:
 
 
 def _is_hex32(value: object) -> bool:
-    return isinstance(value, str) and _HEX32_RE.fullmatch(value) is not None
+    return is_lower_hex(value, _HEX32_LEN)
 
 
 def _field(value: bytes | None) -> bytes:

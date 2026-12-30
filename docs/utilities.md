@@ -238,6 +238,12 @@ Consumers: `hsync-client` (`UpnpMapper`) and `hsync-rendezvous/python`
 
 ## Rate limiting (`hsync_common.ratelimit`)
 
+`KeyedCounter` — the slots each key holds right now: `acquire(key, limit)`,
+`release(key)`, `count(key)`, `len()` for the active keys. A key that holds none is
+not stored. The caller owns the lock and any global limit. Consumers:
+`hsync-client` (P2P in-flight requests, peer read slots), `hsync-server` (WebSocket
+and transfer slots) and `hsync-rendezvous/python` (relay sessions).
+
 `TokenBucketLimiter` — a per-key in-memory token bucket (`capacity` burst,
 `refill`/`window` sustained rate, optional `max_keys` LRU ceiling), using a
 monotonic clock and never persisting state. `allow`, `has_tokens`, `retry_after`,

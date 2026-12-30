@@ -134,6 +134,24 @@ class SyncStateStore(CausalStoreBase[FileVersion]):
         if synced != base_hash:
             self._data[tombstone_key(relpath)]["synced_hash"] = synced
 
+    def replace_vclock(self, relpath: str, vclock: dict[str, int]) -> bool:
+        """Replace the clock of a recorded version, which keeps its confirmed state.
+
+        Returns False when there is no entry or it already has *vclock*.
+        Consumers: ``hsync-client`` (``lineage``) and ``hsync-server`` (``tombstones``).
+        """
+        entry = self.get(relpath)
+        if entry is None or entry["vclock"] == vclock:
+            return False
+        self.record_local_edit(
+            relpath,
+            entry["base_hash"],
+            vclock=vclock,
+            origin_cid=entry["origin_cid"],
+            corrected_mtime=entry["corrected_mtime"],
+        )
+        return True
+
     def confirm(self, relpath: str, content_hash: str) -> bool:
         """Mark the recorded edit as held by the other side; False when it is not *content_hash*."""
         key = tombstone_key(relpath)

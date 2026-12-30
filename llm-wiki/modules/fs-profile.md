@@ -17,7 +17,7 @@ fields depend on the filesystem.
 | kinds | `hsync_common/fs_profile.py::FsKind`, `::classify_fstype` | pure fstype → kind mapping (`LOCAL`/`WINDOWS_NTFS`/`FAT`/`NETWORK`/`UNKNOWN`) |
 | profile | `hsync_common/fs_profile.py::FsProfile`, `::profile_from_fstype` | identity fields + `realtime_complete` |
 | detection | `hsync_common/fs_profile.py::profile_for` | per-device cached probe (Linux mountinfo, Windows volume APIs, macOS `statfs`) |
-| mountinfo | `hsync_common/fs_profile.py::parse_mountinfo` | also reused by `hsync-client/hsync_client/net/autotune.py` |
+| mountinfo | `hsync_common/fs_profile.py::parse_mountinfo`, `::mount_source` | parsed table cached for a short window; `mount_source` is used by `hsync-client/hsync_client/net/autotune.py` |
 | identities | `hsync_common/fs_identity.py::content_identity`, `::open_file_identity` | tuples built from a stat result |
 
 ## Invariants & gotchas

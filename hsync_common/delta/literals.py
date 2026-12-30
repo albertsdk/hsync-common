@@ -24,15 +24,18 @@ parked payload is truncated.
 
 from __future__ import annotations
 
+from contextlib import suppress
 from pathlib import Path
 from typing import BinaryIO
 
+from hsync_common.compression import compress_to_temp_file
 from hsync_common.constants import DELTA_MAX_LITERAL_SIZE
 from hsync_common.delta.rolling_checksum import find_matches_file_to_sink
 from hsync_common.models.delta import BlockSignature, DeltaOp
 
 __all__ = [
     "BoundedLiteralSink",
+    "compress_literal_payload",
     "match_file_to_bounded_literal",
 ]
 
@@ -72,6 +75,26 @@ class BoundedLiteralSink:
 
     def tell(self) -> int:
         return self.total
+
+
+def compress_literal_payload(literal_path: str | Path, *, level: int, directory: str | Path) -> str:
+    """Replace the raw literals at *literal_path* with a zstd file; return its path.
+
+    A second pass is needed because the sink must hold raw literals (the data ops
+    reference its offsets), so compression streams the parked file into a new one.
+    The raw file is always removed, also when the compression fails; whether it is
+    worth compressing is the caller's decision.
+
+    Consumers: ``hsync-client`` P2P delta signatures and ``hsync-server`` delta
+    signatures endpoint.
+    """
+    try:
+        return compress_to_temp_file(
+            str(literal_path), level=level, prefix="delta_literals_", directory=str(directory)
+        )
+    finally:
+        with suppress(OSError):
+            Path(literal_path).unlink()
 
 
 def match_file_to_bounded_literal(

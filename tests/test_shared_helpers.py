@@ -17,10 +17,9 @@ from hsync_common.ids import CID_ALPHABET, CID_PATTERN, is_valid_cid, mint_cid
 from hsync_common.listing import folder_has_user_content
 from hsync_common.models import history, trash
 from hsync_common.models._util import (
-    as_int_field,
-    as_str_field,
     entry_payload_path,
     is_safe_relpath,
+    parse_blob_record,
 )
 from hsync_common.models.version import decode_wire_vclock
 from hsync_common.protocol.rest import PROMETHEUS_CONTENT_TYPE
@@ -169,6 +168,20 @@ def test_unverified_ssl_context() -> None:
     assert other.check_hostname is False
 
 
+def _blob_payload(**overrides: object) -> dict[str, object]:
+    return {
+        "relpath": "a.txt",
+        "sha256": "a" * 64,
+        "size": 7,
+        "mtime_ns": 5,
+        "mode": 0o644,
+        "recorded_at": 1_700_000_000,
+        "cid": "DeviceCid123456",
+        "bucket": "team",
+        **overrides,
+    }
+
+
 class TestRecoveryRecordHelpers:
     """The record vocabulary shared by ``models.trash`` and ``models.history``."""
 
@@ -198,18 +211,52 @@ class TestRecoveryRecordHelpers:
         with pytest.raises(ValueError, match="unsafe history relpath"):
             history.history_entry_payload_path(tmp_path, "../outside")
 
-    def test_a_string_field_passes_through_and_a_non_string_is_empty(self) -> None:
-        payload: dict[str, object] = {"relpath": "a.txt", "size": 7, "none": None}
+    def test_the_common_fields_and_the_timestamp_are_returned(self) -> None:
+        parsed = parse_blob_record(_blob_payload(), "recorded_at")
 
-        assert as_str_field(payload, "relpath") == "a.txt"
-        assert as_str_field(payload, "size") == ""
-        assert as_str_field(payload, "missing") == ""
+        assert parsed is not None
+        record, timestamp = parsed
+        assert timestamp == 1_700_000_000
+        assert record == {
+            "relpath": "a.txt",
+            "sha256": "a" * 64,
+            "size": 7,
+            "mtime_ns": 5,
+            "mode": 0o644,
+            "cid": "DeviceCid123456",
+            "bucket": "team",
+        }
 
-    def test_an_int_field_accepts_int_above_the_minimum_only(self) -> None:
-        payload: dict[str, object] = {"size": 7, "zero": 0, "bool": True, "str": "7"}
+    def test_optional_fields_degrade(self) -> None:
+        payload = _blob_payload(mtime_ns="x", mode=True, cid="", bucket=3)
 
-        assert as_int_field(payload, "size") == 7
-        assert as_int_field(payload, "zero", minimum=1) is None
-        assert as_int_field(payload, "bool") is None
-        assert as_int_field(payload, "str") is None
-        assert as_int_field(payload, "missing") is None
+        parsed = parse_blob_record(payload, "recorded_at")
+
+        assert parsed is not None
+        record = parsed[0]
+        assert (record["mtime_ns"], record["mode"], record["cid"], record["bucket"]) == (
+            0,
+            0,
+            None,
+            "",
+        )
+
+    @pytest.mark.parametrize(
+        "damage",
+        [
+            {"relpath": "../a"},
+            {"relpath": 7},
+            {"sha256": "A" * 64},
+            {"sha256": None},
+            {"size": -1},
+            {"size": True},
+            {"size": "7"},
+            {"recorded_at": 0},
+            {"recorded_at": None},
+        ],
+    )
+    def test_a_damaged_required_field_makes_the_record_unusable(self, damage) -> None:
+        assert parse_blob_record(_blob_payload(**damage), "recorded_at") is None
+
+    def test_a_payload_that_is_not_an_object_is_unusable(self) -> None:
+        assert parse_blob_record(["a.txt"], "recorded_at") is None

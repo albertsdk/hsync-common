@@ -48,7 +48,7 @@ __all__ = [
     "FsProfile",
     "MountEntry",
     "classify_fstype",
-    "mountinfo_source_from_text",
+    "mount_source",
     "parse_mountinfo",
     "profile_for",
     "profile_from_fstype",
@@ -275,22 +275,17 @@ def parse_mountinfo(text: str) -> list[MountEntry]:
     return entries
 
 
-def mountinfo_source_from_text(text: str, path: str) -> str | None:
-    """Return the mount *source* for *path* (longest matching mount point).
-
-    The source is the field after the ``-`` separator, never the mount point
-    (field 4); reading the mount point would turn ``/home/<user>`` into a device
-    named after the user.
-    """
+def _longest_mount(entries: list[MountEntry], path: str) -> MountEntry | None:
+    """Return the entry whose mount point is the longest one containing *path*."""
     target = os.path.realpath(path)
-    best: tuple[int, str] | None = None
-    for entry in parse_mountinfo(text):
+    best: MountEntry | None = None
+    for entry in entries:
         mount_point = entry.mount_point
         if target != mount_point and not target.startswith(mount_point.rstrip("/") + "/"):
             continue
-        if best is None or len(mount_point) > best[0]:
-            best = (len(mount_point), entry.source)
-    return best[1] if best else None
+        if best is None or len(mount_point) > len(best.mount_point):
+            best = entry
+    return best
 
 
 # ── device probe + profile cache ─────────────────────────────────────────
@@ -335,15 +330,19 @@ def _linux_fstype(path: str, dev: int) -> str | None:
             return entry.fstype
     # btrfs subvolumes and bind mounts carry a synthetic device number with no
     # mountinfo line: fall back to the longest mount point that prefixes the path.
-    target = os.path.realpath(path)
-    best: MountEntry | None = None
-    for entry in entries:
-        mount_point = entry.mount_point
-        if target != mount_point and not target.startswith(mount_point.rstrip("/") + "/"):
-            continue
-        if best is None or len(mount_point) > len(best.mount_point):
-            best = entry
+    best = _longest_mount(entries, path)
     return best.fstype if best else None
+
+
+def mount_source(path: str) -> str | None:
+    """Return the mount *source* for *path* (longest matching mount point).
+
+    The source is the device or remote behind the mount, never the mount point:
+    that would turn ``/home/<user>`` into a device named after the user. ``None``
+    when no mount table is available. Consumers: ``hsync-client`` (``autotune``).
+    """
+    best = _longest_mount(_mount_table(), path)
+    return best.source if best else None
 
 
 def _windows_fstype(path: str) -> str | None:  # pragma: no cover - Windows-only

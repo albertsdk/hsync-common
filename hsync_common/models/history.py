@@ -25,7 +25,7 @@ Consumers: ``hsync-server`` (store, admin CLI), shared fixtures/tests.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import cast
 
 from hsync_common.constants import (
     HISTORY_DIRNAME,
@@ -35,11 +35,10 @@ from hsync_common.constants import (
     HISTORY_REASON_OVERWRITE,
     HISTORY_REASONS,
 )
-from hsync_common.hashing import is_lower_sha256_hex
 from hsync_common.models.trash import is_safe_entry_id, is_safe_folder_id
 from hsync_common.state_paths import state_path
 
-from ._util import as_int_field, as_str_field, is_safe_relpath
+from ._util import BlobRecord, parse_blob_record
 from ._util import entry_payload_path as _entry_payload_path
 
 __all__ = [
@@ -57,21 +56,14 @@ __all__ = [
 ]
 
 
-class HistoryEntry(TypedDict):
+class HistoryEntry(BlobRecord):
     """Serialized record of one replaced or deleted blob (``entry.json``).
 
     Consumers: ``hsync-server`` (store, ``admin history list --json``), tests.
     """
 
-    relpath: str  # bucket-relative path, POSIX separators
-    sha256: str  # content hash of the preserved bytes
-    size: int  # bytes
-    mtime_ns: int  # mtime the blob had when it was replaced or removed
-    mode: int  # permission bits; 0 where the platform does not represent them
     recorded_at: int  # unix seconds
     reason: str  # one of HISTORY_REASONS
-    cid: str | None  # client whose write or deletion caused the entry
-    bucket: str  # bucket the blob belonged to
 
 
 def history_root(directory: str | Path | None = None) -> Path:
@@ -94,7 +86,7 @@ def history_bucket_dir(root: Path, bucket: str) -> Path:
 def history_entry_dir(root: Path, bucket: str, entry_id: str) -> Path:
     """Return one entry's directory, refusing an unsafe entry id.
 
-    The id has the trash's shape (``<unix seconds>-<random hex>``, validated by
+    The id has the trash's shape (minted by ``mint_entry_id``, validated by
     ``is_safe_entry_id``) so both stores sort by age as a plain string.
     """
     if not is_safe_entry_id(entry_id):
@@ -116,40 +108,17 @@ def history_entry_payload_path(entry: Path | str, relpath: str) -> Path:
 
 
 def parse_history_entry(payload: object) -> HistoryEntry | None:
-    """Validate an ``entry.json`` payload read from disk.
+    """Validate an ``entry.json`` payload read from disk; ``None`` when unusable.
 
-    A damaged or hand-edited record is skipped rather than trusted: every field a
-    restore needs (path, hash, size) must be structurally valid, the relpath must
-    be safe and the reason must be one this store mints. Returns ``None`` when the
-    payload is unusable.
+    The reason must be one this store mints.
 
     Consumers: ``hsync-server`` (listing and restore), tests.
     """
-    if not isinstance(payload, dict):
+    parsed = parse_blob_record(payload, "recorded_at")
+    if parsed is None:
         return None
-    data = cast(dict[str, object], payload)
-    relpath = as_str_field(data, "relpath")
-    sha256 = as_str_field(data, "sha256")
-    reason = as_str_field(data, "reason")
-    if not is_safe_relpath(relpath) or not is_lower_sha256_hex(sha256):
+    record, recorded_at = parsed
+    reason = cast(dict[str, object], payload).get("reason")
+    if not isinstance(reason, str) or reason not in HISTORY_REASONS:
         return None
-    if reason not in HISTORY_REASONS:
-        return None
-    size = as_int_field(data, "size")
-    recorded_at = as_int_field(data, "recorded_at", minimum=1)
-    if size is None or recorded_at is None:
-        return None
-    mtime_ns = as_int_field(data, "mtime_ns")
-    mode = as_int_field(data, "mode")
-    cid = data.get("cid")
-    return HistoryEntry(
-        relpath=relpath,
-        sha256=sha256,
-        size=size,
-        mtime_ns=mtime_ns or 0,
-        mode=mode or 0,
-        recorded_at=recorded_at,
-        reason=reason,
-        cid=cid if isinstance(cid, str) and cid else None,
-        bucket=as_str_field(data, "bucket"),
-    )
+    return HistoryEntry(**record, recorded_at=recorded_at, reason=reason)

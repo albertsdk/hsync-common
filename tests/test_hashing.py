@@ -20,6 +20,7 @@ from hsync_common.hashing import (
     compute_sha256_stream,
     content_digest_matches,
     digest_of_descriptor,
+    is_lower_hex,
     is_sha256_hex,
     verify_sha256_digest,
 )
@@ -40,6 +41,20 @@ class TestIsSha256Hex:
         assert is_sha256_hex("é" * 64) is False
         assert is_sha256_hex(None) is False
         assert is_sha256_hex(123) is False
+
+
+class TestIsLowerHex:
+    def test_exact_length_lowercase_only(self):
+        assert is_lower_hex("0123456789abcdef", 16) is True
+        assert is_lower_hex("0123456789abcdef", 32) is False
+        assert is_lower_hex("0123456789ABCDEF", 16) is False
+        assert is_lower_hex("0123456789abcdeg", 16) is False
+
+    def test_a_trailing_newline_or_another_type_is_refused(self):
+        assert is_lower_hex("abc\n", 4) is False
+        assert is_lower_hex("abc\n", 3) is False
+        assert is_lower_hex(b"abcd", 4) is False
+        assert is_lower_hex(None, 4) is False
 
 
 class TestVerifySha256Digest:

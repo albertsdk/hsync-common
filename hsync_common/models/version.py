@@ -57,6 +57,7 @@ __all__ = [
     "parse_version_info",
     "relpath_in_bucket",
     "resolve_three_way",
+    "superseding_vclock",
     "tick_vclock",
     "version_info_from_entry",
     "version_info_from_mapping",
@@ -258,6 +259,23 @@ def merge_vclocks(a: dict[str, int] | None, b: dict[str, int] | None) -> dict[st
     a = a or {}
     b = b or {}
     return {k: max(a.get(k, 0), b.get(k, 0)) for k in a.keys() | b.keys()}
+
+
+def superseding_vclock(
+    current: dict[str, int] | None, marker: dict[str, int] | None, cid: str | None
+) -> dict[str, int]:
+    """Return the clock a live version needs to outlive the deletion *marker*.
+
+    A version moved to a path that holds a marker keeps its history but must
+    dominate the marker: a device that still holds it would otherwise prove the
+    file stale and delete it everywhere (ADR-0003). The merge is ticked by *cid*
+    only when it does not dominate already; without a *cid* it is returned as is.
+    Consumers: ``hsync-client`` (``lineage``) and ``hsync-server`` (``tombstones``).
+    """
+    merged = merge_vclocks(current, marker)
+    if cid and compare_vclocks(merged, marker) is not VClockOrder.dominates:
+        return tick_vclock(merged, cid)
+    return merged
 
 
 def decode_wire_vclock(raw: object) -> object:

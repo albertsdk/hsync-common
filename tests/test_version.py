@@ -14,6 +14,7 @@ from hsync_common.models.version import (
     new_version_id,
     parse_version_info,
     resolve_three_way,
+    superseding_vclock,
     tick_vclock,
     version_info_from_entry,
     version_info_from_mapping,
@@ -91,6 +92,23 @@ class TestMergeVclocks:
     def test_none_operands(self):
         assert merge_vclocks(None, {CID_A: 1}) == {CID_A: 1}
         assert merge_vclocks(None, None) == {}
+
+
+class TestSupersedingVclock:
+    def test_a_clock_covered_by_the_marker_is_ticked_past_it(self):
+        marker = {CID_A: 3, CID_B: 1}
+        clock = superseding_vclock({CID_A: 2}, marker, CID_C)
+        assert clock == {CID_A: 3, CID_B: 1, CID_C: 1}
+        assert compare_vclocks(clock, marker) is VClockOrder.dominates
+
+    def test_a_clock_equal_to_the_marker_is_ticked(self):
+        assert superseding_vclock({CID_A: 2}, {CID_A: 2}, CID_A) == {CID_A: 3}
+
+    def test_a_clock_that_already_dominates_is_kept(self):
+        assert superseding_vclock({CID_A: 2, CID_B: 1}, {CID_A: 2}, CID_C) == {CID_A: 2, CID_B: 1}
+
+    def test_without_a_cid_the_merge_is_not_ticked(self):
+        assert superseding_vclock({CID_A: 1}, {CID_A: 2}, "") == {CID_A: 2}
 
 
 class TestParseVersionInfo:
@@ -639,6 +657,34 @@ class TestUnconfirmedEdits:
         # The old path starts afresh: no ancestor is left behind.
         reloaded.record("a.txt", base_hash="new", vclock={CID_A: 3})
         assert confirmed_hash(reloaded.get("a.txt")) == "new"
+
+
+class TestReplaceVclock:
+    def test_only_the_clock_changes(self, tmp_path):
+        store = _version_store(tmp_path)
+        store.record("a.txt", "h1", origin_cid=CID_A, vclock={CID_A: 1}, corrected_mtime=7)
+        assert store.replace_vclock("a.txt", {CID_A: 2}) is True
+        entry = store.get("a.txt")
+        assert entry["vclock"] == {CID_A: 2}
+        assert (entry["base_hash"], entry["origin_cid"], entry["corrected_mtime"]) == (
+            "h1",
+            CID_A,
+            7,
+        )
+        assert confirmed_hash(entry) == "h1"
+
+    def test_an_unconfirmed_edit_stays_unconfirmed(self, tmp_path):
+        store = _version_store(tmp_path)
+        store.record("a.txt", "h1", vclock={CID_A: 1})
+        store.record_local_edit("a.txt", "h2", vclock={CID_A: 2}, origin_cid=CID_A)
+        assert store.replace_vclock("a.txt", {CID_A: 3}) is True
+        assert confirmed_hash(store.get("a.txt")) == "h1"
+
+    def test_a_missing_entry_or_the_same_clock_is_a_noop(self, tmp_path):
+        store = _version_store(tmp_path)
+        assert store.replace_vclock("a.txt", {CID_A: 1}) is False
+        store.record("a.txt", "h1", vclock={CID_A: 1})
+        assert store.replace_vclock("a.txt", {CID_A: 1}) is False
 
 
 class TestSyncStateStorePersistence:

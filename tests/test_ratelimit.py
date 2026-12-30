@@ -4,7 +4,29 @@ from __future__ import annotations
 
 import pytest
 
-from hsync_common.ratelimit import TokenBucketLimiter
+from hsync_common.ratelimit import KeyedCounter, TokenBucketLimiter
+
+
+def test_keyed_counter_refuses_past_the_limit_of_one_key_only() -> None:
+    slots = KeyedCounter()
+    assert [slots.acquire("a", 2) for _ in range(3)] == [True, True, False]
+    assert slots.acquire("b", 2) is True
+    assert (slots.count("a"), slots.count("b")) == (2, 1)
+
+
+def test_keyed_counter_without_a_limit_always_admits() -> None:
+    slots = KeyedCounter()
+    assert all(slots.acquire("a") for _ in range(100))
+    assert slots.count("a") == 100
+
+
+def test_keyed_counter_forgets_a_key_that_holds_nothing() -> None:
+    slots = KeyedCounter()
+    slots.acquire("a")
+    slots.release("a")
+    slots.release("a")
+    assert (len(slots), slots.count("a")) == (0, 0)
+    assert slots.acquire("a", 1) is True
 
 
 def test_allow_burst_then_refill_on_injected_clock() -> None:

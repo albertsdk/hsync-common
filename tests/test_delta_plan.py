@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from hsync_common.compression import decompress_data
 from hsync_common.constants import DELTA_BLOCK_SIZE_SMALL
 from hsync_common.delta import (
     DeltaDownloadPlan,
@@ -76,3 +77,29 @@ def test_an_overflowing_literal_is_refused_without_a_ratio(
     assert plan == DeltaDownloadRefusal("literal_payload_too_large")
     assert plan.payload() == {"delta": False, "reason": "literal_payload_too_large"}
     assert not literal.exists()
+
+
+def test_compress_literal_payload_replaces_the_raw_file(tmp_path: Path) -> None:
+    raw = tmp_path / "raw.bin"
+    raw.write_bytes(b"literal " * 1000)
+
+    packed = literals_module.compress_literal_payload(raw, level=3, directory=tmp_path)
+
+    assert decompress_data(Path(packed).read_bytes()) == b"literal " * 1000
+    assert list(tmp_path.iterdir()) == [Path(packed)]
+
+
+def test_compress_literal_payload_leaves_nothing_behind_on_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = tmp_path / "raw.bin"
+    raw.write_bytes(b"literal")
+
+    def _full(*_args: object, **_kwargs: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("hsync_common.compression.compress_file_to_file", _full)
+
+    with pytest.raises(OSError, match="disk full"):
+        literals_module.compress_literal_payload(raw, level=3, directory=tmp_path)
+    assert list(tmp_path.iterdir()) == []

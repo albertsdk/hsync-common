@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""The benchmark tooling mirrored into the sibling repositories must not drift."""
+"""The benchmark and pentest tooling mirrored into the sibling repositories must not drift."""
 
 from __future__ import annotations
 
@@ -24,9 +24,9 @@ def test_a_missing_or_diverging_mirror_is_reported(tmp_path):
     bench = tmp_path / "hsync-client" / "bench"
     bench.mkdir(parents=True)
     pairs = mirrors.mirror_pairs(tmp_path)
-    assert {mirror.parent for _, mirror in pairs} == {bench}
+    assert {mirror.parent for _, mirror in pairs} == {bench, bench.parent / "pentest"}
 
     (bench / "compare.py").write_text("diverged")
     problems = mirrors.check_drift(pairs)
 
-    assert [line.split()[0] for line in problems] == ["drift", "missing"]
+    assert [line.split()[0] for line in problems] == ["drift", "missing", "missing"]

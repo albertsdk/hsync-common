@@ -33,7 +33,7 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 | runtime | `hsync_common/runtime.py::detect_container`, `::effective_cpu_count` | container/TTY/cgroup detection |
 | misc | `hsync_common/format.py::parse_size`, `hsync_common/coercion.py::coerce_int`, `hsync_common/text.py::compact_json_bytes`, `hsync_common/exit_codes.py::ExitCode` | formatting, lenient coercion, JSON, exit codes |
 | NAT | `hsync_common/upnp.py::discover_igd`, `hsync_common/stun.py::binding_response` | IGD client, RFC 5389 codec |
-| listing / disk / rate | `hsync_common/listing.py::iter_bucket_entries`, `hsync_common/disk.py::check_free_space`, `hsync_common/disk.py::is_disk_full`, `hsync_common/ratelimit.py::TokenBucketLimiter` | bucket listing, free-space guards and full-disk classification, token bucket |
+| listing / disk / rate | `hsync_common/listing.py::iter_bucket_entries`, `hsync_common/disk.py::check_free_space`, `hsync_common/disk.py::is_disk_full`, `hsync_common/ratelimit.py::TokenBucketLimiter`, `::KeyedCounter` | bucket listing, free-space guards and full-disk classification, token bucket, per-key slots |
 | releases | `hsync_common/releases.py::fetch_latest_release`, `hsync_common/releases.py::is_newer` | newest GitHub release from the pinned `releases/latest` redirect, SemVer precedence; desktop and server release checks (ADR-0048, ADR-0068) |
 
 ## Invariants & gotchas
@@ -89,7 +89,8 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 - `is_sha256_hex` must gate wire digests before `hmac.compare_digest` (it raises
   `TypeError` on non-ASCII). `verify_sha256_digest` is the constant-time,
   case-sensitive upload check. `is_lower_sha256_hex` is the lowercase-only form
-  (tombstone and peer-download keys). `sha256_hex` is the privacy-preserving key
+  (tombstone and peer-download keys); `is_lower_hex` checks the same shape at any
+  length (nonces, secrets, bucket tokens). `sha256_hex` is the privacy-preserving key
   derivation for **str** inputs; bytes/streamed digests stay inline.
 - `compute_sha256_async` imports `asyncio` **inside** the coroutine so importing
   `hashing` (e.g. via `protocol.pairing` on the client CLI fast path) never pays
@@ -102,6 +103,8 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 - `compute_signatures` (streamed) and `signatures_for_data` share one per-chunk
   helper so the paths cannot drift. Literal output goes to a `LiteralSink`;
   `BoundedLiteralSink` stops writing past `DELTA_MAX_LITERAL_SIZE` without raising.
+  `hsync_common/delta/literals.py::compress_literal_payload` replaces the parked raw
+  file with a zstd one and always removes the raw file.
 - The matcher inner loop (`hsync_common/delta/rolling_checksum.py::_find_matches`)
   is the whole cost of a changed region: keep it free of fresh-window branches
   and state flags.
@@ -409,10 +412,11 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 - `stun.py` is one RFC 5389 binding codec for two repositories (the node answers
   on its UDP port, the master answers on its own data socket, the peer publishes
   what it learns). `is_binding_request` is strict (type, cookie, attribute length
-  multiple of four within the caller's bound, no trailing bytes);
+  multiple of four within the bound, no trailing bytes);
   `parse_binding_response` refuses a response echoing another transaction id so an
-  off-path datagram cannot set a peer's public endpoint. Policy (size bound,
-  rate limit, timeouts) stays in consumers; no function keeps state.
+  off-path datagram cannot set a peer's public endpoint. Both responders pass
+  `hsync_common/stun.py::STUN_MAX_REQUEST_BYTES` as the bound; policy (rate
+  limit, timeouts) stays in consumers; no function keeps state.
   Consumers: `hsync-rendezvous/python/src/hsync_rendezvous/transport/stun.py::StunResponder`,
   `hsync-client/hsync_client/net/stun.py`, and the Kotlin mirror
   `hsync-android/.../data/api/Stun.kt` (ADR-0072). Vectors: `p2p-stun-binding`
@@ -443,6 +447,8 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
   back to the floor on failure (client trash budget, server history bounds).
 
 ### ratelimit
+- `KeyedCounter`: in-flight slots per key, not thread-safe (the caller's lock also
+  covers its global limit); a key at zero is dropped so the map stays bounded.
 - `TokenBucketLimiter`: RAM-only, monotonic, lazy refill; `max_keys` evicts the
   LRU key so IP/bucket churn cannot grow the map unbounded (peeks never refresh
   recency, only a real `allow` does). Used by the p2p master (per-IP admission)

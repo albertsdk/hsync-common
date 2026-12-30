@@ -30,6 +30,7 @@ from hsync_common.constants import (
 
 # Precompiled hex-digest shape gate: a single C-level regex pass is far cheaper
 # than a pure-Python ``all()`` generator over up to 64 characters.
+_LOWER_HEX_RE = re.compile(r"[0-9a-f]+")
 _SHA256_HEX_RE = re.compile(r"[0-9a-fA-F]{64}\Z")
 
 
@@ -44,6 +45,19 @@ def is_sha256_hex(value: object) -> TypeGuard[str]:
     return isinstance(value, str) and bool(_SHA256_HEX_RE.fullmatch(value))
 
 
+def is_lower_hex(value: object, length: int) -> TypeGuard[str]:
+    """Return True when *value* is exactly *length* lowercase hex characters.
+
+    Consumers: ``hsync-common`` (``protocol.peer_auth``, ``protocol.rdv_tokens``)
+    and ``hsync-server`` (admin key, account secrets).
+    """
+    return (
+        isinstance(value, str)
+        and len(value) == length
+        and _LOWER_HEX_RE.fullmatch(value) is not None
+    )
+
+
 def is_lower_sha256_hex(value: object) -> TypeGuard[str]:
     """Return True when *value* is a lowercase SHA-256 hex digest.
 
@@ -54,7 +68,7 @@ def is_lower_sha256_hex(value: object) -> TypeGuard[str]:
     Consumers: ``hsync-common`` (``models.tombstone``, ``protocol.peer_download``);
     available to ``hsync-client``/``hsync-server`` through this shared module.
     """
-    return is_sha256_hex(value) and value == value.lower()
+    return is_lower_hex(value, 64)
 
 
 def verify_sha256_digest(expected: object, actual: object) -> bool:

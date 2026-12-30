@@ -1,12 +1,16 @@
-"""In-memory token-bucket rate limiters — RAM only, no persistence.
+"""In-memory admission primitives: token buckets and per-key counters, RAM only.
 
 A token bucket expresses an ``N/min (burst B)`` policy exactly: the bucket holds
 at most ``capacity`` tokens (the burst) and is refilled at ``refill`` tokens per
 ``window`` seconds (the sustained rate), lazily on each check using a monotonic
 clock. Expired state is pruned lazily too; nothing is ever written to disk.
 
-Declared consumers: ``hsync-client`` (P2P listener new-connection limiting) and
-``hsync-rendezvous/python`` (admission/query/register limits).
+:class:`KeyedCounter` bounds what is *in flight* instead of a rate: the slots each
+key holds right now.
+
+Declared consumers: ``hsync-client`` (P2P listener admission, peer read slots),
+``hsync-server`` (WebSocket and transfer slots) and ``hsync-rendezvous/python``
+(admission/query/register limits, relay sessions).
 """
 
 from __future__ import annotations
@@ -14,12 +18,48 @@ from __future__ import annotations
 import time
 
 __all__ = [
+    "KeyedCounter",
     "RateLimitKey",
     "TokenBucket",
     "TokenBucketLimiter",
 ]
 
 RateLimitKey = str
+
+
+class KeyedCounter:
+    """Slots currently held per key; a key that holds none is not stored.
+
+    Not thread-safe: the caller owns the lock (or the event loop) that also covers
+    its other limits, and decides what a refusal means.
+    """
+
+    def __init__(self) -> None:
+        self._counts: dict[str, int] = {}
+
+    def __len__(self) -> int:
+        """Number of keys that hold at least one slot."""
+        return len(self._counts)
+
+    def count(self, key: str) -> int:
+        """Slots *key* holds."""
+        return self._counts.get(key, 0)
+
+    def acquire(self, key: str, limit: int | None = None) -> bool:
+        """Take one slot for *key*; False when it already holds *limit* (None: no limit)."""
+        held = self.count(key)
+        if limit is not None and held >= limit:
+            return False
+        self._counts[key] = held + 1
+        return True
+
+    def release(self, key: str) -> None:
+        """Return one slot of *key*; a no-op when it holds none."""
+        remaining = self.count(key) - 1
+        if remaining > 0:
+            self._counts[key] = remaining
+        else:
+            self._counts.pop(key, None)
 
 
 class TokenBucket:

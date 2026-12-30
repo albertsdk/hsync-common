@@ -141,7 +141,8 @@ the `bucket` name.
 
 - **Distinct from `TrashEntry`** — a replaced blob is not a deletion, so the record
   carries `reason` instead of `origin`; the layout and the safety helpers
-  (`is_safe_relpath`, `is_safe_entry_id`) are shared.
+  (`is_safe_relpath`, `is_safe_entry_id`) and the id format (`mint_entry_id`,
+  ordered by creation) are shared.
 - **Validated on read** — `parse_history_entry` treats a damaged or hand-edited
   record as absent; an unknown `reason` is refused.
 - **Bounded** — `HISTORY_RETENTION_DAYS_DEFAULT` (7 days) and the quota set by

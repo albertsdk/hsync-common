@@ -29,9 +29,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 import itertools
-import re
 import unicodedata
 
+from hsync_common.hashing import is_lower_hex
 from hsync_common.protocol.pairing import parse_fingerprint
 
 __all__ = [
@@ -64,7 +64,6 @@ BUCKET_TOKEN_LEN = 64
 # (``HSYNC_P2P_KEY``) enforce.
 MIN_GROUP_KEY_CHARS = 32
 
-_BUCKET_TOKEN_RE = re.compile(rf"^[0-9a-f]{{{BUCKET_TOKEN_LEN}}}$")
 
 # Domain separation: the same key derives different values per purpose.
 _TOKEN_DOMAIN = b"rdv/1-token"
@@ -94,7 +93,7 @@ def derive_bucket_token(key: bytes, bucket: str, node_fp: str) -> str:
 
 def is_valid_bucket_token(value: str) -> bool:
     """True iff ``value`` is a well-formed 64-char lowercase hex token."""
-    return _BUCKET_TOKEN_RE.fullmatch(value) is not None
+    return is_lower_hex(value, BUCKET_TOKEN_LEN)
 
 
 def validate_group_key(key: str) -> None:
@@ -320,7 +319,7 @@ def is_valid_advertisement_mac(value: object) -> bool:
 
     Consumers: :func:`verify_advertisement_mac`, tests.
     """
-    return isinstance(value, str) and _BUCKET_TOKEN_RE.fullmatch(value) is not None
+    return is_lower_hex(value, BUCKET_TOKEN_LEN)
 
 
 def verify_advertisement_mac(

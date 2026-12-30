@@ -12,9 +12,9 @@ and the client's prober and master server
 (``hsync-client/hsync_client/net/stun.py``, ``hsync-client/hsync_client/p2p/transport/direct.py``).
 
 Only the wire rules live here (header shape, XOR-MAPPED-ADDRESS, transaction-id
-correlation); policy stays in each consumer — the node's request-size bound and
-per-source budget, the client's timeout/retry budget. A caller passes its own
-``max_request_bytes``, and no function keeps state beyond the returned bytes.
+correlation) and the request-size bound both responders apply; policy stays in
+each consumer — the node's per-source budget, the client's timeout/retry budget.
+No function keeps state beyond the returned bytes.
 
 Consumers: ``hsync-rendezvous`` (STUN responder), ``hsync-client`` (direct data
 plane), tests on both sides.
@@ -34,6 +34,7 @@ __all__ = [
     "BINDING_SUCCESS",
     "MAGIC_COOKIE",
     "STUN_HEADER_BYTES",
+    "STUN_MAX_REQUEST_BYTES",
     "TRANSACTION_ID_BYTES",
     "MappedAddress",
     "binding_response",
@@ -44,6 +45,9 @@ __all__ = [
 ]
 
 STUN_HEADER_BYTES = 20
+# Bound of a binding request a node or a serving peer answers: it carries at most a
+# few small attributes, none of which the responder reads; anything larger is junk.
+STUN_MAX_REQUEST_BYTES = 64
 TRANSACTION_ID_BYTES = 12
 MAGIC_COOKIE = 0x2112A442
 BINDING_REQUEST = 0x0001

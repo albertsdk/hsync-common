@@ -25,10 +25,11 @@ and ``hsync-android`` (JSON listing), shared fixtures/tests.
 from __future__ import annotations
 
 import re
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TypedDict, cast
+from typing import Any, cast
 
 from hsync_common.coercion import coerce_int
 from hsync_common.constants import (
@@ -46,11 +47,10 @@ from hsync_common.defaults import (
     TRASH_RETENTION_DAYS_MAX,
 )
 from hsync_common.disk import share_of_volume_bytes
-from hsync_common.hashing import is_lower_sha256_hex
 from hsync_common.state_paths import state_path
 from hsync_common.time_utils import SECONDS_PER_DAY
 
-from ._util import as_int_field, as_str_field, is_safe_relpath
+from ._util import BlobRecord, is_safe_relpath, parse_blob_record
 from ._util import entry_payload_path as _entry_payload_path
 
 __all__ = [
@@ -75,6 +75,7 @@ __all__ = [
     "is_safe_entry_id",
     "is_safe_folder_id",
     "is_safe_relpath",
+    "mint_entry_id",
     "parse_trash_entry",
     "plan_trash_sweep",
     "resolve_trash_settings",
@@ -134,22 +135,15 @@ TRASH_UNRECOVERABLE_RESTORE = frozenset({"payload-missing", "payload-corrupt", "
 TRASH_RESTORE_ALL_STATUSES = frozenset({"ok", "disabled"})
 
 
-class TrashEntry(TypedDict):
+class TrashEntry(BlobRecord):
     """Serialized record of one trashed file (``entry.json``, ADR-0056).
 
     Consumers: ``hsync-client`` (store), ``hsync-desktop`` / ``hsync-android``
     (read through ``hsync trash list --json``), shared tests.
     """
 
-    relpath: str  # bucket-relative path, POSIX separators
-    sha256: str  # content hash of the trashed bytes
-    size: int  # bytes
-    mtime_ns: int  # mtime of the file when it was trashed
-    mode: int  # permission bits; 0 where the platform does not represent them
     deleted_at: int  # unix seconds
     origin: str  # one of TRASH_ORIGINS
-    cid: str | None  # device that applied the deletion
-    bucket: str  # share name the file belonged to
 
 
 def is_safe_folder_id(folder_id: object) -> bool:
@@ -160,6 +154,17 @@ def is_safe_folder_id(folder_id: object) -> bool:
 def is_safe_entry_id(entry_id: object) -> bool:
     """True when *entry_id* looks like an id this store minted."""
     return isinstance(entry_id, str) and _ENTRY_ID_RE.match(entry_id) is not None
+
+
+def mint_entry_id(now_ns: int) -> str:
+    """Mint the id of an entry created at *now_ns* (``time.time_ns()``).
+
+    ``<seconds>-<nanoseconds><random>``: the fixed-width nanosecond field keeps
+    ids ordered by creation within one second, so the newest copy of a path is
+    well defined. The random tail only breaks a same-nanosecond tie. Consumers:
+    ``hsync-client`` (sync trash) and ``hsync-server`` (history).
+    """
+    return f"{now_ns // 1_000_000_000}-{now_ns:016x}{uuid.uuid4().hex[:8]}"
 
 
 _TRUE_VALUES = frozenset({"1", "true", "t", "yes", "y", "on"})
@@ -309,48 +314,22 @@ def entry_payload_path(entry: Path | str, relpath: str) -> Path:
 
 
 def parse_trash_entry(payload: object) -> TrashEntry | None:
-    """Validate an ``entry.json`` payload read from disk.
-
-    A damaged or hand-edited entry is skipped rather than trusted: every field
-    the restore needs (path, content hash, size) must be structurally valid, and
-    the relpath must be safe. Returns ``None`` when the payload is unusable.
+    """Validate an ``entry.json`` payload read from disk; ``None`` when unusable.
 
     Consumers: ``hsync-client`` (store listing and restore), tests.
     """
-    if not isinstance(payload, dict):
+    parsed = parse_blob_record(payload, "deleted_at")
+    if parsed is None:
         return None
-    data = cast(dict[str, object], payload)
-    relpath = as_str_field(data, "relpath")
-    sha256 = as_str_field(data, "sha256")
-    # An absent origin is a record written before the field existed (``sync``);
-    # a present but non-canonical one is damage, not something to guess at.
-    raw_origin = data.get("origin")
-    if raw_origin is None:
+    record, deleted_at = parsed
+    # An absent origin means ``sync``; a present but non-canonical one is damage,
+    # not something to guess at.
+    origin = cast(dict[str, object], payload).get("origin")
+    if origin is None:
         origin = TRASH_ORIGIN_SYNC
-    elif isinstance(raw_origin, str) and raw_origin in TRASH_ORIGINS:
-        origin = raw_origin
-    else:
+    elif not isinstance(origin, str) or origin not in TRASH_ORIGINS:
         return None
-    if not is_safe_relpath(relpath) or not is_lower_sha256_hex(sha256):
-        return None
-    size = as_int_field(data, "size")
-    deleted_at = as_int_field(data, "deleted_at", minimum=1)
-    if size is None or deleted_at is None:
-        return None
-    mtime_ns = as_int_field(data, "mtime_ns")
-    mode = as_int_field(data, "mode")
-    cid = data.get("cid")
-    return TrashEntry(
-        relpath=relpath,
-        sha256=sha256,
-        size=size,
-        mtime_ns=mtime_ns or 0,
-        mode=mode or 0,
-        deleted_at=deleted_at,
-        origin=origin,
-        cid=cid if isinstance(cid, str) and cid else None,
-        bucket=as_str_field(data, "bucket"),
-    )
+    return TrashEntry(**record, deleted_at=deleted_at, origin=origin)
 
 
 # ── published contract ────────────────────────────────────────────────────────
