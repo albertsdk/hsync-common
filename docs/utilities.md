@@ -119,7 +119,7 @@ across devices. The anchors are ranked (`ClockSource`), weakest to strongest:
 | `ClockOffsetStore.record_local_basis` | Installs the serving node's own clock as the group basis (offset 0, source `LOCAL`); it does not expire, and a clock step still revokes it |
 | `ClockOffsetStore.record_untrusted` | Records that no reference answered: offset 0 and nothing treats the host as a reference |
 | `ClockOffsetStore.revoke` | Drops the trust a given source established — and only that one, so a better anchor survives a failing peer |
-| `measure_clock_offset` | NTP-like HTTP round-trip against the authority's `/api/v1/time` endpoint |
+| `compute_clock_offset` | NTP-like offset and round-trip time of one timed exchange (the client's `/api/v1/time` probe, SNTP) |
 | `measure_clock_offset_ntp_multi` | UDP SNTP probe (RFC 4330) against an explicit host list, tried in order until one answers; the offset is the median of several round-trips |
 | `parse_ntp_hosts` / `parse_ntp_targets` | Parse the explicit `HSYNC_NTP_HOSTS` comma-separated host list into raw entries and validated `(host, port)` targets (`host`, `host:port`, `[IPv6]`, `[IPv6]:port`); malformed entries are dropped. No public host is probed when the variable is unset |
 | `correct_mtime` | Applies the measured offset to a local modification time (`corrected_mtime = mtime + offset`) |

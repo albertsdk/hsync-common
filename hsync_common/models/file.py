@@ -401,21 +401,6 @@ class File:
         return cls._from_snapshot(file_path, after, digest), blocks
 
     @classmethod
-    def get_cached(cls, file_path: str) -> "File | None":
-        """Return the :meth:`get` result only when the digest cache answers it.
-
-        One ``stat`` and no ``open``: a hit is coherent because a digest is only
-        ever stored under the identity it was verified with. ``None`` means the
-        cache cannot answer (miss, stale identity, unstat-able path), never that
-        the file is absent; the caller then falls back to :meth:`get`.
-        """
-        try:
-            file_stat = os.stat(file_path)
-        except OSError:
-            return None
-        return cls._cached_from_stat(file_path, file_stat)
-
-    @classmethod
     def _cached_from_stat(cls, file_path: str, file_stat: os.stat_result) -> "File | None":
         """The File for *file_stat* if the cached digest matches its identity.
 

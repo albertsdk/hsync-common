@@ -36,7 +36,6 @@ __all__ = [
     "build_url",
     "format_authority",
     "is_valid_endpoint_host",
-    "normalize_bare_endpoint",
     "normalize_endpoint_list",
     "normalize_server_url",
     "parse_endpoint_list",
@@ -392,31 +391,6 @@ def parse_https_url(raw: str) -> str:
     return value
 
 
-def normalize_bare_endpoint(raw: str | None) -> str | None:
-    """Canonicalize a scheme-less ``HOST[:PORT]`` value; empty yields ``None``.
-
-    Single definition of the "bare endpoint" normalization: the unbracketed host
-    when the input carries no port, otherwise the ``[IPv6]:port`` composite from
-    :func:`format_authority`. Values that already are canonical are returned
-    unchanged; invalid input raises :class:`ValueError` (from
-    :func:`parse_host_port`).
-
-    Used for channels that are not URLs (QUIC/UDP discovery servers) and
-    therefore must not gain a scheme or a default port.
-
-    Consumers: ``hsync-client`` (``HSYNC_RENDEZVOUS_SERVER_TRUST`` file keys and
-    the single-endpoint trust commands), ``hsync-desktop`` (settings and wizard
-    "discovery servers" field), shared tests.
-    """
-    value = (raw or "").strip()
-    if not value:
-        return None
-    endpoint = parse_host_port(value)
-    if endpoint.port is None:
-        return endpoint.host
-    return format_authority(endpoint.host, endpoint.port)
-
-
 def normalize_server_url(raw: str | None, *, default_port: int) -> str | None:
     """Canonicalize an ``https://…`` URL or a bare ``HOST[:PORT]`` server field.
 
@@ -500,8 +474,9 @@ def parse_endpoint_list(
 def normalize_endpoint_list(raw: str | None, *, strict: bool = False) -> str | None:
     """Canonicalize a comma-separated endpoint list; empty yields ``None``.
 
-    Each entry is canonicalized by :func:`normalize_bare_endpoint` and the list
-    is re-joined with ``,`` (no spaces), so the value a GUI writes back into its
+    Each entry becomes the unbracketed host when it carries no port, otherwise
+    the ``[IPv6]:port`` composite from :func:`format_authority`; the list is
+    re-joined with ``,`` (no spaces), so the value a GUI writes back into its
     field is byte-identical to the value the client parses. An entry without a
     port keeps omitting it: this is the operator-facing form, not the dialed one
     (:func:`parse_endpoint_list` applies the channel default port).

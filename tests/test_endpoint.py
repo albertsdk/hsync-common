@@ -8,7 +8,6 @@ from hsync_common.endpoint import (
     build_url,
     format_authority,
     is_valid_endpoint_host,
-    normalize_bare_endpoint,
     normalize_endpoint_list,
     parse_endpoint_list,
     parse_host_port,
@@ -17,37 +16,6 @@ from hsync_common.endpoint import (
     server_fallback_url,
     url_host_port,
 )
-
-
-class TestNormalizeBareEndpoint:
-    """The canonicalization used by the rendezvous-server field and the GUI."""
-
-    @pytest.mark.parametrize(
-        ("raw", "expected"),
-        [
-            ("example.com", "example.com"),
-            ("example.com:443", "example.com:443"),
-            ("  example.com  ", "example.com"),
-            ("[::1]", "::1"),
-            ("[::1]:443", "[::1]:443"),
-            ("::1", "::1"),
-        ],
-    )
-    def test_canonical_forms(self, raw: str, expected: str):
-        assert normalize_bare_endpoint(raw) == expected
-
-    @pytest.mark.parametrize("raw", [None, "", "   "])
-    def test_empty_is_none(self, raw: str | None):
-        assert normalize_bare_endpoint(raw) is None
-
-    @pytest.mark.parametrize("raw", ["https://example.com", "example.com:0", "host:port"])
-    def test_invalid_raises(self, raw: str):
-        with pytest.raises(ValueError):
-            normalize_bare_endpoint(raw)
-
-    def test_idempotent(self):
-        once = normalize_bare_endpoint("[::1]:443")
-        assert normalize_bare_endpoint(once) == once
 
 
 @pytest.mark.parametrize(
@@ -350,6 +318,26 @@ class TestNormalizeEndpointList:
     def test_empty_is_none(self):
         assert normalize_endpoint_list(None) is None
         assert normalize_endpoint_list("   ") is None
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("example.com", "example.com"),
+            ("example.com:443", "example.com:443"),
+            ("  example.com  ", "example.com"),
+            ("[::1]", "::1"),
+            ("[::1]:443", "[::1]:443"),
+            ("::1", "::1"),
+        ],
+    )
+    def test_canonical_entry_is_stable(self, raw: str, expected: str):
+        assert normalize_endpoint_list(raw) == expected
+        assert normalize_endpoint_list(expected) == expected
+
+    @pytest.mark.parametrize("raw", ["https://example.com", "example.com:0", "host:port"])
+    def test_strict_rejects_an_invalid_entry(self, raw: str):
+        with pytest.raises(ValueError):
+            normalize_endpoint_list(raw, strict=True)
 
     def test_canonical_join_without_spaces(self):
         assert (

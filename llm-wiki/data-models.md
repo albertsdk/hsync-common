@@ -37,8 +37,9 @@ tables: `../docs/models.md`.
   route get/set/invalidate/clear to a cache the host owns. The server installs one
   (`hsync-server/hsync_server/hashes.py::register_sha256_cache_provider`) so `File.get`
   shares its preloaded `FILE_HASHES`; the client never does.
-- `File.get_cached` answers from the cache with one `stat` and never opens the
-  file (client scan: `hsync-client/hsync_client/sync/listings.py::get_files_local`).
+- `hsync_common/models/file.py::_cached_from_stat` answers from the cache with a
+  `stat` the caller already took and never opens the file (client scan:
+  `hsync-client/hsync_client/sync/listings.py::get_files_local`).
 - **Coherent snapshot** (ADR-0063): `File.get` opens one descriptor, `fstat`s,
   hashes *from the descriptor* (`hsync_common/hashing.py::compute_sha256_stream`),
   `fstat`s again, and publishes (and caches) the pair only while

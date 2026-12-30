@@ -6,7 +6,6 @@ import pytest
 
 from hsync_common.models.presence import (
     ActivityState,
-    Backlog,
     ConnectionState,
     DevicePresence,
     GroupPresence,
@@ -51,25 +50,6 @@ def test_group_presence_round_trips_and_derives_counts():
     assert restored.known_count == 3
     assert restored.connected_count == 2
     assert restored.indexing_count == 1
-    assert restored.offline_count == 1
-    assert restored.up_to_date_count == 0
-
-
-def test_up_to_date_requires_a_zero_backlog():
-    group = GroupPresence(
-        authority_cid="A",
-        authority_instance="t",
-        generation=1,
-        revision=1,
-        devices=(
-            _device("A", role="master", inventory=InventoryState.NOT_APPLICABLE),
-            _device("B", backlog=Backlog()),
-            _device("C", backlog=Backlog(pending_there=1)),
-        ),
-        updated_at=1.0,
-    )
-
-    assert group.up_to_date_count == 1
 
 
 def test_authority_must_be_in_the_roster_and_cids_unique():

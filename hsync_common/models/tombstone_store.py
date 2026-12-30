@@ -265,13 +265,11 @@ def record_deletion_marker(
 ) -> None:
     """Record one deletion marker and flush the store (prune + save).
 
-    The single post-record sequence both hubs run (ADR-0003): the marker reaches
-    disk before the caller answers a peer, and the expired ones are dropped on
-    the same write. The caller owns the lock and the store resolution, because
-    those are what differ between a per-bucket and a per-folder deployment.
+    The marker reaches disk before the caller answers a peer (ADR-0003), and the
+    expired ones are dropped on the same write. The caller owns the lock and the
+    store resolution.
 
-    Consumers: ``hsync-server`` (``tombstones.record_deletion``) and
-    ``hsync-client`` (``tombstones.record_deletion``).
+    Consumer: ``hsync-server`` (``tombstones.record_deletion``).
     """
     store.record(
         relpath,

@@ -14,7 +14,6 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
 from cryptography.x509.oid import NameOID
 
 from hsync_common.ssl_utils import (
-    DEFAULT_KEY_SIZE,
     IDENTITY_DIR_MODE,
     KEY_FILE_MODE,
     PUBLIC_CERT_FILE_MODE,
@@ -24,8 +23,6 @@ from hsync_common.ssl_utils import (
     compute_cert_fingerprint,
     create_service_identity,
     generate_ecdsa_private_key,
-    generate_ed25519_private_key,
-    generate_rsa_private_key,
     load_or_create_service_identity,
     load_pem_certificate_and_key,
     load_pem_keypair,
@@ -44,9 +41,13 @@ from hsync_common.ssl_utils import (
 # ---------------------------------------------------------------------------
 
 
+def _generate_rsa_key() -> rsa.RSAPrivateKey:
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
 @pytest.fixture(scope="module")
 def private_key() -> rsa.RSAPrivateKey:
-    return generate_rsa_private_key()
+    return _generate_rsa_key()
 
 
 @pytest.fixture(scope="module")
@@ -59,26 +60,6 @@ def self_signed_cert(private_key: rsa.RSAPrivateKey) -> x509.Certificate:
         san_list=[x509.DNSName("test.hsync.local")],
         validity_days=1,
     )
-
-
-# ---------------------------------------------------------------------------
-# generate_rsa_private_key
-# ---------------------------------------------------------------------------
-
-
-class TestGenerateRsaPrivateKey:
-    def test_returns_rsa_key(self, private_key):
-        assert isinstance(private_key, rsa.RSAPrivateKey)
-
-    def test_default_key_size(self, private_key):
-        assert private_key.key_size == DEFAULT_KEY_SIZE
-
-    def test_custom_key_size(self):
-        key = generate_rsa_private_key(key_size=1024)
-        assert key.key_size == 1024
-
-    def test_default_key_size_constant(self):
-        assert DEFAULT_KEY_SIZE == 2048
 
 
 # ---------------------------------------------------------------------------
@@ -236,12 +217,8 @@ class TestEcdsa:
 
 
 class TestEd25519:
-    def test_generate_returns_ed25519_key(self):
-        key = generate_ed25519_private_key()
-        assert isinstance(key, ed25519.Ed25519PrivateKey)
-
     def test_self_signed_cert_with_ed25519(self):
-        key = generate_ed25519_private_key()
+        key = ed25519.Ed25519PrivateKey.generate()
         cert = build_self_signed_certificate(
             private_key=key,
             subject_attrs=[x509.NameAttribute(x509.oid.NameOID.COMMON_NAME, "boot.hsync.local")],
@@ -254,7 +231,7 @@ class TestEd25519:
     def test_ed25519_private_key_serializes_unencrypted(self):
         from cryptography.hazmat.primitives import serialization
 
-        key = generate_ed25519_private_key()
+        key = ed25519.Ed25519PrivateKey.generate()
         pem = serialize_private_key_unencrypted(key)
         assert pem.startswith(b"-----BEGIN PRIVATE KEY-----")
         loaded = serialization.load_pem_private_key(pem, password=None)
@@ -282,8 +259,8 @@ def _identity_material(key) -> tuple[bytes, bytes, str]:
 
 
 _NON_P256_KEY_FACTORIES = [
-    pytest.param(generate_rsa_private_key, id="rsa"),
-    pytest.param(generate_ed25519_private_key, id="ed25519"),
+    pytest.param(_generate_rsa_key, id="rsa"),
+    pytest.param(ed25519.Ed25519PrivateKey.generate, id="ed25519"),
     pytest.param(lambda: ec.generate_private_key(ec.SECP384R1()), id="p384"),
 ]
 
@@ -463,7 +440,7 @@ class TestServiceIdentityOperations:
         assert key.exists()
 
     def test_load_or_create_rejects_a_foreign_key_type(self, tmp_path):
-        cert_pem, key_pem, _ = _identity_material(generate_rsa_private_key())
+        cert_pem, key_pem, _ = _identity_material(_generate_rsa_key())
         cert = tmp_path / "svc.crt"
         key = tmp_path / "svc.key"
         write_pem_keypair(cert_pem, key_pem, cert, key)

@@ -50,7 +50,6 @@ __all__ = [
     "validate_group_key",
     "validate_group_passphrase",
     "verify_advertisement_mac",
-    "verify_bucket_token",
 ]
 
 # hex(32 bytes) = 64 chars. Absent = open bucket.
@@ -232,22 +231,6 @@ def passphrase_warning(passphrase: str) -> str | None:
 def constant_time_equals(a: bytes, b: bytes) -> bool:
     """Constant-time byte-string comparison (no timing side-channel)."""
     return hmac.compare_digest(a, b)
-
-
-def verify_bucket_token(expected: str, provided: str | None) -> bool:
-    """Return True iff a provided token matches the expected one, uniformly.
-
-    A missing/malformed token simply never matches (caller decides whether the
-    bucket requires one — this helper never reveals that a bucket exists).
-    """
-    if provided is None:
-        return False
-    if not is_valid_bucket_token(provided):
-        return False
-    return constant_time_equals(
-        expected.encode("ascii"),
-        provided.encode("ascii"),
-    )
 
 
 # hex(HMAC-SHA256) = 64 chars, the same wire grammar as a bucket token.

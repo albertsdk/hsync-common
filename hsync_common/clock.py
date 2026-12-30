@@ -12,8 +12,8 @@ timestamp to be comparable across machines the local clock must be corrected by
 the offset measured against a trusted reference:
 
 * **Client-server mode** — the server/master is the time authority:
-  :func:`measure_clock_offset` performs an NTP-like HTTP round-trip against the
-  ``/api/v1/time`` endpoint (``compute_clock_offset`` is the shared math).
+  the client times an HTTP round-trip against the ``/api/v1/time`` endpoint and
+  :func:`compute_clock_offset` turns it into an NTP-like offset.
 
 * **p2p / no-server startup** — :func:`measure_clock_offset_ntp_multi`
   probes a configurable list of public SNTP servers (UDP, RFC 4330) in order
@@ -57,7 +57,6 @@ import struct
 import time
 from enum import StrEnum
 from statistics import median
-from typing import Protocol
 
 from .coercion import coerce_float
 from .constants import (
@@ -79,14 +78,11 @@ __all__ = [
     "CLOCK_STEP_THRESHOLD_SECONDS",
     "ClockOffsetStore",
     "ClockSource",
-    "HttpGet",
-    "TimeResponse",
     "clamp_incoming_corrected_mtime",
     "clamp_incoming_raw_mtime",
     "clamp_wire_corrected_mtime",
     "compute_clock_offset",
     "correct_mtime",
-    "measure_clock_offset",
     "measure_clock_offset_ntp",
     "measure_clock_offset_ntp_multi",
     "now_corrected",
@@ -118,77 +114,6 @@ def compute_clock_offset(t1: float, t2: float, t3: float) -> tuple[float, float]
     rtt = t3 - t1
     offset = t2 - (t1 + rtt / 2)
     return offset, rtt
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# HTTP probe (server/master time authority, client-server mode)
-# ─────────────────────────────────────────────────────────────────────────────
-
-
-class TimeResponse(Protocol):
-    """Minimal HTTP response shape required by :func:`measure_clock_offset`."""
-
-    status_code: int
-
-    def json(self) -> dict: ...
-
-
-class HttpGet(Protocol):
-    """Callable performing an HTTP GET (e.g. ``requests.get``)."""
-
-    def __call__(self, url: str, **kwargs) -> TimeResponse: ...
-
-
-def measure_clock_offset(
-    time_url: str,
-    *,
-    http_get: HttpGet,
-    headers: dict | None = None,
-    verify: bool = True,
-    timeout: float = 30,
-) -> tuple[float, float] | None:
-    """
-    Measure the clock offset against a ``/api/v1/time`` endpoint.
-
-    Performs a single round-trip GET using the injected ``http_get`` callable
-    (so this module stays free of any HTTP dependency) and returns the
-    estimated offset. Network errors are *not* caught here: the caller decides
-    how to handle them (typically a debug log and offset 0).
-
-    Args:
-        time_url: Full URL of the time endpoint.
-        http_get: Callable performing the GET (e.g. ``requests.get``).
-        headers: Optional request headers.
-        verify: TLS certificate verification flag passed to ``http_get``.
-        timeout: Request timeout in seconds.
-
-    Returns:
-        Tuple ``(offset, rtt)`` in seconds, or ``None`` if the endpoint did
-        not return HTTP 200 or the ``timestamp`` field was missing, not a
-        finite number and not numeric-string coercible (a malformed payload
-        must degrade the measurement, never crash the caller).
-    """
-    t1 = time.time()
-    response = http_get(time_url, headers=headers or {}, verify=verify, timeout=timeout)
-    t3 = time.time()
-
-    if response.status_code != 200:
-        return None
-
-    raw_t2 = response.json().get("timestamp")
-    if raw_t2 is None or isinstance(raw_t2, bool):
-        # Missing key or JSON null/bool: no usable remote timestamp.
-        return None
-    try:
-        t2 = float(raw_t2)
-    except (TypeError, ValueError):
-        return None
-    if not math.isfinite(t2):
-        # json.loads accepts Infinity/NaN: a non-finite timestamp would
-        # produce a meaningless offset.
-        return None
-
-    return compute_clock_offset(t1, t2, t3)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

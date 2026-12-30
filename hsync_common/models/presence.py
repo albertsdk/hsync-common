@@ -155,37 +155,12 @@ class GroupPresence:
         return sum(1 for device in self.devices if device.connection is ConnectionState.CONNECTED)
 
     @property
-    def syncing_count(self) -> int:
-        return sum(
-            1
-            for device in self.devices
-            if device.connection is ConnectionState.CONNECTED
-            and device.activity is ActivityState.TRANSFERRING
-        )
-
-    @property
     def indexing_count(self) -> int:
         return sum(
             1
             for device in self.devices
             if device.connection is ConnectionState.CONNECTED
             and device.inventory is InventoryState.PENDING
-        )
-
-    @property
-    def offline_count(self) -> int:
-        return sum(1 for device in self.devices if device.connection is ConnectionState.OFFLINE)
-
-    @property
-    def up_to_date_count(self) -> int:
-        return sum(
-            1
-            for device in self.devices
-            if device.connection is ConnectionState.CONNECTED
-            and device.inventory is InventoryState.PUBLISHED
-            and device.backlog is not None
-            and device.backlog.pending_here == 0
-            and device.backlog.pending_there == 0
         )
 
     def to_payload(self) -> dict[str, Any]:

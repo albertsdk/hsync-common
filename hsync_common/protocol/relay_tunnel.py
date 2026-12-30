@@ -38,7 +38,6 @@ __all__ = [
     "SUBSTREAM_CLOSE",
     "SUBSTREAM_DATA",
     "SUBSTREAM_HEADER",
-    "SUBSTREAM_KINDS",
     "SUBSTREAM_MAX_PAYLOAD",
     "SUBSTREAM_PING",
     "decode_substream_header",
@@ -49,7 +48,6 @@ SUBSTREAM_HEADER = struct.Struct("!BII")
 SUBSTREAM_DATA = 1
 SUBSTREAM_CLOSE = 2
 SUBSTREAM_PING = 3
-SUBSTREAM_KINDS = frozenset({SUBSTREAM_DATA, SUBSTREAM_CLOSE, SUBSTREAM_PING})
 # Largest payload one frame carries: also the forwarding chunk, so the memory a
 # tunnel holds per frame is bounded on both peers.
 SUBSTREAM_MAX_PAYLOAD = 64 * 1024

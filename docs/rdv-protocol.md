@@ -158,9 +158,10 @@ Protected buckets derive the token as
 `HMAC-SHA256(key, "rdv/1-token" || node_fp || bucket)` hex (64 chars), where
 `node_fp` is the 32-byte SHA-256 of the certificate the node presents: a token
 is valid on one node only and cannot be replayed on another node that shares the
-group key. `hsync_common.protocol.rdv_tokens` exposes `derive_bucket_token` /
-`verify_bucket_token`, and the node compares in constant time. Refusals are uniform and never reveal
-whether a bucket exists.
+group key. `hsync_common.protocol.rdv_tokens` exposes `derive_bucket_token`,
+`is_valid_bucket_token` and `constant_time_equals`, which the node uses to
+compare in constant time. Refusals are uniform and never reveal whether a bucket
+exists.
 
 The client sends a token only to a node that asks for one: it sends its frames
 without a token and, on a `token_required` refusal, repeats the exchange once

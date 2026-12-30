@@ -65,7 +65,7 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
   reach it through the `clock.py` clamp helpers.
 - `endpoint.py` is the **only** `HOST[:PORT]` parser (`parse_host_port`: host,
   IPv4, `[IPv6]`, bare IPv6 = host-only, port 1–65535; URL-like/empty rejected).
-  `normalize_bare_endpoint` is the single canonical form so the GUI field and the
+  `normalize_endpoint_list` is the single canonical form so the GUI field and the
   client env var cannot normalise differently
   (`hsync-desktop/hsync_desktop/engine/endpoints.py::normalize_rendezvous_server_endpoints`).
 - `parse_endpoint_list`: `default_port` fills portless entries so `a` and `a:443`
@@ -304,8 +304,7 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 - `corrected_mtime = local_mtime + measured_offset`. The store is process-local:
   **never persisted, never writes the system clock**. `begin_epoch`/`end_epoch`
   freeze the basis for one sync cycle so a late probe cannot mix clocks.
-- Measurement failures never raise into the caller: `measure_clock_offset` returns
-  `None` on a malformed reply; SNTP is **explicit opt-in** (`HSYNC_NTP_HOSTS`, no
+- Measurement failures never raise into the caller; SNTP is **explicit opt-in** (`HSYNC_NTP_HOSTS`, no
   public host probed without it) and sync never blocks on it.
   `_sntp_probe_once` uses a *connected* UDP socket so a dead endpoint fails
   immediately (`ECONNREFUSED`) and foreign datagrams are kernel-filtered.

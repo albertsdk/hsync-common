@@ -36,9 +36,6 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
 from hsync_common.filelock import exclusive_lock
 from hsync_common.fs import atomic_write_bytes
 
-# Default RSA key size in bits (good security/performance balance).
-DEFAULT_KEY_SIZE = 2048
-
 # Identity file permissions. The private key is always owner-only inside an
 # owner-only directory; the certificate is world-readable only when another
 # process must be served it (the sync server), and stays owner-only for the
@@ -62,14 +59,8 @@ SERVICE_CERT_VALIDITY_DAYS = 7305
 _CERT_NOT_BEFORE_BACKDATE = timedelta(days=1)
 
 # The certificate builder accepts any of these key types. HSYNC *service*
-# identities are always ECDSA P-256 (ADR-0037); RSA and Ed25519 generators exist
-# only for the builder's tests.
+# identities are always ECDSA P-256 (ADR-0037).
 PrivateKey = rsa.RSAPrivateKey | ec.EllipticCurvePrivateKey | ed25519.Ed25519PrivateKey
-
-
-def generate_rsa_private_key(key_size: int = DEFAULT_KEY_SIZE) -> rsa.RSAPrivateKey:
-    """Generate an RSA private key suitable for self-signed certificates."""
-    return rsa.generate_private_key(public_exponent=65537, key_size=key_size)
 
 
 def generate_ecdsa_private_key() -> ec.EllipticCurvePrivateKey:
@@ -83,16 +74,6 @@ def generate_ecdsa_private_key() -> ec.EllipticCurvePrivateKey:
     (ephemeral and persistent identity), ``hsync-server``, tests.
     """
     return ec.generate_private_key(ec.SECP256R1())
-
-
-def generate_ed25519_private_key() -> ed25519.Ed25519PrivateKey:
-    """Generate an Ed25519 private key.
-
-    Not used for HSYNC service identities (those are ECDSA P-256, ADR-0037), but
-    supported by the certificate builder and exercised by tests. Consumers:
-    tests, and callers that explicitly want an Ed25519 identity.
-    """
-    return ed25519.Ed25519PrivateKey.generate()
 
 
 def build_self_signed_certificate(

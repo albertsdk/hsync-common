@@ -31,10 +31,10 @@ from hsync_common.protocol.rdv_tokens import (
     WeakGroupPassphrase,
     derive_bucket_token,
     derive_group_key,
+    is_valid_bucket_token,
     passphrase_warning,
     validate_group_key,
     validate_group_passphrase,
-    verify_bucket_token,
 )
 from hsync_common.protocol.rendezvous import (
     CAPACITY_MAX,
@@ -407,12 +407,11 @@ class TestTokens:
     NODE_FP = "sha256:" + "ab" * 32
     OTHER_NODE_FP = "sha256:" + "cd" * 32
 
-    def test_bucket_token_derivation_and_verify(self) -> None:
+    def test_bucket_token_derivation(self) -> None:
         token = derive_bucket_token(b"secret", "shared", self.NODE_FP)
         assert len(token) == BUCKET_TOKEN_LEN
-        assert verify_bucket_token(token, token) is True
-        assert verify_bucket_token(token, None) is False
-        assert verify_bucket_token(token, "not-a-token") is False
+        assert is_valid_bucket_token(token) is True
+        assert is_valid_bucket_token("not-a-token") is False
         assert derive_bucket_token(b"secret", "other", self.NODE_FP) != token
 
     def test_a_bucket_token_is_bound_to_one_node(self) -> None:
