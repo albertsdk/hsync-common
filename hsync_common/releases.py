@@ -31,11 +31,8 @@ def parse_version(text: str) -> tuple[int, ...] | None:
     Build metadata and pre-release suffixes are dropped. Anything that is not a
     dotted integer sequence is rejected instead of guessed.
     """
-    base = text.strip().lstrip("vV").split("+", 1)[0].split("-", 1)[0]
-    parts = base.split(".")
-    if not parts or not all(part.isdigit() for part in parts):
-        return None
-    return tuple(int(part) for part in parts)
+    split = _split_semver(text)
+    return split[0] if split is not None else None
 
 
 def _split_semver(text: str) -> tuple[tuple[int, ...], tuple[str, ...]] | None:
