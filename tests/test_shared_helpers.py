@@ -104,8 +104,9 @@ def test_single_token_bucket_charge_semantics() -> None:
     # Empty: reports the wait and consumes nothing.
     wait = bucket.charge(1.0, now=start)
     assert wait is not None and wait > 0
-    # Half a second refills one token at 2 tokens/s.
-    assert bucket.charge(1.0, now=start + 0.5) is None
+    # At 2 tokens/s this refills 1.5 tokens; exactly one would depend on how
+    # the clock value rounds.
+    assert bucket.charge(1.0, now=start + 0.75) is None
 
 
 def test_single_token_bucket_acquire() -> None:
