@@ -70,9 +70,6 @@ Updates:
     - hsync-android/app/build.gradle.kts (versionName + versionCode), unless
       --no-android is passed.
     - hsync-common/hsync_common/protocol/rest/openapi.json (info.version).
-    - hsync-common/llm-wiki/README.md and
-      hsync-common/llm-wiki/modules/utilities.md (the HSYNC_VERSION line), when
-      the local-only wiki is present; a clean checkout skips them.
     - hsync-desktop/install.sh (DEFAULT_VERSION, the release it downloads).
     - hsync-server/packaging/deb/usr/share/man/man1/hsync-server.1,
       hsync-client/packaging/deb/usr/share/man/man1/hsync.1 and
@@ -267,16 +264,12 @@ update_android_version() {
 # pages and the installer would simply advertise the previous version.
 update_release_metadata() {
     local openapi="${ROOT_DIR}/hsync-common/hsync_common/protocol/rest/openapi.json"
-    local wiki_readme="${ROOT_DIR}/hsync-common/llm-wiki/README.md"
-    local wiki_utilities="${ROOT_DIR}/hsync-common/llm-wiki/modules/utilities.md"
     local installer="${ROOT_DIR}/hsync-desktop/install.sh"
     local man_server="${ROOT_DIR}/hsync-server/packaging/deb/usr/share/man/man1/hsync-server.1"
     local man_client="${ROOT_DIR}/hsync-client/packaging/deb/usr/share/man/man1/hsync.1"
     local man_rendezvous="${ROOT_DIR}/hsync-rendezvous/packaging/deb/usr/share/man/man1/hsync-rendezvous.1"
 
     local file
-    # ``llm-wiki/`` is local-only (not versioned): it is updated when present but
-    # must not fail a clean checkout that does not have the directory.
     for file in "${openapi}" "${installer}" \
         "${man_server}" "${man_client}" "${man_rendezvous}"; do
         [[ -f "${file}" ]] || { err "missing file: ${file}"; exit 1; }
@@ -293,21 +286,6 @@ update_release_metadata() {
             '(^[[:space:]]*"version"[[:space:]]*:[[:space:]]*")[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(")' \
             "\1${NEW_VERSION}\3"
     fi
-
-    # The wiki quotes the SSOT value; replace the quoted string only, so the
-    # surrounding sentence and the source anchor stay as they are. The wiki is
-    # local-only (not versioned), so a clean checkout simply has nothing to update.
-    for file in "${wiki_readme}" "${wiki_utilities}"; do
-        [[ -f "${file}" ]] || continue
-        current="$(sed -nE 's/.*HSYNC_VERSION = "([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)".*/\1/p' "${file}" | head -n 1)"
-        [[ -n "${current}" ]] || { err "cannot read HSYNC_VERSION line from ${file}"; exit 1; }
-        log "${file#"${ROOT_DIR}/"}: ${current} -> ${NEW_VERSION}"
-        if [[ "${DRY_RUN}" == false ]]; then
-            sed_in_place "${file}" \
-                '(HSYNC_VERSION = ")[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(")' \
-                "\1${NEW_VERSION}\3"
-        fi
-    done
 
     # The installer downloads the release named here, so it must match the tag
     # cut from this bump.
@@ -346,8 +324,6 @@ verify_release_metadata() {
     local carriers=(
         "${ROOT_DIR}/hsync-common/hsync_common/constants.py"
         "${ROOT_DIR}/hsync-common/hsync_common/protocol/rest/openapi.json"
-        "${ROOT_DIR}/hsync-common/llm-wiki/README.md"
-        "${ROOT_DIR}/hsync-common/llm-wiki/modules/utilities.md"
         "${ROOT_DIR}/hsync-desktop/install.sh"
         "${ROOT_DIR}/hsync-server/packaging/deb/usr/share/man/man1/hsync-server.1"
         "${ROOT_DIR}/hsync-client/packaging/deb/usr/share/man/man1/hsync.1"
@@ -362,8 +338,6 @@ verify_release_metadata() {
     local previous_token
     previous_token="(^|[^0-9A-Za-z.-])v?${PREVIOUS_VERSION//./\\.}([^0-9A-Za-z.-]|$)"
     for file in "${carriers[@]}"; do
-        # ``llm-wiki/`` is local-only: verify it when present, skip otherwise.
-        [[ -f "${file}" ]] || continue
         if [[ -n "${PREVIOUS_VERSION}" ]] && grep -qE "${previous_token}" "${file}"; then
             err "still at ${PREVIOUS_VERSION}: ${file#"${ROOT_DIR}/"}"
             failures=$((failures + 1))
