@@ -89,6 +89,7 @@ hsync-common/
     ├── format.py                # Human-readable bytes/duration formatting
     ├── text.py                  # Text utilities (e.g. loguru brace escaping)
     ├── exceptions.py            # Shared exception base types
+    ├── pools.py                 # Process-wide lazy-singleton thread pools
     ├── models/
     │   ├── __init__.py          # Re-exports all models
     │   ├── file.py              # File model with SHA-256 caching

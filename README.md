@@ -61,6 +61,7 @@ and integrators can install it from PyPI. It sends no telemetry or analytics.
 | `hsync_common.text` | Text utilities (e.g. `escape_loguru_markup`) |
 | `hsync_common.labels` | `ActionLabel` enum, log-label colorization, two-level origin rule (`[LOCAL …]` / `[REMOTE …]`) |
 | `hsync_common.runtime` | Container runtime detection (Docker, Podman, Kubernetes), TTY detection, cgroup resource limits |
+| `hsync_common.pools` | Process-wide lazy-singleton thread pools |
 | `hsync_common.exceptions` | `HSyncError` base class |
 | `hsync_common.time_utils` | Timestamp formatting/parsing SSOT |
 | `hsync_common.listing` | Bucket listing primitives (hidden/ignored filtering, structural symlinks, deterministic path order) shared by the server and the LAN master |

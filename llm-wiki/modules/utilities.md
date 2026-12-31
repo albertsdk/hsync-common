@@ -31,6 +31,7 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
 | defaults | `hsync_common/defaults.py::MAX_WAIT_TIMEOUT_DEFAULT` | CLI/GUI shared defaults and bounds |
 | device name | `hsync_common/device_name.py::is_valid_device_name`, `::default_device_name`, `::device_display_name` | grammar and display form of the `label` shown next to a CID |
 | runtime | `hsync_common/runtime.py::detect_container`, `::effective_cpu_count` | container/TTY/cgroup detection |
+| pools | `hsync_common/pools.py::get_singleton_executor` | process-wide lazy thread pools, stored on the owning module |
 | misc | `hsync_common/format.py::parse_size`, `hsync_common/coercion.py::coerce_int`, `hsync_common/text.py::compact_json_bytes`, `hsync_common/exit_codes.py::ExitCode` | formatting, lenient coercion, JSON, exit codes |
 | NAT | `hsync_common/upnp.py::discover_igd`, `hsync_common/stun.py::binding_response` | IGD client, RFC 5389 codec |
 | listing / disk / rate | `hsync_common/listing.py::iter_bucket_entries`, `hsync_common/disk.py::check_free_space`, `hsync_common/disk.py::is_disk_full`, `hsync_common/ratelimit.py::TokenBucketLimiter`, `::KeyedCounter` | bucket listing, free-space guards and full-disk classification, token bucket, per-key slots |
