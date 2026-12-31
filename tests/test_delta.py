@@ -36,7 +36,6 @@ from hsync_common.delta import (
     find_matches,
     find_matches_file,
     find_matches_file_to_sink,
-    find_matches_to_sink,
     is_delta_worthwhile,
     match_file_to_bounded_literal,
     optimal_block_size,
@@ -333,11 +332,12 @@ class TestApplyDelta:
         base = _base_bytes(size=BLOCK * 8)
         new = bytearray(base)
         new[3 * BLOCK : 4 * BLOCK] = b"Z" * BLOCK
+        path = _write(tmp_path / "new.bin", bytes(new))
         sigs = _sigs_for(tmp_path, base)
         ref_ops, ref_literals = find_matches(bytes(new), sigs, BLOCK)
 
         sink = io.BytesIO()
-        ops = find_matches_to_sink(bytes(new), sigs, BLOCK, sink)
+        ops = find_matches_file_to_sink(path, sigs, BLOCK, sink)
 
         assert ops == ref_ops
         assert sink.getvalue() == ref_literals
@@ -365,6 +365,7 @@ class TestApplyDelta:
         new = bytearray(base)
         new[size // 2 : size // 2 + changed] = b"\xff" * changed
         new = bytes(new)
+        path = _write(tmp_path / "new.bin", new)
         sigs = signatures_for_data(base, block)
 
         tracemalloc.start()
@@ -375,7 +376,7 @@ class TestApplyDelta:
         with tempfile.TemporaryFile() as sink:
             gc.collect()
             tracemalloc.start()
-            ops = find_matches_to_sink(new, sigs, block, sink)
+            ops = find_matches_file_to_sink(path, sigs, block, sink)
             _, sink_peak = tracemalloc.get_traced_memory()
             tracemalloc.stop()
             sink.seek(0)

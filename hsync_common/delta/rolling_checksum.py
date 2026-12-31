@@ -21,9 +21,9 @@ Memory profile: :func:`find_matches_file` mmaps the new file instead of
 loading it, so peak memory stays bounded regardless of file size (the OS
 pages the mapping). :func:`find_matches` accumulates the literal payload in
 RAM (capped by the caller via ``DELTA_MAX_LITERAL_SIZE``);
-:func:`find_matches_to_sink` / :func:`find_matches_file_to_sink` stream the
-literal bytes to a seekable binary sink (e.g. a temp file) instead, so the
-sender's peak stays O(block_size) plus the op list.
+:func:`find_matches_file_to_sink` streams the literal bytes to a seekable
+binary sink (e.g. a temp file) instead, so the sender's peak stays
+O(block_size) plus the op list.
 
 The partial tail signature (last base block shorter than ``block_size``) is
 computed by :func:`compute_signatures` for completeness but is *never matched*
@@ -55,7 +55,6 @@ __all__ = [
     "find_matches",
     "find_matches_file",
     "find_matches_file_to_sink",
-    "find_matches_to_sink",
     "signatures_for_data",
 ]
 
@@ -406,24 +405,6 @@ def find_matches(
     return _find_matches(new_data, signatures, block_size, None)
 
 
-def find_matches_to_sink(
-    new_data: bytes | bytearray | memoryview | mmap.mmap,
-    signatures: list[BlockSignature] | tuple[BlockSignature, ...],
-    block_size: int,
-    literal_sink: LiteralSink,
-) -> list[DeltaOp]:
-    """Like :func:`find_matches`, but stream the literals to *literal_sink*.
-
-    ``literal_sink`` must report the start of the literal payload from
-    ``tell()`` (normally a fresh temp file at offset 0). The returned data ops
-    keep referencing those offsets, so the caller can hand the same payload (the
-    file, or the wrapper that parked it) to ``apply_delta`` without a Python
-    bytes copy.
-    """
-    ops, _ = _find_matches(new_data, signatures, block_size, literal_sink)
-    return ops
-
-
 def find_matches_file(
     new_path: str,
     signatures: list[BlockSignature] | tuple[BlockSignature, ...],
@@ -444,7 +425,14 @@ def find_matches_file_to_sink(
     block_size: int,
     literal_sink: LiteralSink,
 ) -> list[DeltaOp]:
-    """mmap-backed :func:`find_matches_to_sink` for large new files."""
+    """Like :func:`find_matches_file`, but stream the literals to *literal_sink*.
+
+    ``literal_sink`` must report the start of the literal payload from
+    ``tell()`` (normally a fresh temp file at offset 0). The returned data ops
+    keep referencing those offsets, so the caller can hand the same payload (the
+    file, or the wrapper that parked it) to ``apply_delta`` without a Python
+    bytes copy.
+    """
     size = os.path.getsize(new_path)
     if size == 0:
         return []

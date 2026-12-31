@@ -43,7 +43,6 @@ from hsync_common.delta.rolling_checksum import (
     find_matches,
     find_matches_file,
     find_matches_file_to_sink,
-    find_matches_to_sink,
     signatures_for_data,
 )
 from hsync_common.delta.token_store import (
@@ -78,7 +77,6 @@ __all__ = [
     "find_matches",
     "find_matches_file",
     "find_matches_file_to_sink",
-    "find_matches_to_sink",
     "is_delta_worthwhile",
     "match_file_to_bounded_literal",
     "optimal_block_size",

@@ -4,13 +4,12 @@
 """
 Bounded literal sink for the delta matcher.
 
-``find_matches_file_to_sink`` / ``find_matches_to_sink`` stream the literal
-payload to a sink and derive the data-op offsets from ``tell()``. On the serving
-side the payload is parked in a temp file, so the sink is an on-disk writer;
-this wrapper bounds how much it writes, because once the payload exceeds
-``DELTA_MAX_LITERAL_SIZE`` the delta is refused anyway
-(:func:`hsync_common.delta.is_delta_worthwhile`) — continuing to write would only
-grow the temp file.
+``find_matches_file_to_sink`` streams the literal payload to a sink and derives
+the data-op offsets from ``tell()``. On the serving side the payload is parked
+in a temp file, so the sink is an on-disk writer; this wrapper bounds how much
+it writes, because once the payload exceeds ``DELTA_MAX_LITERAL_SIZE`` the delta
+is refused anyway (:func:`hsync_common.delta.is_delta_worthwhile`) — continuing
+to write would only grow the temp file.
 
 The sink deliberately does **not** raise. ``find_matches_file_to_sink`` runs the
 match over an ``mmap`` guarded by a ``with`` block; raising from the sink would

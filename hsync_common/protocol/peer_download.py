@@ -191,11 +191,6 @@ def is_wire_int(value: object) -> TypeGuard[int]:
     return is_strict_int(value, maximum=P2P_WIRE_INT_MAX)
 
 
-def _is_lower_sha256(value: object) -> TypeGuard[str]:
-    """Accept only the canonical lowercase SHA-256 wire representation."""
-    return is_lower_sha256_hex(value)
-
-
 def is_valid_serve_slots(value: object) -> TypeGuard[int]:
     """True when *value* is a wire-valid seeder slot count.
 
@@ -279,7 +274,7 @@ def _validate_source_file(value: object) -> P2PSourceFile | None:
         return None
     path = _validated_path(value["path"])
     digest = value["sha256"]
-    if path is None or not _is_lower_sha256(digest):
+    if path is None or not is_lower_sha256_hex(digest):
         return None
     return P2PSourceFile(path=path, sha256=digest)
 
@@ -295,7 +290,7 @@ def _validate_source_candidate(value: object) -> P2PSourceCandidate | None:
     if (
         not is_valid_cid(cid)
         or not _is_download_url(download_url)
-        or not _is_lower_sha256(cert_fp)
+        or not is_lower_sha256_hex(cert_fp)
         or not isinstance(compression, bool)
         or not is_valid_serve_slots(serve_slots)
     ):
@@ -351,7 +346,7 @@ def validate_p2p_sources_response(value: object) -> P2PSourcesResponse | None:
         if (
             path is None
             or path in seen_paths
-            or not _is_lower_sha256(digest)
+            or not is_lower_sha256_hex(digest)
             or not isinstance(sources, list)
             or len(sources) > P2P_SOURCES_MAX_CANDIDATES
         ):
@@ -378,7 +373,7 @@ def _validate_inventory_upsert(value: object) -> P2PInventoryUpsertEntry | None:
     path = _validated_path(value["path"])
     digest = value["sha256"]
     size = value["size"]
-    if path is None or not _is_lower_sha256(digest) or not is_wire_int(size):
+    if path is None or not is_lower_sha256_hex(digest) or not is_wire_int(size):
         return None
     return P2PInventoryUpsertEntry(path=path, sha256=digest, size=size)
 
