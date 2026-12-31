@@ -235,7 +235,10 @@ def test_path_rules_apply_to_the_scan(tmp_path, scan):
     set_active_matcher(IgnoreMatcher(str(tmp_path)))
     try:
         if scan == "files":
-            found = {os.path.relpath(p, tmp_path) for p, _ in iter_bucket_entries(str(tmp_path))}
+            found = {
+                os.path.relpath(p, tmp_path).replace(os.sep, "/")
+                for p, _ in iter_bucket_entries(str(tmp_path))
+            }
             assert found == {"docs/page.md", "src/dist/keep.js"}
         else:
             found = {entry["path"] for entry in iter_dir_entries(str(tmp_path))}

@@ -143,7 +143,7 @@ def iter_dir_entries(bucket_root: str) -> Iterator[dict]:
             rel = os.path.relpath(full, bucket_root)
             if rel == ".":
                 continue
-            yield {"path": rel, "permissions": dir_obj.permissions}
+            yield {"path": rel.replace(os.sep, "/"), "permissions": dir_obj.permissions}
 
 
 def _rule_base(root: str, bucket_root: str) -> str:
