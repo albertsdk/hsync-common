@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `load_or_create_service_identity` creates the keypair under a lock: processes that start together share one identity instead of each creating its own.
 - `StateDb.incremental_vacuum` frees up to the requested number of pages per call instead of one.
 - `filelock.try_lock` raises when the filesystem cannot lock the file, instead of reporting another holder (POSIX).
+- `discover_igd` targets a UPnP port mapping at the address this host routes toward the router that answered, instead of `0.0.0.0`.
 
 ### Security
 
