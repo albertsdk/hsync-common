@@ -191,10 +191,10 @@ class IgdService:
 def discover_igd(timeout: float = 2.0, local_ip: str | None = None) -> IgdService | None:
     """Discover the LAN's IGD via SSDP M-SEARCH; return its WAN service.
 
-    ``local_ip`` is captured from the sending socket (the LAN address a port
-    mapping must target) unless the caller binds the socket to an explicit
-    address first — no extra route lookups, no packets beyond the obligatory
-    M-SEARCH.
+    The service's ``local_ip`` is the LAN address a port mapping must target:
+    the one this host routes toward the responding IGD, unless the caller names
+    an explicit ``local_ip`` to send from. No packet leaves beyond the
+    obligatory M-SEARCH.
     """
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -206,15 +206,30 @@ def discover_igd(timeout: float = 2.0, local_ip: str | None = None) -> IgdServic
         if local_ip is not None:
             sock.bind((local_ip, 0))
         sock.sendto(_MSEARCH, UPNP_SSDP_ADDR)
-        source_ip = local_ip if local_ip is not None else sock.getsockname()[0]
-        return _first_igd_location(sock, timeout, source_ip)
+        return _first_igd_location(sock, timeout, local_ip)
     except OSError as exc:
         raise UpnpError(f"SSDP rendezvous failed: {exc}") from exc
     finally:
         sock.close()
 
 
-def _first_igd_location(sock: socket.socket, timeout: float, local_ip: str) -> IgdService | None:
+def _local_ip_toward(host: str) -> str | None:
+    """Return the local address routed toward ``host``, or None without a route.
+
+    The M-SEARCH socket cannot tell: unbound, it reports ``0.0.0.0``. Connecting
+    a UDP socket selects the route and sends nothing.
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect((host, UPNP_SSDP_ADDR[1]))
+        except OSError:
+            return None
+        return str(probe.getsockname()[0])
+
+
+def _first_igd_location(
+    sock: socket.socket, timeout: float, local_ip: str | None
+) -> IgdService | None:
     deadline = time.monotonic() + timeout
     while True:
         remaining = deadline - time.monotonic()
@@ -237,7 +252,10 @@ def _first_igd_location(sock: socket.socket, timeout: float, local_ip: str) -> I
         # different private host a spoofed reply could name.
         if not _location_host_matches_source(location, addr[0]):
             continue
-        service = _igd_service_from_location(location, local_ip)
+        client_ip = local_ip if local_ip is not None else _local_ip_toward(addr[0])
+        if client_ip is None:
+            continue
+        service = _igd_service_from_location(location, client_ip)
         if service is not None:
             return service
 
