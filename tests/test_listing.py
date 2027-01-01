@@ -81,7 +81,7 @@ class TestIterDirEntries:
         # Deterministic per-directory walk order (same contract as the file
         # listing): siblings sorted, a tree not globally sorted.
         assert paths[0] == "a"
-        assert set(paths) == {"a", "b", os.path.join("a", "nested")}
+        assert set(paths) == {"a", "b", "a/nested"}
         by_path = {entry["path"]: entry["permissions"] for entry in entries}
         # A Windows host reports the canonical mode (only the owner-write bit is
         # representable), so the POSIX chmod above resolves to 755 there.
