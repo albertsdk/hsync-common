@@ -407,6 +407,8 @@ owner here; consumers wrap only their own concern (store, lock, HTTP mapping).
   `no_redirect_urlopen` never follows a 3xx. Every XML body goes through
   `_parse_bounded_xml` (size cap, refuses `<!DOCTYPE`/`<!ENTITY`). Tests and the
   rendezvous SSDP fuzz target monkeypatch `_igd_service_from_location`.
+  `IgdService.local_ip` comes from `_local_ip_toward` (a connected UDP probe):
+  the unbound M-SEARCH socket reports `0.0.0.0`.
   Consumers: `hsync-client` `UpnpMapper` (TCP), `hsync-rendezvous/python`
   `UpnpManager` (UDP).
 - `stun.py` is one RFC 5389 binding codec for two repositories (the node answers

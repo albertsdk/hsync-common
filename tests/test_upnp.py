@@ -146,6 +146,45 @@ def test_discover_igd_returns_none_without_a_reply() -> None:
         upnp_mod.socket.socket = original  # type: ignore[assignment]
 
 
+def test_discovered_igd_targets_the_address_routed_to_the_responder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An unbound UDP socket has no address of its own: a mapping must not target it."""
+
+    class _Unbound(_FakeSocket):
+        local = "0.0.0.0"
+
+        def connect(self, addr: tuple[str, int]) -> None:
+            if addr[0] == "10.9.9.9":
+                raise OSError("no route")
+            self.local = "192.168.1.10"
+
+        def getsockname(self) -> tuple[str, int]:
+            return (self.local, 40000)
+
+        def __enter__(self) -> _Unbound:
+            return self
+
+        def __exit__(self, *_args: object) -> None: ...
+
+    def reply(host: str) -> tuple[bytes, tuple[str, int]]:
+        location = f"HTTP/1.1 200 OK\r\nLOCATION: http://{host}:5000/rootDesc.xml\r\n\r\n"
+        return location.encode(), (host, 1900)
+
+    # The unroutable responder is skipped, it does not end the discovery.
+    sockets = [_Unbound([reply("10.9.9.9"), reply("192.168.1.1")]), _Unbound([]), _Unbound([])]
+    monkeypatch.setattr(upnp.socket, "socket", lambda *_a, **_k: sockets.pop(0))
+    monkeypatch.setattr(
+        upnp,
+        "_igd_service_from_location",
+        lambda location, local_ip: IgdService(control_url=location, local_ip=local_ip),
+    )
+    service = upnp.discover_igd(timeout=2.0)
+    assert service is not None
+    assert service.control_url == "http://192.168.1.1:5000/rootDesc.xml"
+    assert service.local_ip == "192.168.1.10"
+
+
 def test_soap_error_parsing_is_bounded() -> None:
     """A SOAP fault body is read under the byte bound, never unbounded."""
     fault = (

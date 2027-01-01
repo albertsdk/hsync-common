@@ -230,7 +230,8 @@ a private LAN source may answer, the `LOCATION` URL must be an `http(s)://`
 private IP **literal equal to the reply source**, redirects are refused, and a
 `controlURL` cannot change host. Every XML body it parses is read under a byte
 bound and refused when it carries a document type declaration, so a device
-cannot expand entities into memory. Every failure degrades to "no UPnP" (`None`
+cannot expand entities into memory. A mapping targets the local address routed
+toward the router that answered. Every failure degrades to "no UPnP" (`None`
 or `UpnpError`). `discover_igd`, `add_port_mapping`/`delete_port_mapping`,
 `build_add_mapping_soap`/`build_delete_mapping_soap`, `parse_soap_error`.
 Consumers: `hsync-client` (`UpnpMapper`) and `hsync-rendezvous/python`
